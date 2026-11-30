@@ -240,21 +240,31 @@ class IcsService {
     final year = int.parse(dateMatch.group(1)!);
     final month = int.parse(dateMatch.group(2)!);
     final day = int.parse(dateMatch.group(3)!);
-    final start = DateTime(
-      year,
-      month,
-      day,
-      int.parse(timeMatch.group(1)!),
-      int.parse(timeMatch.group(2)!),
+    // DateTime normalizes invalid dates, so check the original components.
+    final date = DateTime.utc(year, month, day);
+    if (year == 0 ||
+        date.year != year ||
+        date.month != month ||
+        date.day != day) {
+      return null;
+    }
+
+    final startHour = int.parse(timeMatch.group(1)!);
+    final startMinute = int.parse(timeMatch.group(2)!);
+    final endHour = int.parse(timeMatch.group(3)!);
+    final endMinute = int.parse(timeMatch.group(4)!);
+    if (startHour > 23 ||
+        endHour > 23 ||
+        startMinute > 59 ||
+        endMinute > 59 ||
+        startHour * 60 + startMinute >= endHour * 60 + endMinute) {
+      return null;
+    }
+
+    return (
+      start: DateTime(year, month, day, startHour, startMinute),
+      end: DateTime(year, month, day, endHour, endMinute),
     );
-    final end = DateTime(
-      year,
-      month,
-      day,
-      int.parse(timeMatch.group(3)!),
-      int.parse(timeMatch.group(4)!),
-    );
-    return (start: start, end: end);
   }
 
   static String _formatIcsDate(DateTime dt) {
