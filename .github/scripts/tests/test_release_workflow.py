@@ -94,6 +94,25 @@ class ReleaseWorkflowTest(unittest.TestCase):
         self.assertIn("linux-release.tar.gz", prepare_script)
         self.assertIn("bugaoshan_{version}_linux_x64.tar.gz", release_body)
 
+    def test_android_from_source_inappwebview_only_on_formal_release(self):
+        release_workflow = (
+            REPOSITORY_ROOT / ".github/workflows/release.yml"
+        ).read_text(encoding="utf-8")
+        android_workflow = (
+            REPOSITORY_ROOT / ".github/workflows/build-android.yml"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn(
+            "from_source_inappwebview: ${{ needs.resolve-metadata.outputs.channel == 'formal' }}",
+            release_workflow,
+        )
+        self.assertIn("from_source_inappwebview:", android_workflow)
+        self.assertIn("default: false", android_workflow)
+        self.assertIn(
+            "FLUTTER_INAPPWEBVIEW_ANDROID_FROM_SOURCE: ${{ inputs.from_source_inappwebview == true && '1' || '0' }}",
+            android_workflow,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

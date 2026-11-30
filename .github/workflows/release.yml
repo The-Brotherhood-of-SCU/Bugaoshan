@@ -80,6 +80,7 @@ jobs:
       version: ${{ needs.resolve-metadata.outputs.tag }}
       build_name: ${{ needs.resolve-metadata.outputs.build_version }}
       build_number: ${{ needs.resolve-metadata.outputs.build_number }}
+      from_source_inappwebview: ${{ needs.resolve-metadata.outputs.channel == 'formal' }}
     secrets: inherit
 
   build-windows:
