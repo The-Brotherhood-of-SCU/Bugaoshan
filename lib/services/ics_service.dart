@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:bugaoshan/models/course.dart';
 import 'package:bugaoshan/scu_backend/zhjw/models/exam_info.dart';
 import 'package:bugaoshan/utils/calendar_event_utils.dart';
@@ -11,6 +12,9 @@ export 'package:bugaoshan/utils/calendar_event_utils.dart'
 
 class IcsService {
   const IcsService._();
+
+  static final _examDatePattern = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+  static final _examDateFormat = DateFormat('yyyy-MM-dd', 'en_US');
 
   static String genIcs({
     required ScheduleConfig config,
@@ -229,25 +233,15 @@ class IcsService {
   static ({DateTime start, DateTime end})? _parseExamDateTimeRange(
     ExamInfo exam,
   ) {
-    final dateMatch = RegExp(
-      r'^(\d{4})-(\d{2})-(\d{2})$',
-    ).firstMatch(exam.date);
+    if (!_examDatePattern.hasMatch(exam.date)) return null;
+    // 用 UTC 校验日期，不受设备本地时区的夏令时影响。
+    final date = _examDateFormat.tryParseStrict(exam.date, true);
+    if (date == null || date.year == 0) return null;
+
     final timeMatch = RegExp(
       r'^(\d{2}):(\d{2})-(\d{2}):(\d{2})$',
     ).firstMatch(exam.timeRange);
-    if (dateMatch == null || timeMatch == null) return null;
-
-    final year = int.parse(dateMatch.group(1)!);
-    final month = int.parse(dateMatch.group(2)!);
-    final day = int.parse(dateMatch.group(3)!);
-    // DateTime normalizes invalid dates, so check the original components.
-    final date = DateTime.utc(year, month, day);
-    if (year == 0 ||
-        date.year != year ||
-        date.month != month ||
-        date.day != day) {
-      return null;
-    }
+    if (timeMatch == null) return null;
 
     final startHour = int.parse(timeMatch.group(1)!);
     final startMinute = int.parse(timeMatch.group(2)!);
@@ -262,8 +256,8 @@ class IcsService {
     }
 
     return (
-      start: DateTime(year, month, day, startHour, startMinute),
-      end: DateTime(year, month, day, endHour, endMinute),
+      start: DateTime(date.year, date.month, date.day, startHour, startMinute),
+      end: DateTime(date.year, date.month, date.day, endHour, endMinute),
     );
   }
 
