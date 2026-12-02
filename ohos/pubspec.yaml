@@ -58,7 +58,6 @@ dependencies:
     git:
       url: https://github.com/The-Brotherhood-of-SCU/scu_ocr_lite_dart.git
   archive: ^4.0.9
-  os_type: ^0.2.2
   crypto: ^3.0.0
   file_picker: ^12.0.0
   fl_chart: ^1.2.0

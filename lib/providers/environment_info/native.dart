@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:os_type/os_type.dart';
 import 'package:path_provider/path_provider.dart';
 
 Future<String> getEnvironmentInfo() async {
@@ -20,10 +19,6 @@ Future<String> getEnvironmentInfo() async {
       "Args: $env\n"
       "Documents Dir: ${documentsDir.path}\n"
       "Support Dir: ${supportDir.path}\n";
-
-  environmentText +=
-      "Is PC: ${OS.isPCOS}\n"
-      "Is Mobile: ${OS.isMobileOS}\n";
 
   return environmentText;
 }

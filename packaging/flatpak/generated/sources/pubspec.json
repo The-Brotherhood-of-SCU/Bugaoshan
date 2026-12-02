@@ -1345,20 +1345,6 @@
     {
         "type": "archive",
         "archive-type": "tar-gzip",
-        "url": "https://pub.dev/api/archives/os_type-0.2.2.tar.gz",
-        "sha256": "06966db0645d191ccf01ff11106d225a9c748a9f3ff59ff64464ffefe196514f",
-        "strip-components": 0,
-        "dest": ".pub-cache/hosted/pub.dev/os_type-0.2.2"
-    },
-    {
-        "type": "inline",
-        "contents": "06966db0645d191ccf01ff11106d225a9c748a9f3ff59ff64464ffefe196514f",
-        "dest": ".pub-cache/hosted-hashes/pub.dev",
-        "dest-filename": "os_type-0.2.2.sha256"
-    },
-    {
-        "type": "archive",
-        "archive-type": "tar-gzip",
         "url": "https://pub.dev/api/archives/package_config-2.2.0.tar.gz",
         "sha256": "f096c55ebb7deb7e384101542bfba8c52696c1b56fca2eb62827989ef2353bbc",
         "strip-components": 0,

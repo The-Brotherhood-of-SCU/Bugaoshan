@@ -4,16 +4,16 @@ import 'package:bugaoshan/utils/app_log.dart';
 import 'package:bugaoshan/utils/open_link.dart';
 import 'package:bugaoshan/widgets/common/third_center.dart';
 import 'package:bugaoshan/widgets/route/router_utils.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:os_type/os_type.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// 当前平台是否没有可用的原生 WebView 后端。
 ///
 /// Linux 侧的 `flutter_inappwebview` 只解析到纯 Dart 占位实现（无任何原生代码），
 /// 任何 `InAppWebView` 都会在运行时抛 `UnimplementedError`。
-bool get hasNoWebViewBackend => OS.isLinux;
+bool get hasNoWebViewBackend => defaultTargetPlatform == TargetPlatform.linux;
 
 /// Placeholder page shown when the current platform cannot host a WebView.
 ///
