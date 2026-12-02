@@ -8,7 +8,7 @@
 |---|---|---|---|
 | 源码构建 | 可用 | 本机架构 | `flutter build linux --release`，运行 `./Bugaoshan` |
 | GitHub Release `tar.gz` | 随正式与预览版自动发布 | x64 | `debian:13` 容器构建的裸 bundle（`bugaoshan_<version>_linux_x64.tar.gz`） |
-| Flatpak | 仅本地离线 manifest，未接入 CI / Flathub | x86_64 / aarch64 | [`packaging/flatpak/flatpak-flutter.yml`](../../packaging/flatpak/flatpak-flutter.yml) |
+| Flatpak | 本地离线构建，未接入 CI / Flathub | x86_64 / aarch64 | [`packaging/flatpak/prepare.py`](../../packaging/flatpak/prepare.py) |
 | AUR / Debian `.deb` | 未实现 | — | 无 `PKGBUILD` / `debian/`；AUR 约束见 [`packaging/aur/README.md`](../../packaging/aur/README.md) |
 
 [`packaging/linux/`](../../packaging/linux) 存放跨渠道复用的 `.desktop`、AppStream metainfo 与图标（`metainfo.xml` 最新已同步至 `2.6.0`）。
@@ -34,6 +34,6 @@
 
 ## Flatpak（本地离线 manifest）
 
-[`packaging/flatpak/flatpak-flutter.yml`](../../packaging/flatpak/flatpak-flutter.yml) 与 [`foreign.json`](../../packaging/flatpak/foreign.json) 由 `flatpak-flutter` 生成离线 manifest `io.github.the_brotherhood_of_scu.bugaoshan.yml`（`org.freedesktop.Platform` 25.08 + LLVM 20），并通过 `flatpak-update-policy.patch` 禁用容器内应用自更新、通过 `foreign.json` 为 `sqlite3` native asset 提供离线构建输入。
+[`prepare.py`](../../packaging/flatpak/prepare.py) 读取当前 Git commit 和该 commit 的 CI Flutter 版本，用 `flatpak-flutter` 将模板和依赖锁文件生成到 `build/flatpak/`。离线构建使用 `org.freedesktop.Platform` 25.08 和 LLVM 20。应用通过 `FLATPAK_ID` 判断是否由 Flatpak 管理更新。
 
-当前已知滞后：source/generated manifest 仍固定旧应用 commit 与 Flutter `3.44.4`（落后于 CI 的 `3.47.9`），实际打包前需人工同步版本并重生成。
+[`foreign.json`](../../packaging/flatpak/foreign.json) 为每个架构提供 `sqlite3` native asset。升级 `sqlite3` 时同步更新其中的下载地址、校验值和缓存路径。构建命令见 [Flatpak 打包说明](../../packaging/flatpak/README.md)。

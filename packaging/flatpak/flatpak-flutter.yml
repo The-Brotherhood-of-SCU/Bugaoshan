@@ -77,13 +77,11 @@ modules:
       - install -Dm644 LICENSE /app/share/licenses/bugaoshan/LICENSE
     sources:
       - type: git
-        url: https://github.com/The-Brotherhood-of-SCU/Bugaoshan.git
-        commit: 1c369a73280028f7b0de8af8a51dff44bda138a2
-      - type: patch
-        path: flatpak-update-policy.patch
+        url: source.git
+        commit: '@APP_COMMIT@'
       - type: git
         url: https://github.com/flutter/flutter.git
-        tag: 3.44.4
+        tag: '@FLUTTER_VERSION@'
         dest: flutter
       - type: file
         path: io.github.the_brotherhood_of_scu.bugaoshan.desktop
