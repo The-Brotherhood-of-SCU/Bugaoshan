@@ -80,6 +80,10 @@ class ReleaseWorkflowTest(unittest.TestCase):
             workflow,
         )
         self.assertIn(
+            "      build_name: ${{ needs.resolve-metadata.outputs.build_version }}",
+            workflow,
+        )
+        self.assertIn(
             "needs: [resolve-metadata, build-android, build-windows, build-linux]",
             workflow,
         )

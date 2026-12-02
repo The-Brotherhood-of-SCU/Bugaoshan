@@ -8,14 +8,9 @@ import 'package:bugaoshan/utils/system_insets.dart';
 
 class _VersionEntry {
   final String version;
-  final String? date;
   final String content;
 
-  const _VersionEntry({
-    required this.version,
-    this.date,
-    required this.content,
-  });
+  const _VersionEntry({required this.version, required this.content});
 }
 
 class ChangelogPage extends StatefulWidget {
@@ -59,24 +54,21 @@ class _ChangelogPageState extends State<ChangelogPage> {
     final lines = raw.split('\n');
     int? start;
     String? currentVersion;
-    String? currentDate;
 
     for (int i = 0; i < lines.length; i++) {
       final line = lines[i];
-      final headerMatch = RegExp(r'^##\s+\[(.+?)\](?:\s*-\s*(.+))?$')
+      final headerMatch = RegExp(r'^##\s+\[(.+?)\](?:\s*-\s*.+)?$')
           .matchAsPrefix(line);
       if (headerMatch != null) {
         if (currentVersion != null && start != null) {
           entries.add(
             _VersionEntry(
               version: currentVersion,
-              date: currentDate,
               content: lines.sublist(start, i).join('\n').trim(),
             ),
           );
         }
         currentVersion = headerMatch.group(1)!;
-        currentDate = headerMatch.group(2)?.trim();
         start = i + 1;
       }
     }
@@ -84,7 +76,6 @@ class _ChangelogPageState extends State<ChangelogPage> {
       entries.add(
         _VersionEntry(
           version: currentVersion,
-          date: currentDate,
           content: lines.sublist(start).join('\n').trim(),
         ),
       );
@@ -127,15 +118,11 @@ class _ChangelogPageState extends State<ChangelogPage> {
                   title: Text(
                     isUnreleased ? localizations.unreleased : entry.version,
                   ),
-                  subtitle: entry.date != null
-                      ? Text(entry.date!, style: theme.textTheme.bodySmall)
-                      : null,
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => ChangelogVersionPage(
                         version: entry.version,
-                        date: entry.date,
                         content: entry.content,
                       ),
                     ),

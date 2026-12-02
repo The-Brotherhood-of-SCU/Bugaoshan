@@ -9,22 +9,21 @@
 """
 
 from dataclasses import dataclass
+import datetime
 import re
 
 
 VERSION_RE = re.compile(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?")
 FORMAL_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
-HEADER_RE = re.compile(
-    r"^##[ \t]+(?P<label>\[[^\]]+\]|\S+)"
-    r"(?:[ \t]+-[ \t]+(?P<date>\d{4}-\d{2}-\d{2}))?[ \t]*$"
-)
+HEADER_RE = re.compile(r"^##[ \t]+\[(?P<label>[^\]]+)\](?P<rest>.*)$")
+DATE_SUFFIX_RE = re.compile(r"^[ \t]+-[ \t]+(\d{4}-\d{2}-\d{2})[ \t]*$")
 
 
 @dataclass(frozen=True)
 class ChangelogSection:
     version: str
-    date: str | None
     content: str
+    has_date: bool = False
 
 
 @dataclass(frozen=True)
@@ -62,8 +61,8 @@ def is_preview_tag(version: str) -> bool:
     return suffix == "preview" or suffix.startswith("preview.")
 
 
-def _split_sections(content: str) -> list[tuple[str, str | None, str]]:
-    """Split level-2 sections, ignoring headings inside fenced code blocks."""
+def _split_sections(content: str) -> list[tuple[str, bool, str]]:
+    """Split level-2 bracketed sections, ignoring headings inside fenced code blocks."""
     sections = []
     current = None
     body = []
@@ -84,9 +83,17 @@ def _split_sections(content: str) -> list[tuple[str, str | None, str]]:
         elif fence is None and re.match(r"^##[ \t]+", line):
             finish()
             current, body = None, []
-            header = HEADER_RE.fullmatch(line)
+            header = HEADER_RE.match(line)
             if header:
-                current = (header["label"], header["date"])
+                label, rest = header["label"].strip(), header["rest"]
+                has_date = False
+                if rest.strip():
+                    dm = DATE_SUFFIX_RE.fullmatch(rest)
+                    if not dm or label.lower() == "unreleased":
+                        raise ValueError(f"Invalid changelog heading: {line!r}")
+                    datetime.date.fromisoformat(dm.group(1))
+                    has_date = True
+                current = (label, has_date)
             continue
         if current is not None:
             body.append(line)
@@ -103,12 +110,11 @@ def parse_changelog_document(content: str) -> Changelog:
     versions = []
     seen = set()
 
-    for label, date, text in _split_sections(content):
-        clean = label.strip("[]").strip()
+    for clean, has_date, text in _split_sections(content):
         if clean.lower() == "unreleased":
             if unreleased is not None:
                 raise ValueError("Duplicate changelog section: [Unreleased]")
-            unreleased = ChangelogSection("unreleased", None, text)
+            unreleased = ChangelogSection("unreleased", text)
             continue
 
         try:
@@ -120,7 +126,7 @@ def parse_changelog_document(content: str) -> Changelog:
         if version in seen:
             raise ValueError(f"Duplicate changelog section: [{version}]")
         seen.add(version)
-        versions.append(ChangelogSection(version, date, text))
+        versions.append(ChangelogSection(version, text, has_date))
 
     return Changelog(unreleased, versions)
 
@@ -148,6 +154,8 @@ def resolve_release_state(content: str, latest_formal_version: str | None) -> Re
     highest_tuple = formal_version_tuple(highest.version)
 
     if latest_formal_version is None:
+        if highest.has_date:
+            raise ValueError(f"## [{highest.version}] 请勿携带日期（统一使用 ## [{highest.version}]）")
         return ReleaseState("rc", highest.version, highest)
 
     latest = normalize_version(latest_formal_version)
@@ -170,6 +178,9 @@ def resolve_release_state(content: str, latest_formal_version: str | None) -> Re
     if len(unpublished) != 1:
         names = "、".join(section.version for section in unpublished)
         raise ValueError(f"CHANGELOG 同时包含多个未发布版本（{names}），请只保留一个")
+
+    if highest.has_date:
+        raise ValueError(f"## [{highest.version}] 请勿携带日期（统一使用 ## [{highest.version}]）")
 
     if document.unreleased and has_changelog_content(document.unreleased.content):
         raise ValueError(

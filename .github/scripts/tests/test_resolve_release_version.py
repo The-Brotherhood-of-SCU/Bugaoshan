@@ -147,16 +147,21 @@ class ResolveReleaseVersionTest(unittest.TestCase):
 
     # ── 准备期：CHANGELOG 最高版本 > 最新正式 tag ────────
 
-    def test_rc_naming_when_changelog_ahead(self):
-        self.set_pubspec_version("2.5.2")
+    def test_rc_naming_when_changelog_ahead_without_pubspec_bump(self):
         self.set_changelog("## [2.5.2]\n- target\n\n## [2.5.1]\n- old\n")
         res, out = self.resolve(ref_name="preview")
         self.assertEqual(res["tag"], "v2.5.2-rc")
         self.assertEqual(res["build_version"], "2.5.1")
         self.assertIn("::notice::", out)
 
-    def test_rc_increment_when_changelog_ahead(self):
+    def test_rc_allows_pre_bumped_pubspec_on_preview(self):
         self.set_pubspec_version("2.5.2")
+        self.set_changelog("## [2.5.2]\n- target\n\n## [2.5.1]\n- old\n")
+        res, _ = self.resolve(ref_name="preview")
+        self.assertEqual(res["tag"], "v2.5.2-rc")
+        self.assertEqual(res["build_version"], "2.5.1")
+
+    def test_rc_increment_when_changelog_ahead(self):
         self.set_changelog("## [2.5.2]\n- target\n\n## [2.5.1]\n- old\n")
         res, _ = self.resolve(
             ref_name="preview",
@@ -165,7 +170,6 @@ class ResolveReleaseVersionTest(unittest.TestCase):
         self.assertEqual(res["tag"], "v2.5.2-rc2")
 
     def test_rc_rejects_unreleased_content(self):
-        self.set_pubspec_version("2.5.2")
         self.set_changelog(
             "## [Unreleased]\n- pending\n\n## [2.5.2]\n- target\n\n## [2.5.1]\n- old\n"
         )
@@ -173,7 +177,6 @@ class ResolveReleaseVersionTest(unittest.TestCase):
             self.resolve(ref_name="preview")
 
     def test_multiple_unpublished_versions_fail(self):
-        self.set_pubspec_version("2.5.2")
         self.set_changelog(
             "## [2.6.0]\n- next\n\n## [2.5.2]\n- target\n\n## [2.5.1]\n- old\n"
         )
@@ -187,8 +190,14 @@ class ResolveReleaseVersionTest(unittest.TestCase):
                 existing_tags=["v2.5.1", "v2.5.2"],
             )
 
-    def test_pubspec_must_match_changelog_target(self):
+    def test_rc_rejects_unrelated_pubspec_version(self):
+        self.set_pubspec_version("2.6.0")
         self.set_changelog("## [2.5.2]\n- target\n\n## [2.5.1]\n- old\n")
+        with self.assertRaises(ValueError):
+            self.resolve(ref_name="preview")
+
+    def test_preview_rejects_pubspec_ahead_of_changelog(self):
+        self.set_pubspec_version("2.5.2")
         with self.assertRaises(ValueError):
             self.resolve(ref_name="preview")
 
@@ -231,6 +240,11 @@ class ResolveReleaseVersionTest(unittest.TestCase):
         self.assertEqual(res["build_version"], "2.5.2")
         self.assertEqual(res["build_number"], "20502")
         self.assertEqual(res["should_release"], "true")
+
+    def test_formal_main_requires_pubspec_bumped_to_target(self):
+        self.set_changelog("## [2.5.2]\n- target\n\n## [2.5.1]\n- old\n")
+        with self.assertRaises(ValueError):
+            self.resolve(ref_name="main")
 
     # ── build_only：dispatch 于非 main/preview 分支 ────
 

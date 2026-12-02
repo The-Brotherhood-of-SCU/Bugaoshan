@@ -47,15 +47,15 @@ class PreReleaseCheckTest(unittest.TestCase):
 
     # ── PR 门禁：常态 ────────────────────────────────
 
-    def test_preview_state_passes(self):
-        results = self.run_checks("## [2.5.1]\n- old\n")
+    def test_preview_state_passes_with_historical_dates(self):
+        results = self.run_checks("## [2.5.1] - 2026-09-11\n- old\n")
         self.assertTrue(self.has(results, "OK", "CHANGELOG.md"))
         self.assertTrue(self.has(results, "OK", "pubspec.yaml 版本"))
         self.assertFalse(self.has(results, "FAIL"))
 
     def test_preview_with_unreleased_passes(self):
         results = self.run_checks(
-            "## [Unreleased]\n- pending\n\n## [2.5.1]\n- old\n"
+            "## [Unreleased]\n- pending\n\n## [2.5.1] - 2026-09-11\n- old\n"
         )
         self.assertTrue(self.has(results, "OK", "CHANGELOG.md"))
         self.assertFalse(self.has(results, "FAIL"))
@@ -66,40 +66,58 @@ class PreReleaseCheckTest(unittest.TestCase):
 
     # ── PR 门禁：准备期 ──────────────────────────────
 
-    def test_rc_state_passes(self):
+    def test_rc_state_passes_without_pubspec_bump(self):
         results = self.run_checks(
-            "## [2.6.0]\n- target\n\n## [2.5.1]\n- old\n",
+            "## [2.6.0]\n- target\n\n## [2.5.1] - 2026-09-11\n- old\n",
+        )
+        self.assertTrue(self.has(results, "OK", "CHANGELOG.md"))
+        self.assertTrue(self.has(results, "OK", "pubspec.yaml 版本"))
+        self.assertFalse(self.has(results, "FAIL"))
+
+    def test_rc_state_also_passes_with_bumped_pubspec(self):
+        results = self.run_checks(
+            "## [2.6.0]\n- target\n\n## [2.5.1] - 2026-09-11\n- old\n",
             pubspec="2.6.0+20600",
         )
         self.assertTrue(self.has(results, "OK", "CHANGELOG.md"))
         self.assertTrue(self.has(results, "OK", "pubspec.yaml 版本"))
         self.assertFalse(self.has(results, "FAIL"))
 
+    def test_rc_rejects_date_on_new_version(self):
+        results = self.run_checks(
+            "## [2.6.0] - 2026-11-16\n- target\n\n## [2.5.1] - 2026-09-11\n- old\n",
+        )
+        self.assertTrue(self.has(results, "FAIL", "CHANGELOG 状态"))
+
     def test_rc_with_unreleased_content_fails(self):
         results = self.run_checks(
             "## [Unreleased]\n- pending\n\n## [2.6.0]\n- target\n\n## [2.5.1]\n- old\n",
-            pubspec="2.6.0+20600",
         )
         self.assertTrue(self.has(results, "FAIL", "CHANGELOG 状态"))
 
     def test_rc_empty_target_fails(self):
         results = self.run_checks(
             "## [2.6.0]\n\n### Fixed\n\n## [2.5.1]\n- old\n",
-            pubspec="2.6.0+20600",
         )
         self.assertTrue(self.has(results, "FAIL", "CHANGELOG.md"))
 
     def test_multiple_unpublished_versions_fail(self):
         results = self.run_checks(
             "## [2.7.0]\n- next\n\n## [2.6.0]\n- target\n\n## [2.5.1]\n- old\n",
-            pubspec="2.6.0+20600",
         )
         self.assertTrue(self.has(results, "FAIL", "CHANGELOG 状态"))
 
-    def test_pubspec_must_match_changelog_target(self):
+    def test_rc_rejects_unrelated_pubspec_version(self):
         results = self.run_checks(
             "## [2.6.0]\n- target\n\n## [2.5.1]\n- old\n",
-            pubspec="2.5.1+20501",
+            pubspec="2.7.0+20700",
+        )
+        self.assertTrue(self.has(results, "FAIL", "pubspec.yaml 版本"))
+
+    def test_preview_rejects_pubspec_ahead_of_changelog(self):
+        results = self.run_checks(
+            "## [2.5.1]\n- old\n",
+            pubspec="2.6.0+20600",
         )
         self.assertTrue(self.has(results, "FAIL", "pubspec.yaml 版本"))
 
@@ -143,7 +161,7 @@ class PreReleaseCheckTest(unittest.TestCase):
         self.assertIn("boom", message)
 
     def test_tag_lookup_failure_reported_in_strict(self):
-        self.write_changelog("## [2.6.0] - 2026-11-16\n- target\n\n## [2.5.1]\n- old\n")
+        self.write_changelog("## [2.6.0]\n- target\n\n## [2.5.1] - 2026-09-11\n- old\n")
         self.write_pubspec("2.6.0+20600")
         checker = pre_release_check.Checker("2.6.0")
         with mock.patch.object(
@@ -160,9 +178,9 @@ class PreReleaseCheckTest(unittest.TestCase):
 
     # ── 正式版严格检查 ───────────────────────────────
 
-    def test_strict_formal_passes(self):
+    def test_strict_formal_passes_without_date(self):
         results = self.run_checks(
-            "## [2.5.2] - 2026-11-16\n- target\n\n## [2.5.1]\n- old\n",
+            "## [2.5.2]\n- target\n\n## [2.5.1] - 2026-09-11\n- old\n",
             version="2.5.2",
             pubspec="2.5.2+20502",
         )
@@ -172,7 +190,7 @@ class PreReleaseCheckTest(unittest.TestCase):
 
     def test_strict_formal_missing_section_fails(self):
         results = self.run_checks(
-            "## [2.5.1]\n- old\n",
+            "## [2.5.1] - 2026-09-11\n- old\n",
             version="2.5.2",
             pubspec="2.5.2+20502",
         )
@@ -180,7 +198,7 @@ class PreReleaseCheckTest(unittest.TestCase):
 
     def test_strict_formal_empty_section_fails(self):
         results = self.run_checks(
-            "## [2.5.2] - 2026-11-16\n\n### Fixed\n\n## [2.5.1]\n- old\n",
+            "## [2.5.2]\n\n### Fixed\n\n## [2.5.1] - 2026-09-11\n- old\n",
             version="2.5.2",
             pubspec="2.5.2+20502",
         )
@@ -188,28 +206,31 @@ class PreReleaseCheckTest(unittest.TestCase):
 
     def test_strict_formal_rejects_unreleased_content(self):
         results = self.run_checks(
-            "## [Unreleased]\n- pending\n\n## [2.5.2] - 2026-11-16\n- target\n",
+            "## [Unreleased]\n- pending\n\n## [2.5.2]\n- target\n",
             version="2.5.2",
             pubspec="2.5.2+20502",
         )
         self.assertTrue(self.has(results, "FAIL", "CHANGELOG 状态"))
 
-    def test_strict_formal_missing_date_fails(self):
-        """RC 章节不带日期；正式版必须补日期，否则严格检查失败。"""
+    def test_strict_formal_rejects_date_on_new_version(self):
+        """新版本统一不带日期；写上日期时严格检查失败。"""
         results = self.run_checks(
-            "## [2.5.2]\n- target\n\n## [2.5.1]\n- old\n",
+            "## [2.5.2] - 2026-11-16\n- target\n\n## [2.5.1] - 2026-09-11\n- old\n",
             version="2.5.2",
             pubspec="2.5.2+20502",
         )
-        self.assertTrue(self.has(results, "FAIL", "CHANGELOG 日期"))
+        self.assertTrue(self.has(results, "FAIL", "CHANGELOG 状态"))
 
-    def test_strict_formal_date_warns(self):
-        results = self.run_checks(
-            "## [2.5.2] - 2000-01-01\n- target\n\n## [2.5.1]\n- old\n",
-            version="2.5.2",
-            pubspec="2.5.2+20502",
-        )
-        self.assertTrue(self.has(results, "WARN", "CHANGELOG 日期"))
+    def test_strict_formal_requires_pubspec_bumped(self):
+        """正式版严格检查（含 --formal）必须已把 pubspec 升至目标版本。"""
+        self.write_changelog("## [2.6.0]\n- target\n\n## [2.5.1] - 2026-09-11\n- old\n")
+        checker = pre_release_check.Checker(existing_tags=["v2.5.1"], formal=True)
+        with mock.patch.object(checker, "check_git_repo", return_value=True), contextlib.redirect_stdout(
+            io.StringIO()
+        ):
+            checker.run_all()
+        self.assertTrue(self.has(checker.results, "FAIL", "pubspec.yaml 版本"))
+        self.assertIn("2.6.0", self.message(checker.results, "pubspec.yaml 版本"))
 
     def test_strict_formal_rejects_changelog_highest_mismatch(self):
         results = self.run_checks(
@@ -231,10 +252,12 @@ class PreReleaseCheckTest(unittest.TestCase):
 
     # ── 结构错误 ────────────────────────────────────
 
-    def test_duplicate_and_invalid_dates_fail(self):
+    def test_duplicate_and_invalid_headings_fail(self):
         for text in (
             "## [2.5.1]\n- A\n## [2.5.1]\n- B\n",
             "## [2.5.1] - 2026-02-30\n- A\n",
+            "## [2.5.2] - 2026/12/02\n- A\n## [2.5.1]\n- old\n",
+            "## [Unreleased] - 2026-12-02\n- A\n## [2.5.1]\n- old\n",
         ):
             with self.subTest(text=text):
                 results = self.run_checks(text)

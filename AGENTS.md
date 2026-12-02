@@ -319,7 +319,7 @@ Always run `dart format` (the repo's pre-commit hook enforces this on staged `.d
 Authoritative reference: `docs/architecture/release-pipeline.md`. What an agent must know:
 
 - **Two-tier branch model**: feature/fix/docs PRs → `preview` (preview/RC release on merge) → `main` (formal release on merge). `main` only accepts PRs from `preview`.
-- **Release state is driven by CHANGELOG.md**: highest `## [X.Y.Z]` vs. latest formal tag. Equal → normal preview (`-preview[.N]`, notes from `[Unreleased]`); greater → RC (`-rc[.N]`, notes from `## [X.Y.Z]`). `pubspec.yaml` must match the target.
+- **Release state is driven by CHANGELOG.md**: highest `## [X.Y.Z]` vs. latest formal tag. Equal → normal preview (`-preview[.N]`, notes from `[Unreleased]`); greater → RC (`-rc[.N]`, notes from `## [X.Y.Z]`). `pubspec.yaml` stays at the latest formal version during preview/RC and is bumped alongside F-Droid `metadata/` before the `preview → main` formal release PR.
 - **Tags are created by CI, never manually.** `release.yml` only triggers on branch push (`main`/`preview`) and `workflow_dispatch`; manual tag pushes are ignored.
 - **`pre-flight.yml`** runs `dart analyze`, the layering guard (`check_layering.py`), `flutter test`, codegen-drift check, Python CI tests, and `tool/pre_release_check.py`. Daily PRs run the no-arg gate (CHANGELOG state + invariants only; F-Droid metadata is **not** checked on preview PRs); PRs to `main` run `pre_release_check.py X.Y.Z` (strict: includes metadata consistency).
 - **Layering guard** (`.github/scripts/check_layering.py`) — enforces the `lib/scu_backend` boundaries that `dart analyze` cannot catch: no `package:flutter/material.dart`, no imports from `pages/` / `providers/` / `widgets/`, and `lib/utils` must not import `scu_backend`. Existing violations are listed explicitly in the script's `ALLOWLIST` with a reason; the check fails only on **new** ones, so the recorded debt can only shrink. Scope directories that do not exist yet are skipped.
@@ -340,7 +340,7 @@ Release workflows are defined as project skills under `.agents/skills/`:
 ### Changelog Preparation
 
 - `CHANGELOG.md` is the source of truth for the next release. Normal previews read `## [Unreleased]`; when a higher `## [X.Y.Z]` section exists, the pipeline publishes RC releases from it. `[Unreleased]` and a higher version section must not both have content.
-- At formal release prep, move `[Unreleased]` into `## [X.Y.Z] - YYYY-MM-DD`, bump `pubspec.yaml` and F-Droid metadata, and leave `[Unreleased]` empty. Do not add per-preview or per-RC sections.
+- New version sections use `## [X.Y.Z]` **without** a `- YYYY-MM-DD` date (historical dates on `2.6.0` and earlier are preserved as-is). Entering RC only edits `CHANGELOG.md` (moving `[Unreleased]` into `## [X.Y.Z]` and leaving `[Unreleased]` empty); `pubspec.yaml` and F-Droid `metadata/` are **not** required during RC, only before the `preview → main` formal release PR. Do not add per-preview or per-RC sections.
 - Use `bugaoshan-release` for the end-to-end release workflow; it follows `bugaoshan-changelog` for changelog wording. Version metadata, validation, PRs, and publication are handled within the release skill's scope.
 
 ## Notable Implementation Details

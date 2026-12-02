@@ -10,7 +10,7 @@ description: 为 Bugaoshan 按目标版本整理、补充或合并 changelog。�
 ## 输入
 
 - 目标版本、目标 revision、比较基准、现有 `CHANGELOG.md`。版本来自用户指定、Release PR 或可信发布上下文，不从 tag 或 `pubspec.yaml` 猜测。
-- 缺版本时先梳理变更再补问；发布日期由用户指定，只在正式版写。
+- 缺版本时先梳理变更再补问；新版本章节统一不写发布日期（历史版本的日期保留不动）。
 - 默认只输出 Markdown；要求改文件时只改对应版本，不改版本号、元数据，不提交、不发布。
 
 ## 流程
@@ -32,7 +32,7 @@ description: 为 Bugaoshan 按目标版本整理、补充或合并 changelog。�
 ## 版本章节
 
 ```markdown
-## [X.Y.Z] - YYYY-MM-DD
+## [X.Y.Z]
 
 ### Added
 - 新增功能，一句话说完。
@@ -41,6 +41,6 @@ description: 为 Bugaoshan 按目标版本整理、补充或合并 changelog。�
 - 修复具体问题（#123）。
 ```
 
-预览只维护 `## [Unreleased]`，不新建 preview/RC 章节。RC 与正式版共用 `## [X.Y.Z]` 章节：RC 阶段**不写日期**，正式发版时才补 `- YYYY-MM-DD`。`[Unreleased]` 与更高版本章节不能同时有内容。合并同名章节，新版本放顶部，不改历史版本。
+预览只维护 `## [Unreleased]`，不新建 preview/RC 章节。RC 与正式版共用无日期的 `## [X.Y.Z]` 章节（切勿添加 `- YYYY-MM-DD`；`2.6.0` 及更早历史版本的日期保留不动）。`[Unreleased]` 与更高版本章节不能同时有内容。合并同名章节，新版本放顶部，不改历史版本。
 
 交付前检查：范围对应、撤销与重复已处理、平台与分发限制准确、条目均为单句且无残留解释；改文件后跑 `git diff --check`。纯文案只输出最终 Markdown；改文件后简短说明改动范围与待核对项。
