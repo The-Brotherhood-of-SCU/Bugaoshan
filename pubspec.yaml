@@ -46,7 +46,7 @@ dependencies:
   flutter_inappwebview:
     git:
       url: https://github.com/The-Brotherhood-of-SCU/flutter_inappwebview.git
-      ref: ee41c5e73efd582894fd114eb6282f41abf81865
+      ref: 51961c41d11ee5884138fbd5032876d9ca399d33
       path: flutter_inappwebview
   tyme: ^1.4.4
   json_annotation: ^4.12.0

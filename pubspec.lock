@@ -407,8 +407,8 @@ packages:
     dependency: "direct main"
     description:
       path: flutter_inappwebview
-      ref: ee41c5e73efd582894fd114eb6282f41abf81865
-      resolved-ref: ee41c5e73efd582894fd114eb6282f41abf81865
+      ref: "51961c41d11ee5884138fbd5032876d9ca399d33"
+      resolved-ref: "51961c41d11ee5884138fbd5032876d9ca399d33"
       url: "https://github.com/The-Brotherhood-of-SCU/flutter_inappwebview.git"
     source: git
     version: "6.2.0-beta.3"
@@ -416,8 +416,8 @@ packages:
     dependency: transitive
     description:
       path: flutter_inappwebview_android
-      ref: ee41c5e73efd582894fd114eb6282f41abf81865
-      resolved-ref: ee41c5e73efd582894fd114eb6282f41abf81865
+      ref: "51961c41d11ee5884138fbd5032876d9ca399d33"
+      resolved-ref: "51961c41d11ee5884138fbd5032876d9ca399d33"
       url: "https://github.com/The-Brotherhood-of-SCU/flutter_inappwebview.git"
     source: git
     version: "1.2.0-beta.4"
@@ -432,59 +432,63 @@ packages:
   flutter_inappwebview_ios:
     dependency: transitive
     description:
-      name: flutter_inappwebview_ios
-      sha256: ae8a78829398771be863aa3c8804a9d40728e1815e66c9c966f86d2cc3ae4fd9
-      url: "https://pub.flutter-io.cn"
-    source: hosted
+      path: flutter_inappwebview_ios
+      ref: "51961c41d11ee5884138fbd5032876d9ca399d33"
+      resolved-ref: "51961c41d11ee5884138fbd5032876d9ca399d33"
+      url: "https://github.com/The-Brotherhood-of-SCU/flutter_inappwebview.git"
+    source: git
     version: "1.2.0-beta.3"
   flutter_inappwebview_linux_placeholder:
     dependency: transitive
     description:
       path: flutter_inappwebview_linux_placeholder
-      ref: ee41c5e73efd582894fd114eb6282f41abf81865
-      resolved-ref: ee41c5e73efd582894fd114eb6282f41abf81865
+      ref: "51961c41d11ee5884138fbd5032876d9ca399d33"
+      resolved-ref: "51961c41d11ee5884138fbd5032876d9ca399d33"
       url: "https://github.com/The-Brotherhood-of-SCU/flutter_inappwebview.git"
     source: git
     version: "0.1.0"
   flutter_inappwebview_macos:
     dependency: transitive
     description:
-      name: flutter_inappwebview_macos
-      sha256: "545148cb5c46475ce669ab21621e9f2ad66e05f8e80b2cf49d4018879ab52393"
-      url: "https://pub.flutter-io.cn"
-    source: hosted
+      path: flutter_inappwebview_macos
+      ref: "51961c41d11ee5884138fbd5032876d9ca399d33"
+      resolved-ref: "51961c41d11ee5884138fbd5032876d9ca399d33"
+      url: "https://github.com/The-Brotherhood-of-SCU/flutter_inappwebview.git"
+    source: git
     version: "1.2.0-beta.3"
   flutter_inappwebview_ohos:
     dependency: transitive
     description:
       path: flutter_inappwebview_ohos
-      ref: ee41c5e73efd582894fd114eb6282f41abf81865
-      resolved-ref: ee41c5e73efd582894fd114eb6282f41abf81865
+      ref: "51961c41d11ee5884138fbd5032876d9ca399d33"
+      resolved-ref: "51961c41d11ee5884138fbd5032876d9ca399d33"
       url: "https://github.com/The-Brotherhood-of-SCU/flutter_inappwebview.git"
     source: git
     version: "1.1.3"
   flutter_inappwebview_platform_interface:
     dependency: transitive
     description:
-      name: flutter_inappwebview_platform_interface
-      sha256: e3522c76e6760d1c0a9ff690e30e1503f226783d3277fa4d26675911977e9766
-      url: "https://pub.flutter-io.cn"
-    source: hosted
+      path: flutter_inappwebview_platform_interface
+      ref: "51961c41d11ee5884138fbd5032876d9ca399d33"
+      resolved-ref: "51961c41d11ee5884138fbd5032876d9ca399d33"
+      url: "https://github.com/The-Brotherhood-of-SCU/flutter_inappwebview.git"
+    source: git
     version: "1.4.0-beta.3"
   flutter_inappwebview_web:
     dependency: transitive
     description:
-      name: flutter_inappwebview_web
-      sha256: e98b8875ccb6a3fd255873318db45c18ab135ed0ed22d20169abad9f5c810eb9
-      url: "https://pub.flutter-io.cn"
-    source: hosted
+      path: flutter_inappwebview_web
+      ref: "51961c41d11ee5884138fbd5032876d9ca399d33"
+      resolved-ref: "51961c41d11ee5884138fbd5032876d9ca399d33"
+      url: "https://github.com/The-Brotherhood-of-SCU/flutter_inappwebview.git"
+    source: git
     version: "1.2.0-beta.3"
   flutter_inappwebview_windows:
     dependency: transitive
     description:
       path: flutter_inappwebview_windows
-      ref: ee41c5e73efd582894fd114eb6282f41abf81865
-      resolved-ref: ee41c5e73efd582894fd114eb6282f41abf81865
+      ref: "51961c41d11ee5884138fbd5032876d9ca399d33"
+      resolved-ref: "51961c41d11ee5884138fbd5032876d9ca399d33"
       url: "https://github.com/The-Brotherhood-of-SCU/flutter_inappwebview.git"
     source: git
     version: "0.7.0-beta.4"
