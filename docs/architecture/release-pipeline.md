@@ -53,7 +53,7 @@ feature/fix/docs/*  --PR-->  preview（预览版/RC）  --PR-->  main（正式�
 3. 进入准备期（RC）与准备正式版（[bugaoshan-release](/.agents/skills/bugaoshan-release/SKILL.md)）：
    - 进入准备期发 RC：仅改 `CHANGELOG.md`，把 `[Unreleased]` 并入 `## [X.Y.Z]`（不写日期，清空 `[Unreleased]`），合入 `preview` 自动触发 RC（此阶段不要求修改 `pubspec.yaml` 或 F-Droid `metadata/`）。
    - 发起正式版发布：更新 `pubspec.yaml` 与 F-Droid `metadata/`，运行 `pre_release_check.py X.Y.Z` 严格检查，合入 `preview` 后创建 `preview → main` PR。若跳过单独 RC 阶段，也可一次性提交 `CHANGELOG.md`、`pubspec.yaml` 与 `metadata/`。
-4. 合并到 `main`：`release.yml` 先运行 `pre_release_check.py X.Y.Z` 严格检查（pubspec、CHANGELOG、F-Droid metadata 与 changelogs 一致），再打 tag、构建 Android/Windows/Linux、发布 Release（latest）；F-Droid changelog 由 CI 兜底生成。
+4. 合并到 `main`：`release.yml` 先运行 `pre_release_check.py --formal` 严格检查（目标版本取自 CHANGELOG，校验 pubspec、CHANGELOG、F-Droid metadata 与 changelogs 一致），再打 tag、构建 Android/Windows/Linux、发布 Release（latest）；F-Droid changelog 由 CI 兜底生成。
 5. 正式版发布后，下一轮常态预览从新的 `[Unreleased]` 开始；为空时预览说明显示占位文案。
 
 ## 5. 已知边界

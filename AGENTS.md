@@ -9,7 +9,7 @@ This file provides guidance to AI coding agents when working with code in this r
 
 The name comes from a landmark on SCU's Jiang'an campus — "Bugaoshan" is a play on words meaning "not a tall mountain" and "The Brotherhood of SCU" sounds similar.
 
-> **⚠️ Flutter 版本要求**: 本项目需要 **Flutter >= 3.47** 才能正常编译。CI uses Flutter **3.47** stable. 详情见 `CONTRIBUTING.md` 与 `.github/actions/setup/action.yml`.
+> **⚠️ Flutter 版本要求**: 本项目需要 **Flutter >= 3.47** 才能正常编译。CI uses Flutter **3.47.9** stable. 详情见 `CONTRIBUTING.md` 与 `.github/actions/setup/action.yml`.
 
 ## Build & Run
 
@@ -159,7 +159,7 @@ Follow [Conventional Commits](https://www.conventionalcommits.org/): `feat:`, `f
 │       ├── 0009-export-schedule-as-image.md
 │       └── 0010-remove-linux-native-webview.md
 └── .github/
-    ├── actions/setup/          # composite action: install Flutter 3.47, gen-l10n, git metadata
+    ├── actions/setup/          # composite action: install Flutter 3.47.9, gen-l10n, git metadata
     ├── scripts/                # Python release automation
     │   ├── changelog_sections.py   # CHANGELOG parse / release state / notes selection
     │   ├── resolve_release_version.py  # release state, tag, build injection
@@ -321,7 +321,7 @@ Authoritative reference: `docs/architecture/release-pipeline.md`. What an agent 
 - **Two-tier branch model**: feature/fix/docs PRs → `preview` (preview/RC release on merge) → `main` (formal release on merge). `main` only accepts PRs from `preview`.
 - **Release state is driven by CHANGELOG.md**: highest `## [X.Y.Z]` vs. latest formal tag. Equal → normal preview (`-preview[.N]`, notes from `[Unreleased]`); greater → RC (`-rc[.N]`, notes from `## [X.Y.Z]`). `pubspec.yaml` stays at the latest formal version during preview/RC and is bumped alongside F-Droid `metadata/` before the `preview → main` formal release PR.
 - **Tags are created by CI, never manually.** `release.yml` only triggers on branch push (`main`/`preview`) and `workflow_dispatch`; manual tag pushes are ignored.
-- **`pre-flight.yml`** runs `dart analyze`, the layering guard (`check_layering.py`), `flutter test`, codegen-drift check, Python CI tests, and `tool/pre_release_check.py`. Daily PRs run the no-arg gate (CHANGELOG state + invariants only; F-Droid metadata is **not** checked on preview PRs); PRs to `main` run `pre_release_check.py X.Y.Z` (strict: includes metadata consistency).
+- **`pre-flight.yml`** runs `dart analyze`, the layering guard (`check_layering.py`), `flutter test`, codegen-drift check, Python CI tests, and `tool/pre_release_check.py`. Daily PRs run the no-arg gate (CHANGELOG state + invariants only; F-Droid metadata is **not** checked on preview PRs); PRs to `main` run `pre_release_check.py --formal` (target version read from CHANGELOG, strict: includes metadata consistency).
 - **Layering guard** (`.github/scripts/check_layering.py`) — enforces the `lib/scu_backend` boundaries that `dart analyze` cannot catch: no `package:flutter/material.dart`, no imports from `pages/` / `providers/` / `widgets/`, and `lib/utils` must not import `scu_backend`. Existing violations are listed explicitly in the script's `ALLOWLIST` with a reason; the check fails only on **new** ones, so the recorded debt can only shrink. Scope directories that do not exist yet are skipped.
 - **`release.yml`** builds Android (split-per-ABI), Windows, Linux; publishes via Draft → Upload → Publish.
 
