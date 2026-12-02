@@ -370,12 +370,11 @@ Release workflows are defined as project skills under `.agents/skills/`:
 
 ## Security Considerations
 
-- 项目使用 SM2 (`dart_sm`) 加密登录密码再发送到 SCU 统一身份认证. **不要**在日志中打印加密后的密码或访问 token.
+- **不要**在日志中打印加密后的密码或访问 token.
 - 凭据(access token、CCYL OAuth token、保存的账号密码)统一存到 `FlutterSecureStorage`,**不要**改用 SharedPreferences.
-- 用户敏感信息(学号、姓名等)在某些查询页默认隐藏,展示前请尊重 `set_privacy_*` 类的设置开关(详见 `CHANGELOG.md` 中 1.1.1 "部分查询页隐藏隐私信息").
-- `CHANGELOG.md` 1.1.0 中提到的"单一认证节点无法使用导致全部功能无法使用"已被修复 —— 新增节点时务必保留单点失败隔离(L2 Auth 间通过依赖图表达关系——同级无依赖的模块可并行互不阻塞；但 PayAppAuth 依赖 WfwAuth，若 WfwAuth 失败 PayAppAuth 也会失败).
-- EULA 文本位于 `docs/legal/eula.md` 与 `lib/widgets/eula_content.dart`,版本号定义在两处 — 修改后请同步并通过 `AppConfigProvider.acceptedEulaVersion` 强制老用户重新接受.
-- Android keystore 仅在 CI 从 `secrets.KEYSTORE_BASE64` 解码,本地仓库里的 `upload-keystore.jks` 文件**请勿提交真实生产凭据**.
+- 用户敏感信息(学号、姓名等)在某些查询页默认隐藏,展示前请尊重 `set_privacy_*` 类的设置开关.
+- EULA 文本位于 `docs/legal/eula.md`,版本号定义在两处 — 修改后请同步并通过 `AppConfigProvider.acceptedEulaVersion` 强制老用户重新接受.
+- Android keystore 仅在 CI 从 `secrets.KEYSTORE_BASE64` 解码,**请勿提交真实生产凭据**.
 - 桌面端 `assets/scripts/update.{bat,sh}` 在更新流程中执行 — 修改时注意命令注入.
 
 ## Platform Support
