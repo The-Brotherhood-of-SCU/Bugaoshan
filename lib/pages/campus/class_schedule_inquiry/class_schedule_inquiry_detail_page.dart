@@ -115,15 +115,12 @@ class _ClassScheduleInquiryDetailPageState
     }
 
     final hasWeekend = detail.courses.any((c) => c.dayOfWeek > 5);
-    final rowHeight = getIt<AppConfigProvider>().courseRowHeight.value;
-    const headerHeight = 40.0;
-    const int totalPeriods = 12;
-    final gridHeight = headerHeight + totalPeriods * rowHeight;
 
     // 川大标准时段 4-5-3：CourseGrid 依据这三个值在第 4、9 节后
     // 绘制加粗分隔线，区分上午 / 下午 / 晚上。
     const int morningSections = 4;
     const int afternoonSections = 5;
+    const int totalPeriods = 12;
     final int eveningSections =
         totalPeriods - morningSections - afternoonSections;
 
@@ -148,25 +145,26 @@ class _ClassScheduleInquiryDetailPageState
               setState(() => _displayWeek = index + 1);
             },
             itemBuilder: (context, index) {
-              return SingleChildScrollView(
+              // CourseGrid 自带纵向滚动容器（内部 `Expanded >
+              // SingleChildScrollView`），此处不能再套一层滚动视图，也不能用
+              // 写死高度的 SizedBox 约束它：那会让内层滚动视口恰好等于内容高度，
+              // 纵向手势被内层吞掉后滚不动（见 #453）。底部避让改为外包 Padding。
+              return Padding(
                 padding: withSystemBottomInset(
                   context,
-                  EdgeInsets.fromLTRB(2, 2, 2, 16),
+                  const EdgeInsets.fromLTRB(2, 2, 2, 16),
                 ),
-                child: SizedBox(
-                  height: gridHeight,
-                  child: CourseGrid(
-                    onCourseTap: _showCourseDetail,
-                    courses: detail.courses.map(_toCourse).toList(),
-                    config: gridConfig,
-                    displayWeek: index + 1,
-                    totalWeeks: _totalWeeks,
-                    // 历年学期日期无意义，用仅周几的最小表头。
-                    showHeaderDates: false,
-                    // 班级详情只在网格局部决定是否显示周末，
-                    // 不能改写用户主课表偏好。
-                    showWeekendOverride: hasWeekend,
-                  ),
+                child: CourseGrid(
+                  onCourseTap: _showCourseDetail,
+                  courses: detail.courses.map(_toCourse).toList(),
+                  config: gridConfig,
+                  displayWeek: index + 1,
+                  totalWeeks: _totalWeeks,
+                  // 历年学期日期无意义，用仅周几的最小表头。
+                  showHeaderDates: false,
+                  // 班级详情只在网格局部决定是否显示周末，
+                  // 不能改写用户主课表偏好。
+                  showWeekendOverride: hasWeekend,
                 ),
               );
             },
