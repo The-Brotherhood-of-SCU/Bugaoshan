@@ -3,7 +3,6 @@ import 'package:bugaoshan/injection/injector.dart';
 import 'package:bugaoshan/l10n/app_localizations.dart';
 import 'package:bugaoshan/models/course.dart';
 import 'package:bugaoshan/scu_backend/zhjw/models/course_curriculum_model.dart';
-import 'package:bugaoshan/providers/app_config_provider.dart';
 import 'package:bugaoshan/providers/course_curriculum_provider.dart';
 import 'package:bugaoshan/widgets/common/retryable_error_widget.dart';
 import 'package:bugaoshan/theme_shape.dart';
@@ -87,15 +86,12 @@ class _CourseCurriculumDetailPageState
     }
 
     final hasWeekend = detail.courses.any((c) => c.dayOfWeek > 5);
-    final rowHeight = getIt<AppConfigProvider>().courseRowHeight.value;
-    const headerHeight = 40.0;
-    const int totalPeriods = 12;
-    final gridHeight = headerHeight + totalPeriods * rowHeight;
 
     // 川大标准时段 4-5-3：CourseGrid 依据这三个值在第 4、9 节后
     // 绘制加粗分隔线，区分上午 / 下午 / 晚上。
     const int morningSections = 4;
     const int afternoonSections = 5;
+    const int totalPeriods = 12;
     final int eveningSections =
         totalPeriods - morningSections - afternoonSections;
 
@@ -109,34 +105,33 @@ class _CourseCurriculumDetailPageState
       timeSlots: [],
     );
 
-    return SingleChildScrollView(
-      padding: withSystemBottomInset(context, EdgeInsets.fromLTRB(2, 2, 2, 16)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            height: gridHeight,
-            child: CourseGrid(
-              onCourseTap: (course) {
-                showModalBottomSheet(
-                  context: context,
-                  isScrollControlled: true,
-                  shape: const RoundedRectangleBorder(
-                    borderRadius: BorderRadius.vertical(
-                      top: Radius.circular(AppShapes.largeIncreased),
-                    ),
-                  ),
-                  builder: (context) => CourseDetailSheet(course: course),
-                );
-              },
-              courses: detail.courses.map(_toCourse).toList(),
-              config: gridConfig,
-              displayWeek: 1,
-              showAllWeeks: true,
-              showWeekendOverride: hasWeekend,
+    // CourseGrid 自带纵向滚动容器（内部 `Expanded > SingleChildScrollView`），
+    // 外层不能再套滚动视图或用写死高度的 SizedBox 约束它：那会让内层滚动视口
+    // 恰好等于内容高度，纵向手势被内层吞掉后滚不动（见 #453）。底部避让改为
+    // 外包 Padding，不再作为滚动内容的一部分。
+    return Padding(
+      padding: withSystemBottomInset(
+        context,
+        const EdgeInsets.fromLTRB(2, 2, 2, 16),
+      ),
+      child: CourseGrid(
+        onCourseTap: (course) {
+          showModalBottomSheet(
+            context: context,
+            isScrollControlled: true,
+            shape: const RoundedRectangleBorder(
+              borderRadius: BorderRadius.vertical(
+                top: Radius.circular(AppShapes.largeIncreased),
+              ),
             ),
-          ),
-        ],
+            builder: (context) => CourseDetailSheet(course: course),
+          );
+        },
+        courses: detail.courses.map(_toCourse).toList(),
+        config: gridConfig,
+        displayWeek: 1,
+        showAllWeeks: true,
+        showWeekendOverride: hasWeekend,
       ),
     );
   }

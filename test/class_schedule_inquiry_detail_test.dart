@@ -1,6 +1,7 @@
 import 'package:bugaoshan/injection/injector.dart';
 import 'package:bugaoshan/l10n/app_localizations.dart';
 import 'package:bugaoshan/pages/campus/class_schedule_inquiry/class_schedule_inquiry_detail_page.dart';
+import 'package:bugaoshan/pages/course/widgets/course_grid.dart';
 import 'package:bugaoshan/scu_backend/zhjw/models/class_schedule_inquiry_model.dart';
 import 'package:bugaoshan/providers/app_config_provider.dart';
 import 'package:bugaoshan/providers/class_schedule_inquiry_provider.dart';
@@ -80,8 +81,11 @@ void main() {
     await getIt.reset();
   });
 
-  Future<void> pumpDetailPage(WidgetTester tester) async {
-    tester.view.physicalSize = const Size(1200, 1000);
+  Future<void> pumpDetailPage(
+    WidgetTester tester, {
+    double height = 1000,
+  }) async {
+    tester.view.physicalSize = Size(1200, height);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -115,6 +119,39 @@ void main() {
       tester.element(find.byType(ClassScheduleInquiryDetailPage)),
     )!;
     expect(find.text(l10n.sunday), findsOneWidget);
+  });
+
+  testWidgets('大字号下网格只保留一个纵向滚动容器且可滚到底', (tester) async {
+    // #453：外层再套一层 SingleChildScrollView 会让内层滚动视口恰好等于
+    // 内容高度，纵向手势被内层吞掉，只能看到前 8 节。
+    tester.platformDispatcher.textScaleFactorTestValue = 1.8;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    await pumpDetailPage(tester, height: 700);
+
+    // 网格外不应再有滚动容器：外层再套一层会让内层视口等于内容高度。
+    expect(
+      find.ancestor(
+        of: find.byType(CourseGrid).first,
+        matching: find.byType(SingleChildScrollView),
+      ),
+      findsNothing,
+    );
+
+    // 排除课程卡片内部用于裁字的 NeverScrollableScrollPhysics 滚动器。
+    final gridScrollable = find.descendant(
+      of: find.byType(CourseGrid).first,
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is Scrollable &&
+            widget.physics is! NeverScrollableScrollPhysics,
+      ),
+    );
+    expect(gridScrollable, findsOneWidget);
+
+    final position = tester.state<ScrollableState>(gridScrollable).position;
+    // 12 节的网格在 700 高的视口里必然需要滚动；修复前该值只有几十像素。
+    expect(position.maxScrollExtent, greaterThan(100));
   });
 
   testWidgets('从第 1 周开始，滑动翻页与箭头切换时轮换课跟随所选周', (tester) async {

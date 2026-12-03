@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - 修复从 F-Droid 等外部渠道覆盖安装后，「关于」页残留的更新红点（#448）。
+- 修复系统字体放大后，班级课表与课程课表无法向下滚动、看不到晚间节次的问题（#453）。
 
 ## [2.6.0] - 2026-11-16
 
