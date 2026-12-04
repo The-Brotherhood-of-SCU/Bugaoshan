@@ -106,6 +106,57 @@ class UserInfoProvider extends ChangeNotifier {
     }
   }
 
+  /// 进入个人页时调用：确保微服务会话后就绪并取数。
+  ///
+  /// 启动阶段不再预热微服务，用户信息由本方法在真正要展示时驱动。
+  /// 幂等：已有数据或正在加载时直接返回。
+  /// 认证失败（未登录 / 凭证被拒）静默返回，卡片保持隐藏；
+  /// 其余错误落 [error]，由卡片给出「重试」。
+  Future<void> ensureLoaded() async {
+    if (hasData || _loading) return;
+
+    if (_wfwAuth.isReady) {
+      _scheduleFetch(Duration.zero);
+      return;
+    }
+
+    _loading = true;
+    _error = false;
+    notifyListeners();
+
+    try {
+      await _wfwAuth.ensureAuthenticated();
+    } on UnauthenticatedException catch (logError, logStackTrace) {
+      AppLog.e(
+        _tag,
+        'ensureLoaded: 微服务认证失败',
+        error: logError,
+        stackTrace: logStackTrace,
+      );
+      _loading = false;
+      notifyListeners();
+      return;
+    } catch (logError, logStackTrace) {
+      AppLog.e(
+        _tag,
+        'ensureLoaded: 微服务认证失败',
+        error: logError,
+        stackTrace: logStackTrace,
+      );
+      _loading = false;
+      _error = true;
+      notifyListeners();
+      return;
+    }
+
+    if (!_wfwAuth.isReady) {
+      _loading = false;
+      notifyListeners();
+      return;
+    }
+    _scheduleFetch(Duration.zero);
+  }
+
   void _scheduleFetch(Duration delay) {
     final generation = ++_requestGeneration;
     if (delay == Duration.zero) {

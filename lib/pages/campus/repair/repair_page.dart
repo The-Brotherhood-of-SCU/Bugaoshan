@@ -50,6 +50,8 @@ class _RepairPageState extends State<RepairPage>
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
+    // 进入页面才建立后勤会话并取数：启动阶段不再预热。
+    unawaited(getIt<ZhhqRepairProvider>().ensureSession());
   }
 
   @override

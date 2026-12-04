@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:bugaoshan/injection/injector.dart';
 import 'package:bugaoshan/l10n/app_localizations.dart';
@@ -25,6 +27,14 @@ class NetworkDevicePage extends StatefulWidget {
 
 class _NetworkDevicePageState extends State<NetworkDevicePage> {
   bool _privacyHidden = true;
+
+  @override
+  void initState() {
+    super.initState();
+    // 进入页面才建立微服务会话并取数：启动阶段不再预热。
+    unawaited(getIt<NetworkDeviceProvider>().ensureSession());
+    unawaited(getIt<UserInfoProvider>().ensureLoaded());
+  }
 
   @override
   Widget build(BuildContext context) {

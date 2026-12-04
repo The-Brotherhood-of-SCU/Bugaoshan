@@ -96,6 +96,55 @@ class PasspointProvider extends ChangeNotifier {
 
   bool get _canLoad => _scuAuth.isReady && _auth.isReady;
 
+  /// 进入页面时调用：确保线上服务会话后就绪并加载。
+  ///
+  /// 启动阶段不再预热子系统，因此本方法承担首次认证职责；
+  /// 已就绪时等价于 [ensureLoaded]（幂等）。
+  Future<void> ensureSession() async {
+    if (_canLoad) {
+      await ensureLoaded();
+      return;
+    }
+    if (!_scuAuth.isReady) {
+      _state = PasspointLoadState.error;
+      _error = LoadErrorType.sessionExpired;
+      notifyListeners();
+      return;
+    }
+
+    _state = PasspointLoadState.loading;
+    _error = null;
+    notifyListeners();
+
+    try {
+      await _auth.ensureAuthenticated();
+    } on UnauthenticatedException catch (logError, logStackTrace) {
+      AppLog.e(
+        _tag,
+        'ensureSession 失败',
+        error: logError,
+        stackTrace: logStackTrace,
+      );
+      _state = PasspointLoadState.error;
+      _error = LoadErrorType.sessionExpired;
+      notifyListeners();
+      return;
+    } catch (logError, logStackTrace) {
+      AppLog.e(
+        _tag,
+        'ensureSession 失败',
+        error: logError,
+        stackTrace: logStackTrace,
+      );
+      _state = PasspointLoadState.error;
+      _error = campusNetworkErrorType(LoadErrorType.networkError);
+      notifyListeners();
+      return;
+    }
+
+    await _load(force: false);
+  }
+
   /// 若当前会话已有数据则复用；显式下拉刷新请使用 [refresh]。
   Future<void> ensureLoaded() => _load(force: false);
 
