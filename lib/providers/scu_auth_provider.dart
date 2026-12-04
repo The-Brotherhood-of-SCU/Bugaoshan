@@ -78,9 +78,8 @@ class ScuAuthProvider extends ChangeNotifier {
       captchaCode: captchaCode,
       captchaText: captchaText,
     );
-    _log.i(_tag, 'login: ok, warming up subsystems');
-    // 登录成功后后台预热子模块；页面不等待慢模块。
-    unawaited(_authCoordinator.warmUpAll());
+    _log.i(_tag, 'login: ok');
+    // 不做子系统预热：各功能在进入时按需认证，避免一次登录拉起 9 条 SSO。
     notifyListeners();
   }
 

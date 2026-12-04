@@ -13,7 +13,6 @@ import 'package:bugaoshan/providers/scu_auth_provider.dart';
 import 'package:bugaoshan/providers/update_provider.dart';
 import 'package:bugaoshan/utils/app_log.dart';
 import 'package:bugaoshan/utils/platform_utils.dart';
-import 'package:bugaoshan/scu_backend/core/auth_coordinator.dart';
 import 'package:bugaoshan/services/widget_update_service.dart';
 import 'package:bugaoshan/utils/constants.dart';
 import 'package:bugaoshan/widgets/common/auth_scoped_indexed_stack.dart';
@@ -46,10 +45,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     try {
       await getIt.isReady<ScuAuthProvider>();
       final authProvider = getIt<ScuAuthProvider>();
-      if (authProvider.isLoggedIn) {
-        unawaited(getIt<AuthCoordinator>().warmUpAll());
-        return;
-      }
+      // 有 token 即为已登录（乐观）：首次业务请求会自行验证，
+      // 凭证仍有效时零登录，被拒时静默补登。这里不做任何预热。
+      if (authProvider.isLoggedIn) return;
       await authProvider.autoLogin();
     } catch (e, logStackTrace) {
       AppLog.e(
