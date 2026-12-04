@@ -6,8 +6,10 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:bugaoshan/injection/injector.dart';
+import 'package:bugaoshan/scu_backend/core/auth_state.dart';
 import 'package:bugaoshan/scu_backend/core/cookie_client.dart';
 import 'package:bugaoshan/scu_backend/core/scu_auth.dart';
+import 'package:bugaoshan/scu_backend/core/scu_exceptions.dart';
 import 'package:bugaoshan/utils/app_logger.dart';
 import 'package:bugaoshan/utils/storage_keys.dart';
 
@@ -96,6 +98,132 @@ void main() {
     expect(sessionSaveCalls, 3);
   });
 
+  group('续期失败分类', () {
+    test('init 在本地 TTL 过期时仍乐观置为 ready', () async {
+      SharedPreferences.setMockInitialValues({
+        kScuLoginTimestamp:
+            DateTime.now().millisecondsSinceEpoch ~/ 1000 - 7200,
+      });
+      prefs = await SharedPreferences.getInstance();
+      final auth = ScuAuth(
+        prefs,
+        logger: logger,
+        cookieClientFactory: () => CookieClient(
+          inner: MockClient((r) async => http.Response('{}', 200)),
+        ),
+      );
+
+      await auth.init();
+
+      expect(auth.isExpired, isTrue);
+      expect(auth.isReady, isTrue);
+    });
+
+    test('session/save 500 抛网络错误，不触发登录、不声明过期', () async {
+      final paths = <String>[];
+      final inner = MockClient((request) async {
+        paths.add(request.url.path);
+        return http.Response('gateway error', 500, request: request);
+      });
+      final auth = _ScriptedScuAuth(
+        prefs,
+        logger: logger,
+        cookieClientFactory: () => CookieClient(inner: inner),
+      );
+      var expiredNotified = 0;
+      auth.onSessionExpired = () => expiredNotified++;
+      await auth.init();
+
+      await expectLater(auth.getClient(), throwsA(isA<ServiceException>()));
+
+      expect(auth.autoLoginCalls, 0);
+      expect(expiredNotified, 0);
+      expect(auth.state, isNot(AuthState.expired));
+      expect(
+        paths.any((p) => p.contains('rest_token') || p.contains('captcha')),
+        isFalse,
+      );
+    });
+
+    test('session/save 401 且自动登录可用时静默补登，不提示', () async {
+      var sessionSaveCalls = 0;
+      final inner = MockClient((request) async {
+        if (request.url.path.endsWith('/session/save')) {
+          sessionSaveCalls++;
+          // 首次校验与刷新各被拒一次，补登后放行
+          if (sessionSaveCalls <= 2) {
+            return http.Response(
+              '{"error":"invalid_token"}',
+              401,
+              request: request,
+            );
+          }
+        }
+        return http.Response('{"success":true}', 200, request: request);
+      });
+      final auth = _ScriptedScuAuth(
+        prefs,
+        logger: logger,
+        cookieClientFactory: () => CookieClient(inner: inner),
+      );
+      var expiredNotified = 0;
+      auth.onSessionExpired = () => expiredNotified++;
+      await auth.init();
+
+      final client = await auth.getClient();
+
+      expect(client, isNotNull);
+      expect(auth.autoLoginCalls, 1);
+      expect(expiredNotified, 0);
+      expect(auth.state, AuthState.ready);
+    });
+
+    test('自动登录开关关闭时，凭证被拒只提示一次，不发起任何登录请求', () async {
+      final paths = <String>[];
+      final inner = MockClient((request) async {
+        paths.add(request.url.path);
+        return http.Response(
+          '{"error":"invalid_token"}',
+          401,
+          request: request,
+        );
+      });
+      final auth = ScuAuth(
+        prefs,
+        logger: logger,
+        cookieClientFactory: () => CookieClient(inner: inner),
+      );
+      var expiredNotified = 0;
+      auth.onSessionExpired = () => expiredNotified++;
+      await auth.init();
+
+      await expectLater(
+        auth.getClient(),
+        throwsA(isA<UnauthenticatedException>()),
+      );
+
+      expect(expiredNotified, 1);
+      expect(auth.state, AuthState.expired);
+      expect(paths.any((p) => p.contains('rest_token')), isFalse);
+      expect(paths.any((p) => p.contains('captcha')), isFalse);
+    });
+
+    test('autoLogin 在开关未开启时不读取凭据、不请求验证码', () async {
+      final auth = _CaptchaCountingScuAuth(
+        prefs,
+        logger: logger,
+        cookieClientFactory: () => CookieClient(
+          inner: MockClient((r) async => http.Response('{}', 200)),
+        ),
+      );
+
+      final ok = await auth.autoLogin();
+
+      expect(ok, isFalse);
+      expect(auth.captchaCalls, 0);
+    });
+  });
+
   group('extractTokenErrorMessage', () {
     test('extracts message from business format', () {
       expect(
@@ -145,6 +273,47 @@ void main() {
       expect(extractTokenErrorMessage('[1,2,3]'), isNull);
     });
   });
+}
+
+class _ScriptedScuAuth extends ScuAuth {
+  int autoLoginCalls = 0;
+  bool autoLoginResult = true;
+
+  _ScriptedScuAuth(
+    super.prefs, {
+    required super.logger,
+    required super.cookieClientFactory,
+  });
+
+  @override
+  Future<bool> autoLogin() async {
+    autoLoginCalls++;
+    return autoLoginResult;
+  }
+}
+
+/// 只用于验证 [ScuAuth.autoLogin] 的门槛：门槛未过时不得读取凭据、不得请求验证码。
+class _CaptchaCountingScuAuth extends ScuAuth {
+  int captchaCalls = 0;
+  int credentialReads = 0;
+
+  _CaptchaCountingScuAuth(
+    super.prefs, {
+    required super.logger,
+    required super.cookieClientFactory,
+  });
+
+  @override
+  Future<Map<String, String>?> getSavedCredentials() async {
+    credentialReads++;
+    return {'username': 'u', 'password': 'p'};
+  }
+
+  @override
+  Future<CaptchaResult> fetchCaptcha() async {
+    captchaCalls++;
+    throw StateError('自动登录门槛未生效');
+  }
 }
 
 class _TestScuAuth extends ScuAuth {

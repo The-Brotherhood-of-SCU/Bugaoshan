@@ -111,23 +111,10 @@ class ScuAuthProvider extends ChangeNotifier {
     await _scuAuth.clearCredentials();
   }
 
-  Future<bool> isAutoLoginEnabled() async {
-    try {
-      final storage = SecureStorageProvider.instance;
-      final value = await storage.read(key: kScuAutoLogin);
-      return value == 'true';
-    } catch (e, logStackTrace) {
-      _log.e(
-        _tag,
-        'isAutoLoginEnabled 失败',
-        error: e,
-        stackTrace: logStackTrace,
-      );
-      // 安全存储读取失败（如 Android keystore 损坏）回退为未开启
-
-      return false;
-    }
-  }
+  /// 是否允许自动登录（记住密码 + 开关开启）。
+  ///
+  /// 判定统一由 [ScuAuth] 提供，本类不再各写一份，避免业务路径与设置项漂移。
+  Future<bool> isAutoLoginEnabled() => _scuAuth.isAutoLoginEnabled();
 
   Future<void> setAutoLogin(bool enabled) async {
     _log.i(_tag, 'setAutoLogin: $enabled');
