@@ -38,17 +38,18 @@ class _AppPredictiveBackBuilder extends PredictiveBackPageTransitionsBuilder {
 
 PageTransitionsTheme _pageTransitionsTheme(Duration duration) {
   return PageTransitionsTheme(
+    // Android / iOS 单独覆盖
     builders: {
-      TargetPlatform.android: _AppPredictiveBackBuilder(duration),
-      // iOS 用自研转场：Cupertino 滑动视差 + 内容区任意位置起手的返回手势，
-      // 对齐 iOS 26 系统新增的全局侧滑返回。
-      TargetPlatform.iOS: AppCupertinoPageTransitionsBuilder(
-        duration: duration,
-      ),
-      //desktop use FadeForwardsPageTransitionsBuilder
-      TargetPlatform.windows: _AppFadeForwardsBuilder(duration),
-      TargetPlatform.linux: _AppFadeForwardsBuilder(duration),
-      TargetPlatform.macOS: _AppFadeForwardsBuilder(duration),
+      for (final platform in TargetPlatform.values)
+        platform: switch (platform) {
+          TargetPlatform.android => _AppPredictiveBackBuilder(duration),
+          // iOS 用自研转场：Cupertino 滑动视差 + 内容区任意位置起手的返回手势，
+          // 对齐 iOS 26 系统新增的全局侧滑返回。
+          TargetPlatform.iOS => AppCupertinoPageTransitionsBuilder(
+            duration: duration,
+          ),
+          _ => _AppFadeForwardsBuilder(duration),
+        },
     },
   );
 }

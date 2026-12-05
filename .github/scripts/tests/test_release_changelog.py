@@ -83,7 +83,7 @@ class ReleaseChangelogTest(unittest.TestCase):
 
     def test_rc_uses_base_version_section(self):
         self.write_changelog(
-            "## [2.5.2] - 2026-11-10\n\n### Fixed\n- 目标版本说明\n\n"
+            "## [2.5.2]\n\n### Fixed\n- 目标版本说明\n\n"
             "## [2.5.1] - 2026-09-11\n\n### Fixed\n- 修复 B\n"
         )
         out, _ = self.run_extract("v2.5.2-rc")
@@ -93,7 +93,7 @@ class ReleaseChangelogTest(unittest.TestCase):
     def test_rc_ignores_unreleased(self):
         self.write_changelog(
             "## [Unreleased]\n\n### Added\n- 待发布 A\n\n"
-            "## [2.5.2] - 2026-11-10\n\n### Added\n- 目标版本说明\n"
+            "## [2.5.2]\n\n### Added\n- 目标版本说明\n"
         )
         out, _ = self.run_extract("v2.5.2-rc1")
         self.assertIn("- 目标版本说明", out)
@@ -127,11 +127,20 @@ class ReleaseChangelogTest(unittest.TestCase):
     def test_formal_uses_matching_section(self):
         self.write_changelog(
             "## [Unreleased]\n\n- 未发布\n\n"
+            "## [2.5.2]\n\n### Fixed\n- 新版无日期说明\n\n"
+            "## [2.5.1] - 2026-09-11\n\n### Fixed\n- 修复 B\n"
+        )
+        out, _ = self.run_extract("v2.5.2")
+        self.assertIn("- 新版无日期说明", out)
+        self.assertNotIn("未发布", out)
+        self.assertNotIn("修复 B", out)
+
+    def test_formal_supports_historical_dated_section(self):
+        self.write_changelog(
             "## [2.5.1] - 2026-09-11\n\n### Fixed\n- 修复 B\n"
         )
         out, _ = self.run_extract("v2.5.1")
         self.assertIn("- 修复 B", out)
-        self.assertNotIn("未发布", out)
 
     def test_formal_missing_section_fails(self):
         self.write_changelog("## [2.5.0]\n\n- old\n")

@@ -83,9 +83,8 @@ jobs:
       - name: Pre-release Metadata & Consistency Check
         run: |
           if [ "${{ github.base_ref }}" = "main" ]; then
-            # preview -> main 的发布 PR：按 pubspec 目标做正式版严格检查。
-            VERSION=$(grep -m1 '^version:' pubspec.yaml | sed 's/^version:[[:space:]]*//; s/+.*//')
-            python3 tool/pre_release_check.py "$VERSION"
+            # preview -> main 的发布 PR：按 CHANGELOG 目标版本做正式版严格检查。
+            python3 tool/pre_release_check.py --formal
           else
             # 日常 PR / push：只校验 CHANGELOG 状态与不变量。
             python3 tool/pre_release_check.py
@@ -253,7 +252,7 @@ jobs:
         if: steps.deps.outputs.changed == 'true'
         uses: subosito/flutter-action@f2c4f6686ca8e8d6e6d0f28410eeef506ed66aff # v2.18.0
         with:
-          flutter-version: "3.44.9"
+          flutter-version: "3.47.9"
           channel: "stable"
           cache: true
 

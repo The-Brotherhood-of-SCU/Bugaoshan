@@ -9,7 +9,7 @@ This file provides guidance to AI coding agents when working with code in this r
 
 The name comes from a landmark on SCU's Jiang'an campus — "Bugaoshan" is a play on words meaning "not a tall mountain" and "The Brotherhood of SCU" sounds similar.
 
-> **⚠️ Flutter 版本要求**: 本项目需要 **Flutter >= 3.44**（Dart SDK >= 3.10.4）才能正常编译。CI uses Flutter **3.44** stable. 详情见 `CONTRIBUTING.md` 与 `.github/actions/setup/action.yml`.
+> **⚠️ Flutter 版本要求**: 本项目需要 **Flutter >= 3.47** 才能正常编译。CI uses Flutter **3.47.9** stable. 详情见 `CONTRIBUTING.md` 与 `.github/actions/setup/action.yml`.
 
 ## Build & Run
 
@@ -159,7 +159,7 @@ Follow [Conventional Commits](https://www.conventionalcommits.org/): `feat:`, `f
 │       ├── 0009-export-schedule-as-image.md
 │       └── 0010-remove-linux-native-webview.md
 └── .github/
-    ├── actions/setup/          # composite action: install Flutter 3.44, gen-l10n, git metadata
+    ├── actions/setup/          # composite action: install Flutter 3.47.9, gen-l10n, git metadata
     ├── scripts/                # Python release automation
     │   ├── changelog_sections.py   # CHANGELOG parse / release state / notes selection
     │   ├── resolve_release_version.py  # release state, tag, build injection
@@ -319,9 +319,9 @@ Always run `dart format` (the repo's pre-commit hook enforces this on staged `.d
 Authoritative reference: `docs/architecture/release-pipeline.md`. What an agent must know:
 
 - **Two-tier branch model**: feature/fix/docs PRs → `preview` (preview/RC release on merge) → `main` (formal release on merge). `main` only accepts PRs from `preview`.
-- **Release state is driven by CHANGELOG.md**: highest `## [X.Y.Z]` vs. latest formal tag. Equal → normal preview (`-preview[.N]`, notes from `[Unreleased]`); greater → RC (`-rc[.N]`, notes from `## [X.Y.Z]`). `pubspec.yaml` must match the target.
+- **Release state is driven by CHANGELOG.md**: highest `## [X.Y.Z]` vs. latest formal tag. Equal → normal preview (`-preview[.N]`, notes from `[Unreleased]`); greater → RC (`-rc[.N]`, notes from `## [X.Y.Z]`). `pubspec.yaml` stays at the latest formal version during preview/RC and is bumped alongside F-Droid `metadata/` before the `preview → main` formal release PR.
 - **Tags are created by CI, never manually.** `release.yml` only triggers on branch push (`main`/`preview`) and `workflow_dispatch`; manual tag pushes are ignored.
-- **`pre-flight.yml`** runs `dart analyze`, the layering guard (`check_layering.py`), `flutter test`, codegen-drift check, Python CI tests, and `tool/pre_release_check.py`. Daily PRs run the no-arg gate (CHANGELOG state + invariants only; F-Droid metadata is **not** checked on preview PRs); PRs to `main` run `pre_release_check.py X.Y.Z` (strict: includes metadata consistency).
+- **`pre-flight.yml`** runs `dart analyze`, the layering guard (`check_layering.py`), `flutter test`, codegen-drift check, Python CI tests, and `tool/pre_release_check.py`. Daily PRs run the no-arg gate (CHANGELOG state + invariants only; F-Droid metadata is **not** checked on preview PRs); PRs to `main` run `pre_release_check.py --formal` (target version read from CHANGELOG, strict: includes metadata consistency).
 - **Layering guard** (`.github/scripts/check_layering.py`) — enforces the `lib/scu_backend` boundaries that `dart analyze` cannot catch: no `package:flutter/material.dart`, no imports from `pages/` / `providers/` / `widgets/`, and `lib/utils` must not import `scu_backend`. Existing violations are listed explicitly in the script's `ALLOWLIST` with a reason; the check fails only on **new** ones, so the recorded debt can only shrink. Scope directories that do not exist yet are skipped.
 - **`release.yml`** builds Android (split-per-ABI), Windows, Linux; publishes via Draft → Upload → Publish.
 
@@ -340,7 +340,7 @@ Release workflows are defined as project skills under `.agents/skills/`:
 ### Changelog Preparation
 
 - `CHANGELOG.md` is the source of truth for the next release. Normal previews read `## [Unreleased]`; when a higher `## [X.Y.Z]` section exists, the pipeline publishes RC releases from it. `[Unreleased]` and a higher version section must not both have content.
-- At formal release prep, move `[Unreleased]` into `## [X.Y.Z] - YYYY-MM-DD`, bump `pubspec.yaml` and F-Droid metadata, and leave `[Unreleased]` empty. Do not add per-preview or per-RC sections.
+- New version sections use `## [X.Y.Z]` **without** a `- YYYY-MM-DD` date (historical dates on `2.6.0` and earlier are preserved as-is). Entering RC only edits `CHANGELOG.md` (moving `[Unreleased]` into `## [X.Y.Z]` and leaving `[Unreleased]` empty); `pubspec.yaml` and F-Droid `metadata/` are **not** required during RC, only before the `preview → main` formal release PR. Do not add per-preview or per-RC sections.
 - Use `bugaoshan-release` for the end-to-end release workflow; it follows `bugaoshan-changelog` for changelog wording. Version metadata, validation, PRs, and publication are handled within the release skill's scope.
 
 ## Notable Implementation Details
@@ -370,12 +370,11 @@ Release workflows are defined as project skills under `.agents/skills/`:
 
 ## Security Considerations
 
-- 项目使用 SM2 (`dart_sm`) 加密登录密码再发送到 SCU 统一身份认证. **不要**在日志中打印加密后的密码或访问 token.
+- **不要**在日志中打印加密后的密码或访问 token.
 - 凭据(access token、CCYL OAuth token、保存的账号密码)统一存到 `FlutterSecureStorage`,**不要**改用 SharedPreferences.
-- 用户敏感信息(学号、姓名等)在某些查询页默认隐藏,展示前请尊重 `set_privacy_*` 类的设置开关(详见 `CHANGELOG.md` 中 1.1.1 "部分查询页隐藏隐私信息").
-- `CHANGELOG.md` 1.1.0 中提到的"单一认证节点无法使用导致全部功能无法使用"已被修复 —— 新增节点时务必保留单点失败隔离(L2 Auth 间通过依赖图表达关系——同级无依赖的模块可并行互不阻塞；但 PayAppAuth 依赖 WfwAuth，若 WfwAuth 失败 PayAppAuth 也会失败).
-- EULA 文本位于 `docs/legal/eula.md` 与 `lib/widgets/eula_content.dart`,版本号定义在两处 — 修改后请同步并通过 `AppConfigProvider.acceptedEulaVersion` 强制老用户重新接受.
-- Android keystore 仅在 CI 从 `secrets.KEYSTORE_BASE64` 解码,本地仓库里的 `upload-keystore.jks` 文件**请勿提交真实生产凭据**.
+- 用户敏感信息(学号、姓名等)在某些查询页默认隐藏,展示前请尊重 `set_privacy_*` 类的设置开关.
+- EULA 文本位于 `docs/legal/eula.md`,版本号定义在两处 — 修改后请同步并通过 `AppConfigProvider.acceptedEulaVersion` 强制老用户重新接受.
+- Android keystore 仅在 CI 从 `secrets.KEYSTORE_BASE64` 解码,**请勿提交真实生产凭据**.
 - 桌面端 `assets/scripts/update.{bat,sh}` 在更新流程中执行 — 修改时注意命令注入.
 
 ## Platform Support

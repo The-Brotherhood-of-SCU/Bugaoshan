@@ -2,8 +2,9 @@
 """Bugaoshan 发布前检查。
 
 用法:
-    python tool/pre_release_check.py          # PR 门禁：检查 CHANGELOG 状态与不变量
-    python tool/pre_release_check.py X.Y.Z    # 正式版发布前严格检查
+    python tool/pre_release_check.py            # PR 门禁：检查 CHANGELOG 状态与不变量
+    python tool/pre_release_check.py X.Y.Z      # 正式版发布前严格检查（指定目标版本）
+    python tool/pre_release_check.py --formal   # 正式版发布前严格检查（从 CHANGELOG 读取目标版本）
 
 退出码:
     0 全部通过（含仅 WARN）
@@ -12,7 +13,6 @@
 """
 
 import argparse
-import datetime
 import re
 import subprocess
 import sys
@@ -23,12 +23,18 @@ SCRIPTS_DIR = ROOT / ".github" / "scripts"
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 from changelog_sections import (
+    formal_version_tuple,
     has_changelog_content,
     normalize_version,
     parse_changelog_document,
     resolve_release_state,
 )
-from resolve_release_version import get_existing_remote_tags, latest_formal
+from resolve_release_version import (
+    allowed_pubspec_versions,
+    build_number_of,
+    get_existing_remote_tags,
+    latest_formal,
+)
 
 # 与 android/app/build.gradle.kts 的 ABI override / F-Droid VercodeOperation 一致
 ABI_CODES = (1, 2, 4)
@@ -43,8 +49,6 @@ _COLORS = {
 _RESET = "\033[0m"
 _USE_COLOR = False
 
-SEMVER_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
-
 
 def _try_reconfigure_encoding():
     global _USE_COLOR
@@ -58,12 +62,13 @@ def _try_reconfigure_encoding():
 
 
 class Checker:
-    def __init__(self, version="", existing_tags=None):
+    def __init__(self, version="", existing_tags=None, formal=False):
         self.version = version
-        self.strict = bool(version)
+        self.strict = bool(version) or formal
         self.existing_tags = existing_tags
         self.state = None
         self.state_error = None
+        self._latest_formal = None
         self.target_version = version
         self.results = []
         self._state_loaded = False
@@ -115,7 +120,7 @@ class Checker:
         return path.read_text(encoding="utf-8")
 
     def _ensure_state(self):
-        if self.strict or self._state_loaded:
+        if self._state_loaded:
             return self.state, self.state_error
         self._state_loaded = True
         try:
@@ -123,35 +128,25 @@ class Checker:
             tags, tags_error = self._load_tags()
             if tags_error:
                 self.state_error = tags_error
-                return self.state, self.state_error
+                return None, self.state_error
             formal_tag, _ = latest_formal(tags)
-            latest = formal_tag[1:] if formal_tag else None
-            self.state = resolve_release_state(content, latest)
-            self.target_version = self.state.version
+            self._latest_formal = formal_tag[1:] if formal_tag else None
+            self.state = resolve_release_state(content, self._latest_formal)
+            if not self.version:
+                self.target_version = self.state.version
+                if self.strict:
+                    self.version = self.state.version
+                    self.tag = f"v{self.version}"
         except (ValueError, OSError) as error:
             self.state_error = str(error)
         return self.state, self.state_error
-
-    @staticmethod
-    def semver_tuple(text):
-        m = SEMVER_RE.match(text)
-        if not m:
-            return None
-        return tuple(int(x) for x in m.groups())
-
-    @staticmethod
-    def base_version_code(name):
-        t = Checker.semver_tuple(name)
-        if t is None:
-            return None
-        return t[0] * 10000 + t[1] * 100 + t[2]
 
     # ---- 版本号 ----
 
     def check_version_format(self):
         name = "版本号格式"
-        if SEMVER_RE.match(self.version):
-            self.record(OK, name, f"{self.version}")
+        if formal_version_tuple(self.version):
+            self.record(OK, name, self.version)
         else:
             self.record(FAIL, name, f"{self.version} 不是合法的 X.Y.Z 版本号")
 
@@ -226,16 +221,11 @@ class Checker:
         if error:
             self.record(FAIL, name, error)
             return
-        stable = []
-        for tag in tags:
-            m = SEMVER_RE.match(tag[1:] if tag.startswith("v") else tag)
-            if m and "-" not in tag:
-                stable.append((tuple(int(x) for x in m.groups()), tag))
-        if not stable:
+        latest_tag, latest_tuple = latest_formal(tags)
+        if latest_tuple is None:
             self.record(OK, name, "仓库尚无正式 tag，将作为首个正式版本")
             return
-        latest_tuple, latest_tag = max(stable, key=lambda x: x[0])
-        new_tuple = self.semver_tuple(self.version)
+        new_tuple = formal_version_tuple(self.version)
         if new_tuple is None:
             return
         if new_tuple > latest_tuple:
@@ -251,134 +241,69 @@ class Checker:
         if not pubspec.exists():
             self.record(FAIL, name, "未找到 pubspec.yaml")
             return
-        text = pubspec.read_text(encoding="utf-8")
-        m = re.search(r"^version:\s*(.+?)\s*$", text, re.MULTILINE)
+        m = re.search(r"^version:\s*(.+?)\s*$", pubspec.read_text(encoding="utf-8"), re.MULTILINE)
         if not m:
             self.record(FAIL, name, "未找到 version: 行")
             return
         raw = m.group(1)
         pub_name, sep, pub_build = raw.partition("+")
-        expected_build = self.base_version_code(pub_name)
+        expected_build = build_number_of(pub_name)
 
         if self.strict:
-            issues = []
-            if pub_name != self.version:
-                issues.append(f"版本名应为 {self.version}，实际为 {pub_name}")
-            if not sep:
-                issues.append("缺少 +buildNumber（Android versionCode）")
-            elif expected_build is not None and pub_build != str(expected_build):
-                issues.append(f"buildNumber 应为 {expected_build}，实际为 {pub_build}")
-            if self.semver_tuple(pub_name) is None:
-                issues.append("版本名格式非法")
-            if issues:
-                self.record(FAIL, name, "；".join(issues))
-            else:
-                self.record(OK, name, f"version: {raw}（versionCode {pub_build}）")
-            return
+            allowed = (self.version,)
+        else:
+            state, error = self._ensure_state()
+            if error:
+                return
+            allowed = allowed_pubspec_versions(
+                state.mode, state.version, self._latest_formal, is_formal_channel=False
+            )
 
-        state, error = self._ensure_state()
-        if error:
-            return
-        if pub_name != state.version:
-            self.record(
-                FAIL,
-                name,
-                f"pubspec 版本 {pub_name} 与 CHANGELOG 目标 {state.version} 不一致",
+        issues = []
+        if pub_name not in allowed:
+            expected_desc = (
+                f"上一正式版 {allowed[0]} 或目标版本 {allowed[1]}"
+                if len(allowed) > 1
+                else allowed[0]
             )
-            return
-        if not sep or expected_build is None or pub_build != str(expected_build):
-            self.record(
-                FAIL,
-                name,
-                f"buildNumber 应为 {expected_build}（X.Y.Z → 主*10000+次*100+修订），实际为 {pub_build or '缺失'}",
-            )
-            return
-        self.record(OK, name, f"version: {raw}（目标 {state.version}）")
+            issues.append(f"版本名应为 {expected_desc}，实际为 {pub_name}")
+        if not sep or not expected_build or pub_build != expected_build:
+            issues.append(f"buildNumber 应为 {expected_build or '主*10000+次*100+修订'}，实际为 {pub_build or '缺失'}")
+        if issues:
+            self.record(FAIL, name, "；".join(issues))
+        else:
+            self.record(OK, name, f"version: {raw}")
 
     def check_changelog(self):
         name = "CHANGELOG.md"
         try:
-            text = self._read_changelog()
-        except OSError as error:
-            self.record(FAIL, name, str(error))
-            return
-
-        try:
-            document = parse_changelog_document(text)
-        except ValueError as error:
+            document = parse_changelog_document(self._read_changelog())
+        except (OSError, ValueError) as error:
             self.record(FAIL, name, str(error))
             return
         if not document.versions:
             self.record(FAIL, name, "未找到 ## [X.Y.Z] 版本章节")
-            return
-        for section in document.versions:
-            if section.date:
-                try:
-                    datetime.date.fromisoformat(section.date)
-                except ValueError:
-                    self.record(FAIL, name, f"[{section.version}] 日期非法: {section.date}")
-                    return
-
-        if self.strict:
-            tags, tags_error = self._load_tags()
-            if tags_error:
-                self.record(FAIL, "CHANGELOG 状态", tags_error)
-                return
-            formal_tag, _ = latest_formal(tags)
-            latest = formal_tag[1:] if formal_tag else None
-            try:
-                state = resolve_release_state(text, latest)
-            except ValueError as error:
-                self.record(FAIL, "CHANGELOG 状态", str(error))
-                return
-            if state.mode != "rc":
-                self.record(
-                    FAIL,
-                    "CHANGELOG 状态",
-                    f"没有高于最新正式版 {latest} 的新版本",
-                )
-                return
-            if state.version != self.version:
-                self.record(
-                    FAIL,
-                    "CHANGELOG 状态",
-                    f"CHANGELOG 目标 {state.version} 与发布目标 {self.version} 不一致",
-                )
-                return
-            section = next((s for s in document.versions if s.version == self.version), None)
-            if section is None or not has_changelog_content(section.content):
-                self.record(FAIL, name, f"## [{self.version}] 章节缺失或为空")
-                return
-            if section.date:
-                if datetime.date.fromisoformat(section.date) != datetime.date.today():
-                    self.record(
-                        WARN,
-                        "CHANGELOG 日期",
-                        f"发布日期 {section.date} 不是今天，确认是否正确",
-                    )
-            else:
-                self.record(
-                    FAIL,
-                    "CHANGELOG 日期",
-                    f"[{self.version}] 缺少 - YYYY-MM-DD 日期（正式版必须填写）",
-                )
-                return
-            self.record(OK, name, f"[{self.version}] 有更新说明")
             return
 
         state, error = self._ensure_state()
         if error:
             self.record(FAIL, "CHANGELOG 状态", error)
             return
+
+        if self.strict:
+            if state.mode != "rc":
+                self.record(FAIL, "CHANGELOG 状态", f"没有高于最新正式版 {self._latest_formal} 的新版本")
+                return
+            if state.version != self.version:
+                self.record(FAIL, "CHANGELOG 状态", f"CHANGELOG 目标 {state.version} 与发布目标 {self.version} 不一致")
+                return
+
         if state.mode == "rc":
             if not has_changelog_content(state.notes.content):
-                self.record(
-                    FAIL,
-                    name,
-                    f"## [{state.version}] 章节为空；RC 必须有发布说明",
-                )
+                self.record(FAIL, name, f"## [{state.version}] 章节为空")
                 return
-            self.record(OK, name, f"准备期：使用 ## [{state.version}]")
+            label = f"[{self.version}] 有更新说明" if self.strict else f"准备期：使用 ## [{state.version}]"
+            self.record(OK, name, label)
             return
 
         self.record(OK, name, "常态预览：使用 [Unreleased]")
@@ -387,20 +312,13 @@ class Checker:
 
     # ---- F-Droid ----
 
-    def _metadata_required(self):
-        # metadata 检查仅在正式版严格检查路径运行，日常门禁不调用。
-        return True
-
     def check_metadata_yml(self):
         name = "F-Droid metadata/*.yml"
-        if not self._metadata_required():
-            self.record(OK, name, "常态预览无需更新 metadata/*.yml")
-            return
         ymls = list(ROOT.glob("metadata/*.yml"))
         if not ymls:
             self.record(FAIL, name, "未找到 metadata/*.yml")
             return
-        base = self.base_version_code(self.target_version)
+        base = int(build_number_of(self.target_version))
         expected_codes = [base * 10 + abi for abi in ABI_CODES]
         text = "\n".join(p.read_text(encoding="utf-8") for p in ymls)
         issues = []
@@ -417,10 +335,7 @@ class Checker:
 
     def check_metadata_changelogs(self):
         name = "F-Droid metadata changelogs"
-        if not self._metadata_required():
-            self.record(OK, name, "常态预览不生成 metadata changelogs")
-            return
-        base = self.base_version_code(self.target_version)
+        base = int(build_number_of(self.target_version))
         expected = [base * 10 + abi for abi in ABI_CODES]
         missing = []
         empty = []
@@ -454,6 +369,11 @@ class Checker:
             return self.report()
 
         if self.strict:
+            if not self.version:
+                self._ensure_state()
+                if not self.version:
+                    self.check_changelog()
+                    return self.report()
             checks = [
                 self.check_version_format,
                 self.check_working_tree,
@@ -484,7 +404,7 @@ class Checker:
         print()
         print("=" * 64)
         if self.strict:
-            print(f"发布前检查结果：{self.version}（正式版）")
+            print(f"发布前检查结果：{self.version or '未知版本'}（正式版）")
         else:
             print("发布前检查结果：PR 门禁")
         print("=" * 64)
@@ -521,6 +441,11 @@ def main(argv=None):
         default="",
         help="正式版目标版本 X.Y.Z；省略则运行 PR 门禁",
     )
+    parser.add_argument(
+        "--formal",
+        action="store_true",
+        help="按 CHANGELOG 最高版本运行正式版严格检查（用于 preview -> main PR 门禁）",
+    )
     args = parser.parse_args(argv)
 
     version = ""
@@ -533,7 +458,7 @@ def main(argv=None):
             print(f"错误: {error}", file=sys.stderr)
             return 2
 
-    return Checker(version).run_all()
+    return Checker(version, formal=args.formal).run_all()
 
 
 if __name__ == "__main__":

@@ -5,13 +5,11 @@ import 'package:bugaoshan/widgets/common/markdown_viewer.dart';
 
 class ChangelogVersionPage extends StatelessWidget {
   final String version;
-  final String? date;
   final String content;
 
   const ChangelogVersionPage({
     super.key,
     required this.version,
-    this.date,
     required this.content,
   });
 

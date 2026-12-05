@@ -238,9 +238,8 @@ class IcsService {
     final date = _examDateFormat.tryParseStrict(exam.date, true);
     if (date == null || date.year == 0) return null;
 
-    final timeMatch = RegExp(
-      r'^(\d{2}):(\d{2})-(\d{2}):(\d{2})$',
-    ).firstMatch(exam.timeRange);
+    final timeMatch = RegExp(r'^(\d{2}):(\d{2})-(\d{2}):(\d{2})$')
+        .firstMatch(exam.timeRange);
     if (timeMatch == null) return null;
 
     final startHour = int.parse(timeMatch.group(1)!);

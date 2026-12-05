@@ -7,7 +7,7 @@ import 'package:bugaoshan/scu_backend/service_hall/service_plugin_models.dart';
 import 'package:bugaoshan/pages/campus/service_hall/service_form_controller.dart';
 import 'package:bugaoshan/widgets/common/service_region_picker.dart';
 
-/// 用真实抓包（tools/capture_api.js + 被动捕获导出）端到端校准解析器：
+/// 用真实抓包（tool/capture_api.js + 被动捕获导出）端到端校准解析器：
 /// 真实 start-data + 真实 get-formv → schema → 模拟填写 → 组装提交体检查。
 ///
 /// 数据文件：`test/fixtures/service_capture.json`（主动探测导出）。
