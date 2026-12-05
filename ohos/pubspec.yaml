@@ -3,7 +3,8 @@ description: Explore everything, all on the Bugaoshan.
 publish_to: none
 # App version is injected from the root pubspec.yaml by flutterw.cjs.
 environment:
-  sdk: ^3.12.0
+  sdk: ^3.13.0
+  flutter: ">=3.47.0"
 dependencies:
   flutter:
     sdk: flutter
@@ -16,7 +17,7 @@ dependencies:
       url: https://gitcode.com/CPF-Flutter/flutter_packages.git
       ref: 4c19d0ade6deb07620921fdcaa3afbb0586dd541
       path: packages/shared_preferences/shared_preferences_ohos
-  flutter_app_group_directory: ^1.1.0
+  flutter_app_group_directory: ^2.0.0
   flutter_localizations:
     sdk: flutter
   intl: any
@@ -59,7 +60,7 @@ dependencies:
       url: https://github.com/The-Brotherhood-of-SCU/scu_ocr_lite_dart.git
   archive: ^4.0.9
   crypto: ^3.0.0
-  file_picker: ^12.0.0
+  file_picker: ^13.4.1
   fl_chart: ^1.3.2
   flutter_markdown_plus: ^1.0.7
   image_picker: ^1.2.2
@@ -77,13 +78,13 @@ dependencies:
     git:
       url: https://github.com/HuajiFruit/share_plus_ohos.git
       ref: 43e69dbc6bd8b13bfda5e8d5b25799086499a021
-  gal: ^2.3.0
+  gal: ^3.0.1
   # CPF 5.1.1 的 OHOS-only fork；其他平台继续使用 gal。
   image_gallery_saver_plus:
     git:
       url: https://github.com/HuajiFruit/image_gallery_saver_plus_ohos.git
       ref: dc2ffe084c8eef77a529768de31dcf0bc4bd77da
-  open_filex: ^4.7.0
+  open_filex: ^5.0.0
   open_file_ohos:
     git:
       url: https://gitcode.com/CPF-Flutter/fluttertpc_open_file.git
@@ -92,7 +93,7 @@ dependencies:
   flutter_inappwebview:
     git:
       url: https://github.com/The-Brotherhood-of-SCU/flutter_inappwebview.git
-      ref: edd0663cf09cf5e8882dd2f4d22ba6855fdbac5e
+      ref: 51961c41d11ee5884138fbd5032876d9ca399d33
       path: flutter_inappwebview
   tyme: ^1.4.4
   json_annotation: ^4.12.0
