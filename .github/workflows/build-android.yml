@@ -28,6 +28,11 @@ on:
         description: "构建注入的 versionCode 基数（--build-number）"
         required: false
         type: string
+      from_source_inappwebview:
+        description: "是否从源码编译 flutter_inappwebview_android（仅正式发布为 true，与 F-Droid 可复现构建对齐；preview/PR 默认 false 走预编译 AAR）"
+        required: false
+        type: boolean
+        default: false
   workflow_dispatch:
 
 permissions:
@@ -42,6 +47,8 @@ jobs:
       # 设置 PUB_HOSTED_URL 后 pub get 才会按 lockfile 锁定版本（否则按 pub.dev
       # 重新解析，依赖版本随发布时间漂移，导致 kernel/libapp.so 不一致）。
       PUB_HOSTED_URL: https://pub.flutter-io.cn
+      # 仅正式发布从源码编译 flutter_inappwebview_android，preview / PR 保持预编译 AAR。
+      FLUTTER_INAPPWEBVIEW_ANDROID_FROM_SOURCE: ${{ inputs.from_source_inappwebview == true && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
 

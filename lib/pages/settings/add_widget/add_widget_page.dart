@@ -160,8 +160,9 @@ class _AddWidgetContentState extends State<AddWidgetContent>
   Widget _buildAppearanceCard(
     BuildContext context,
     AppLocalizations localizations,
-    AppConfigProvider appConfig,
-  ) {
+    AppConfigProvider appConfig, {
+    bool showSystemAppearanceHint = false,
+  }) {
     final textTheme = Theme.of(context).textTheme;
     final colorScheme = Theme.of(context).colorScheme;
 
@@ -234,26 +235,28 @@ class _AddWidgetContentState extends State<AddWidgetContent>
                 },
               ),
             ),
-            const SizedBox(height: 16),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  Icons.auto_awesome_outlined,
-                  size: 18,
-                  color: colorScheme.primary,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    localizations.widgetSystemAppearanceHint,
-                    style: textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
+            if (showSystemAppearanceHint) ...[
+              const SizedBox(height: 16),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.auto_awesome_outlined,
+                    size: 18,
+                    color: colorScheme.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      localizations.widgetSystemAppearanceHint,
+                      style: textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
-                ),
-              ],
-            ),
+                ],
+              ),
+            ],
           ],
         ),
       ),
@@ -299,9 +302,8 @@ class _AddWidgetContentState extends State<AddWidgetContent>
     _pinPending = false;
     if (!mounted) return;
     final localizations = AppLocalizations.of(context)!;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(localizations.pinWidgetSuccess)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(localizations.pinWidgetSuccess)));
     // 让新添加的小组件立刻加载课程数据
     getIt<WidgetUpdateService>().updateWidgetData(force: true);
   }
@@ -367,9 +369,6 @@ class _AddWidgetContentState extends State<AddWidgetContent>
   Widget build(BuildContext context) {
     final localizations = AppLocalizations.of(context)!;
     final appConfig = getIt<AppConfigProvider>();
-    final isAndroid = _platform == TargetPlatform.android;
-    final isApple =
-        _platform == TargetPlatform.iOS || _platform == TargetPlatform.macOS;
 
     return ListenableBuilder(
       listenable: Listenable.merge([
@@ -390,72 +389,112 @@ class _AddWidgetContentState extends State<AddWidgetContent>
               ),
               const SizedBox(height: 24),
             ],
-            if (isAndroid) ...[
-              BatteryOptimizationCard(
-                status: _status,
-                onRequestIgnore: _requestIgnoreBatteryOptimizations,
-              ),
-              const SizedBox(height: 16),
-            ],
-            if (isApple) ...[
-              StyledCard(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.widgets_outlined,
-                        color: Theme.of(context).colorScheme.primary,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          _platform == TargetPlatform.iOS
-                              ? localizations.addWidgetIosHint
-                              : localizations.addWidgetMacHint,
-                          style: Theme.of(context).textTheme.bodyMedium,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-            ],
-            // Consolidated single card with size choices (Android only)
-            if (isAndroid) _WidgetPickerCard(onPin: _pinWidget),
-            if (isAndroid) const SizedBox(height: 16),
-            if (isOhos) ...[
-              FilledButton.icon(
-                icon: const Icon(Icons.widgets_outlined),
-                label: Text(localizations.pinWidgetButton),
-                onPressed: () async {
-                  final opened = await getIt<WidgetUpdateService>()
-                      .openCourseFormManager();
-                  if (!context.mounted || opened) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(localizations.pinWidgetNotSupported),
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(height: 16),
-            ],
-            if (isApple || isOhos) ...[
-              _buildAppearanceCard(context, localizations, appConfig),
-              const SizedBox(height: 16),
-            ],
-            _buildShowTomorrowSwitch(context, localizations),
-            if (isAndroid) ...[
-              const SizedBox(height: 16),
-              HintCard(hint: localizations.pinWidgetHint),
-            ],
+            ..._buildPlatformSections(context, localizations, appConfig),
           ],
         );
       },
     );
   }
+
+  /// 添加方式各平台差别很大（Android 走 pin + 电池优化，Apple 只能手动添加并
+  /// 调外观，鸿蒙打开系统卡片管理页），所以每个平台整段拼装，不再在同一个
+  /// Column 里交错判断。
+  List<Widget> _buildPlatformSections(
+    BuildContext context,
+    AppLocalizations localizations,
+    AppConfigProvider appConfig,
+  ) {
+    if (isOhos) {
+      return _buildOhosSections(context, localizations, appConfig);
+    }
+    return switch (_platform) {
+      TargetPlatform.android => _buildAndroidSections(context, localizations),
+      TargetPlatform.iOS || TargetPlatform.macOS => _buildAppleSections(
+        context,
+        localizations,
+        appConfig,
+      ),
+      // 不支持的平台留空。
+      _ => const <Widget>[],
+    };
+  }
+
+  List<Widget> _buildAndroidSections(
+    BuildContext context,
+    AppLocalizations localizations,
+  ) => [
+    BatteryOptimizationCard(
+      status: _status,
+      onRequestIgnore: _requestIgnoreBatteryOptimizations,
+    ),
+    const SizedBox(height: 16),
+    _WidgetPickerCard(onPin: _pinWidget),
+    const SizedBox(height: 16),
+    _buildShowTomorrowSwitch(context, localizations),
+    const SizedBox(height: 16),
+    HintCard(hint: localizations.pinWidgetHint),
+  ];
+
+  List<Widget> _buildAppleSections(
+    BuildContext context,
+    AppLocalizations localizations,
+    AppConfigProvider appConfig,
+  ) => [
+    StyledCard(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            Icon(
+              Icons.widgets_outlined,
+              color: Theme.of(context).colorScheme.primary,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                _platform == TargetPlatform.iOS
+                    ? localizations.addWidgetIosHint
+                    : localizations.addWidgetMacHint,
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+    const SizedBox(height: 16),
+    _buildAppearanceCard(
+      context,
+      localizations,
+      appConfig,
+      showSystemAppearanceHint: true,
+    ),
+    const SizedBox(height: 16),
+    _buildShowTomorrowSwitch(context, localizations),
+  ];
+
+  List<Widget> _buildOhosSections(
+    BuildContext context,
+    AppLocalizations localizations,
+    AppConfigProvider appConfig,
+  ) => [
+    FilledButton.icon(
+      icon: const Icon(Icons.widgets_outlined),
+      label: Text(localizations.pinWidgetButton),
+      onPressed: () async {
+        final opened = await getIt<WidgetUpdateService>()
+            .openCourseFormManager();
+        if (!context.mounted || opened) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(localizations.pinWidgetNotSupported)),
+        );
+      },
+    ),
+    const SizedBox(height: 16),
+    _buildAppearanceCard(context, localizations, appConfig),
+    const SizedBox(height: 16),
+    _buildShowTomorrowSwitch(context, localizations),
+  ];
 }
 
 class _WidgetPickerCard extends StatefulWidget {

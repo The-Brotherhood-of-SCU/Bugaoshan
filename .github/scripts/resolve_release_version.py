@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Resolve release channel, tag, and build injection values for Bugaoshan CI/CD.
 
-发布状态由 `CHANGELOG.md` 与最新正式 tag 决定，`pubspec.yaml` 必须与目标版本一致：
+发布状态由 `CHANGELOG.md` 与最新正式 tag 决定：
 
-- 最高版本 == 最新正式 tag：常态预览，tag = 最新正式版递增 patch 位 + `-preview[.N]`。
-- 最高版本 > 最新正式 tag：准备期，tag = `v<最高版本>-rc[.N]`。
+- 最高版本 == 最新正式 tag：常态预览，tag = 最新正式版递增 patch 位 + `-preview[.N]`；`pubspec.yaml` 等于最新正式版。
+- 最高版本 > 最新正式 tag：准备期，preview 上 tag = `v<最高版本>-rc[.N]`，`pubspec.yaml` 允许保持上一正式版（或提前 bump 为最高版本）；main 上要求 `pubspec.yaml` 必须等于最高版本。
 - 最高版本 < 最新正式 tag：非法，直接失败。
 
 正式版只在 `main` 上发布；`workflow_dispatch` 于其他分支仅构建产物。
@@ -19,10 +19,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from changelog_sections import resolve_release_state
-
-SEMVER_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
-STABLE_TAG_RE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
+from changelog_sections import formal_version_tuple, resolve_release_state
 
 
 def run_git(args: list[str], root_dir: Path | None = None) -> tuple[int, str, str]:
@@ -79,32 +76,20 @@ def get_existing_remote_tags(root_dir: Path | None = None) -> list[str]:
     return sorted(tags)
 
 
-def parse_stable_tag(tag: str) -> tuple[int, int, int] | None:
-    m = STABLE_TAG_RE.match(tag)
-    if not m:
-        return None
-    return int(m.group(1)), int(m.group(2)), int(m.group(3))
-
-
 def latest_formal(existing_tags: list[str]) -> tuple[str | None, tuple[int, int, int] | None]:
     """Return the greatest vX.Y.Z tag (semver order) and its tuple."""
     best: tuple[str, tuple[int, int, int]] | None = None
     for tag in existing_tags:
-        tup = parse_stable_tag(tag)
+        tup = formal_version_tuple(tag[1:]) if tag.startswith("v") else None
         if tup and (best is None or tup > best[1]):
             best = (tag, tup)
-    if best is None:
-        return None, None
-    return best
+    return best or (None, None)
 
 
 def build_number_of(version: str) -> str:
     """buildNumber = major*10000 + minor*100 + patch（与 F-Droid versionCode 公式同源）。"""
-    m = SEMVER_RE.match(version)
-    if not m:
-        return ""
-    major, minor, patch = (int(x) for x in m.groups())
-    return str(major * 10000 + minor * 100 + patch)
+    tup = formal_version_tuple(version)
+    return str(tup[0] * 10000 + tup[1] * 100 + tup[2]) if tup else ""
 
 
 def next_patch_version(version: str) -> str:
@@ -148,6 +133,17 @@ def calculate_next_rc_tag(target_version: str, existing_tags: list[str]) -> str:
     return f"v{target_version}-rc{max_num + 1}"
 
 
+def allowed_pubspec_versions(
+    state_mode: str,
+    target_version: str,
+    latest_formal_version: str | None,
+    is_formal_channel: bool,
+) -> tuple[str, ...]:
+    if not is_formal_channel and state_mode == "rc" and latest_formal_version and latest_formal_version != target_version:
+        return (latest_formal_version, target_version)
+    return (target_version,)
+
+
 def resolve_release(
     pubspec_path: Path,
     changelog_path: Path | None = None,
@@ -188,24 +184,20 @@ def resolve_release(
         print("::warning::dispatch 于非 main/preview 分支，本次仅构建产物、不发布。")
 
     content = changelog_path.read_text(encoding="utf-8")
-    if build_only == "true":
-        # 演练构建：状态不一致只警告、不阻断；解析失败时用最新正式版命名产物。
-        try:
-            state = resolve_release_state(content, latest_formal_version)
-        except ValueError as error:
-            print(f"::warning::build-only 状态校验失败：{error}；继续构建。")
-            state = None
-        if state is not None and pubspec_ver != state.version:
-            print(
-                f"::warning::pubspec 版本 {pubspec_ver} 与 CHANGELOG 目标 "
-                f"{state.version} 不一致；build-only 继续。"
-            )
-    else:
+    try:
         state = resolve_release_state(content, latest_formal_version)
-        if pubspec_ver != state.version:
+        allowed = allowed_pubspec_versions(
+            state.mode, state.version, latest_formal_version, ref_name == "main"
+        )
+        if pubspec_ver not in allowed:
             raise ValueError(
-                f"pubspec 版本 {pubspec_ver} 与 CHANGELOG 目标 {state.version} 不一致"
+                f"pubspec 版本 {pubspec_ver} 与允许值 {' / '.join(allowed)} 不一致"
             )
+    except ValueError as error:
+        if build_only != "true":
+            raise
+        print(f"::warning::build-only 状态校验失败：{error}；继续构建。")
+        state = None
 
     if ref_name == "main":
         # build-only 只会出现在非 main/preview 的 dispatch，main 分支一定有 state。
@@ -221,11 +213,7 @@ def resolve_release(
     else:
         channel = "preview"
         is_prerelease = True
-        if state is None:
-            base = latest_formal_version or pubspec_ver
-            version_name = next_patch_version(base)
-            tag = calculate_next_preview_tag(version_name, existing_tags)
-        elif state.mode == "rc":
+        if state is not None and state.mode == "rc":
             version_name = state.version
             tag = calculate_next_rc_tag(version_name, existing_tags)
             print(f"::notice::CHANGELOG 已准备 {version_name}，本轮发布 RC。")

@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- 升级底层 Flutter 框架与主要依赖，提升运行性能和新系统兼容性。
+
 ### Fixed
 - 修复从 F-Droid 等外部渠道覆盖安装后，「关于」页残留的更新红点（#448）。
 - 修复系统字体放大后，班级课表与课程课表无法向下滚动、看不到晚间节次的问题（#453）。

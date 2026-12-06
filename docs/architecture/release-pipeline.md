@@ -26,8 +26,8 @@ feature/fix/docs/*  --PR-->  preview（预览版/RC）  --PR-->  main（正式�
 
 1. 有且只有一个高于最新正式 tag 的版本章节。
 2. `[Unreleased]` 与高于最新正式 tag 的版本章节不能同时有内容。
-3. `pubspec.yaml` 版本必须等于当前目标：常态等于最新正式 tag，准备期等于最高版本（分支流程断言）。
-4. 正式版必须有非空的 `## [X.Y.Z]`；`[Unreleased]` 必须不存在或为空。
+3. 常态下 `pubspec.yaml` 版本等于最新正式 tag；准备期（RC）无需修改 `pubspec.yaml`（允许保持上一正式版，也允许在正式版准备提交后等于最高版本）；正式版合并到 `main` 时必须等于最高版本。
+4. 正式版必须有非空的 `## [X.Y.Z]`；`[Unreleased]` 必须不存在或为空。新版本章节统一不写发布日期（`2.6.0` 及以前的历史日期保留不动）。
 5. 同一版本只能有一个章节；代码块中的示例标题不算章节。
 
 说明来源只有两个，不做回退：
@@ -48,10 +48,12 @@ feature/fix/docs/*  --PR-->  preview（预览版/RC）  --PR-->  main（正式�
 
 ## 4. 一次发布的流程
 
-1. 功能/fix PR → `preview`。pre-flight 运行分析、测试、代码生成漂移检查、`pre_release_check.py`（PR 门禁）。
-2. 合并到 `preview`：自动发预览版。常态使用 `[Unreleased]`；准备期使用 `## [X.Y.Z]` 发 RC。
-3. 准备正式版（[bugaoshan-release](/.agents/skills/bugaoshan-release/SKILL.md)）：把 `[Unreleased]` 并入 `## [X.Y.Z]`，bump pubspec 与 F-Droid metadata，运行 `pre_release_check.py X.Y.Z`，推送 `preview` 触发 RC，再创建 `preview → main` PR。
-4. 合并到 `main`：`release.yml` 先运行 `pre_release_check.py X.Y.Z` 严格检查（pubspec、CHANGELOG、F-Droid metadata 与 changelogs 一致），再打 tag、构建 Android/Windows/Linux、发布 Release（latest）；F-Droid changelog 由 CI 兜底生成。
+1. 功能/fix PR → `preview`。pre-flight 运行分析、测试、代码生成漂移检查、`pre_release_check.py`（PR 门禁，不检查 F-Droid metadata）。
+2. 合并到 `preview`：自动发预览版。常态使用 `[Unreleased]`；准备期使用无日期的 `## [X.Y.Z]` 发 RC。
+3. 进入准备期（RC）与准备正式版（[bugaoshan-release](/.agents/skills/bugaoshan-release/SKILL.md)）：
+   - 进入准备期发 RC：仅改 `CHANGELOG.md`，把 `[Unreleased]` 并入 `## [X.Y.Z]`（不写日期，清空 `[Unreleased]`），合入 `preview` 自动触发 RC（此阶段不要求修改 `pubspec.yaml` 或 F-Droid `metadata/`）。
+   - 发起正式版发布：更新 `pubspec.yaml` 与 F-Droid `metadata/`，运行 `pre_release_check.py X.Y.Z` 严格检查，合入 `preview` 后创建 `preview → main` PR。若跳过单独 RC 阶段，也可一次性提交 `CHANGELOG.md`、`pubspec.yaml` 与 `metadata/`。
+4. 合并到 `main`：`release.yml` 先运行 `pre_release_check.py --formal` 严格检查（目标版本取自 CHANGELOG，校验 pubspec、CHANGELOG、F-Droid metadata 与 changelogs 一致），再打 tag、构建 Android/Windows/Linux、发布 Release（latest）；F-Droid changelog 由 CI 兜底生成。
 5. 正式版发布后，下一轮常态预览从新的 `[Unreleased]` 开始；为空时预览说明显示占位文案。
 
 ## 5. 已知边界
@@ -67,6 +69,7 @@ feature/fix/docs/*  --PR-->  preview（预览版/RC）  --PR-->  main（正式�
 - pre-flight 不是 required check，红/绿都不阻塞合并；真正的闸门是 review。要硬拦截需在仓库设置中把检查设为 required。
 - `release.yml` 不监听 tag push；手动推任何 tag 都不会触发发布。tag 由发布流程在构建前自动创建。
 - macOS DMG 由个人仓库 `wjlfish/Bugaoshan-macos` 独立构建发布；主仓库只发布 Android / Windows / Linux。
+- Android 正式发布（`channel == 'formal'`）通过 `FLUTTER_INAPPWEBVIEW_ANDROID_FROM_SOURCE=1` 从源码编译 `flutter_inappwebview_android`，与 F-Droid 可复现构建对齐；`preview` 发布与 PR 验证默认保持 `0`（使用预编译 AAR 以加快构建）。
 
 ## 6. 文件
 

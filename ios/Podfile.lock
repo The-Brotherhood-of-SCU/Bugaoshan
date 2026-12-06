@@ -17,7 +17,7 @@ PODS:
   - flutter_secure_storage_darwin (10.0.0):
     - Flutter
     - FlutterMacOS
-  - gal (1.0.0):
+  - gal (3.0.1):
     - Flutter
     - FlutterMacOS
   - image_picker_ios (0.0.1):
@@ -112,18 +112,18 @@ EXTERNAL SOURCES:
 
 SPEC CHECKSUMS:
   device_info_plus: 21fcca2080fbcd348be798aa36c3e5ed849eefbe
-  file_picker_darwin: 65c8ed1d70cc2ea0b81ae1840db93f8d9c051d19
-  Flutter: cabc95a1d2626b1b06e7179b784ebcf0c0cde467
-  flutter_app_group_directory: 55b5362007d1c0cb45dc1dd1e94f67d615f45a6b
+  file_picker_darwin: 4c2b9a50ea44cb3b071381ea0cf48591bdd80251
+  Flutter: 71a624a5bc0c04062bf19101d501e466baf2fb47
+  flutter_app_group_directory: 0f886377c8dbf5c1aad25b89a06a575005974a99
   flutter_inappwebview_ios: 9cde7869829d54b4110df350f3eedd192c5a4aea
-  flutter_secure_storage_darwin: acdb3f316ed05a3e68f856e0353b133eec373a23
-  gal: baecd024ebfd13c441269ca7404792a7152fde89
-  image_picker_ios: e0ece4aa2a75771a7de3fa735d26d90817041326
+  flutter_secure_storage_darwin: 46e401699982ee74142909676535e0f6a7321e58
+  gal: 49b4e48d0ffca13a414561eff9716a990c6260b6
+  image_picker_ios: 872ad7b7cb44bf470e7324191b51ee0e26f45cb9
   InternalCollectionsUtilities: af3f471602c4a67cbcb0bee0a80f6f55a33ae453
-  open_filex: 432f3cd11432da3e39f47fcc0df2b1603854eff1
+  open_filex: 525447cf3ea460135263a2634042c08479b34502
   package_info_plus: af8e2ca6888548050f16fa2f1938db7b5a5df499
-  share_plus: 50da8cb520a8f0f65671c6c6a99b3617ed10a58a
-  shared_preferences_foundation: 7036424c3d8ec98dfe75ff1667cb0cd531ec82bb
+  share_plus: eccd7beb7cea61271aeed1800e8ccb2b952c0c7f
+  shared_preferences_foundation: a7c3904f2dedb3701dd1903cb152ef5e7df92422
   sqflite_darwin: 20b2a3a3b70e43edae938624ce550a3cbf66a3d0
   swift-collections: ba248ecaf44ef500b27d5cf94d304218c89892ff
   system_theme: 7dba6fe199562b2ee5acbd336d280f0d22743e64

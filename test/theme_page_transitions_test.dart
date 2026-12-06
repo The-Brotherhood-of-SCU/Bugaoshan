@@ -16,13 +16,8 @@ void main() {
     );
     final builders = theme.pageTransitionsTheme.builders;
 
-    expect(builders.keys.toSet(), <TargetPlatform>{
-      TargetPlatform.android,
-      TargetPlatform.iOS,
-      TargetPlatform.windows,
-      TargetPlatform.linux,
-      TargetPlatform.macOS,
-    });
+    // 除 Android / iOS 外一律回落 FadeForwards，因此所有平台都要注册构建器。
+    expect(builders.keys.toSet(), TargetPlatform.values.toSet());
 
     for (final entry in builders.entries) {
       expect(
