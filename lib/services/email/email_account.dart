@@ -15,8 +15,9 @@ class EmailAccount {
   final String smtpHost;
   final int smtpPort;
 
-  // Both encrypted mail ports present a valid certificate for this host.
-  static const defaultHost = 'uni-edu.icoremail.net';
+  // 学生邮箱网页域名 mail.stu.scu.edu.cn 的 CNAME 指向 edu.icoremail.net；
+  // 证书只覆盖 *.icoremail.net，因此必须连 CNAME 目标而不是网页域名。
+  static const defaultHost = 'edu.icoremail.net';
   static const studentDomain = 'stu.scu.edu.cn';
 
   static String addressForUsername(String username) =>
