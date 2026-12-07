@@ -1,13 +1,16 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:bugaoshan/l10n/app_localizations.dart';
+import 'package:bugaoshan/pages/campus/email/email_html_body.dart';
 import 'package:bugaoshan/services/email/email_service.dart';
+import 'package:bugaoshan/services/email/email_store.dart';
+import 'package:bugaoshan/utils/app_log.dart';
 import 'package:enough_mail/enough_mail.dart';
 import 'package:flutter/material.dart';
-import 'package:html/dom.dart' as dom;
-import 'package:html/parser.dart' as html_parser;
 import 'package:intl/intl.dart';
 import 'package:open_filex/open_filex.dart';
+import 'package:share_plus/share_plus.dart';
 
 class EmailDetailPage extends StatefulWidget {
   const EmailDetailPage({
@@ -15,6 +18,7 @@ class EmailDetailPage extends StatefulWidget {
     required this.service,
     required this.message,
     required this.subject,
+    this.cached,
   });
 
   final EmailService service;
@@ -23,44 +27,65 @@ class EmailDetailPage extends StatefulWidget {
   /// The decoded IMAP envelope subject, before full-message header parsing.
   final String subject;
 
+  /// 列表里的缓存记录：有正文时先离线展示，加载成功后回写缓存。
+  final EmailCachedMessage? cached;
+
   @override
   State<EmailDetailPage> createState() => _EmailDetailPageState();
 }
 
 class _EmailDetailPageState extends State<EmailDetailPage> {
+  static const String _tag = 'EmailDetailPage';
+
   MimeMessage? _loaded;
+  EmailCachedMessage? _cached;
   bool _busy = true;
-  String? _downloading;
   bool _failed = false;
+  String? _downloading;
+  String? _sharing;
   Map<String, Uint8List> _inlineImages = const {};
 
   @override
   void initState() {
     super.initState();
-    _load();
+    _cached = widget.cached;
+    // 有缓存正文时先渲染，网络请求不阻塞阅读。
+    _busy = !(_cached?.hasBody ?? false);
+    unawaited(_load(initial: true));
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _busy = true;
-      _failed = false;
-    });
+  Future<void> _load({bool initial = false}) async {
+    if (!initial) {
+      setState(() {
+        _busy = _loaded == null && !(_cached?.hasBody ?? false);
+        _failed = false;
+      });
+    }
     try {
       final message = await widget.service.readMessage(widget.message);
       Map<String, Uint8List> inlineImages = const {};
       try {
         inlineImages = await widget.service.fetchInlineImages(message);
       } catch (_) {
-        // The message itself is still readable when an inline image fails.
+        AppLog.w(_tag, '加载内联图片失败');
       }
-      if (mounted) {
-        setState(() {
-          _loaded = message;
-          _inlineImages = inlineImages;
-        });
+      final cached = _cached;
+      if (cached != null) {
+        try {
+          _cached = await widget.service.persistMessageBody(cached, message);
+        } catch (_) {
+          AppLog.w(_tag, '回写邮件正文缓存失败');
+        }
       }
+      if (!mounted) return;
+      setState(() {
+        _loaded = message;
+        _inlineImages = inlineImages;
+      });
     } catch (_) {
-      if (mounted) setState(() => _failed = true);
+      AppLog.w(_tag, '加载邮件详情失败');
+      if (!mounted) return;
+      setState(() => _failed = !(_cached?.hasBody ?? false));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -75,18 +100,35 @@ class _EmailDetailPageState extends State<EmailDetailPage> {
       final result = await OpenFilex.open(file.path);
       if (!mounted) return;
       if (result.type != ResultType.done) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(l10n.emailOpenFailed)));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(l10n.emailOpenFailed)));
       }
     } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(l10n.emailAttachmentFailed)));
-      }
+      AppLog.e(_tag, '打开附件失败');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(l10n.emailAttachmentFailed)));
     } finally {
       if (mounted) setState(() => _downloading = null);
+    }
+  }
+
+  Future<void> _shareAttachment(ContentInfo info) async {
+    if (_sharing != null || _downloading != null) return;
+    setState(() => _sharing = info.fetchId);
+    final l10n = AppLocalizations.of(context)!;
+    try {
+      final file = await widget.service.downloadAttachment(_loaded!, info);
+      await SharePlus.instance.share(
+        ShareParams(files: [XFile(file.path)], subject: widget.subject),
+      );
+    } catch (_) {
+      AppLog.e(_tag, '分享附件失败');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(l10n.emailAttachmentFailed)));
+    } finally {
+      if (mounted) setState(() => _sharing = null);
     }
   }
 
@@ -94,18 +136,23 @@ class _EmailDetailPageState extends State<EmailDetailPage> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final message = _loaded;
+    final cached = _cached;
     return Scaffold(
       appBar: AppBar(title: Text(l10n.campusEmail)),
       body: _busy
           ? const Center(child: CircularProgressIndicator())
-          : _failed || message == null
-          ? Center(
-              child: FilledButton(
-                onPressed: _load,
-                child: Text(l10n.emailReadFailed),
-              ),
-            )
-          : _buildMessage(message, l10n),
+          : message != null
+          ? _buildMessage(message, l10n)
+          : cached != null && cached.hasBody
+          ? _buildCachedMessage(cached, l10n)
+          : Center(
+              child: _failed
+                  ? FilledButton(
+                      onPressed: _load,
+                      child: Text(l10n.emailReadFailed),
+                    )
+                  : const SizedBox.shrink(),
+            ),
     );
   }
 
@@ -139,36 +186,106 @@ class _EmailDetailPageState extends State<EmailDetailPage> {
             l10n.emailAttachment,
             style: Theme.of(context).textTheme.titleMedium,
           ),
-          for (final info in attachments)
-            ListTile(
-              leading: const Icon(Icons.attach_file),
-              title: Text(info.fileName ?? l10n.emailAttachment),
-              subtitle: info.size == null ? null : Text('${info.size} B'),
-              trailing: _downloading == info.fetchId
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.open_in_new),
-              onTap: () => _openAttachment(info),
-            ),
+          for (final info in attachments) _buildAttachmentTile(info, l10n),
         ],
       ],
     );
   }
 
+  Widget _buildAttachmentTile(ContentInfo info, AppLocalizations l10n) {
+    final busy = _downloading == info.fetchId || _sharing == info.fetchId;
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: const Icon(Icons.attach_file),
+      title: Text(info.fileName ?? l10n.emailAttachment),
+      subtitle: info.size == null ? null : Text('${info.size} B'),
+      trailing: busy
+          ? const SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.share_outlined),
+                  tooltip: '分享',
+                  onPressed: () => _shareAttachment(info),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.open_in_new),
+                  tooltip: '打开',
+                  onPressed: () => _openAttachment(info),
+                ),
+              ],
+            ),
+      onTap: () => _openAttachment(info),
+    );
+  }
+
+  Widget _buildCachedMessage(EmailCachedMessage cached, AppLocalizations l10n) {
+    final date = cached.dateTime;
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        Text(widget.subject, style: Theme.of(context).textTheme.headlineSmall),
+        const SizedBox(height: 16),
+        Text(
+          cached.displaySender,
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        if (date != null) ...[
+          const SizedBox(height: 4),
+          Text(
+            DateFormat('yyyy-MM-dd HH:mm').format(date),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+        const Divider(height: 32),
+        _buildCachedBody(cached),
+        const SizedBox(height: 24),
+        Text(
+          '当前显示本机缓存的邮件内容，联网后可加载完整正文与附件。',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        const SizedBox(height: 8),
+        FilledButton.icon(
+          onPressed: _load,
+          icon: const Icon(Icons.refresh),
+          label: Text(l10n.refresh),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCachedBody(EmailCachedMessage cached) {
+    if (cached.bodyHtml.trim().isNotEmpty) {
+      return EmailHtmlBody(
+        html: cached.bodyHtml,
+        height: _htmlBodyHeight(context),
+      );
+    }
+    return SelectableText(cached.bodyText);
+  }
+
   Widget _buildBody(MimeMessage message) {
     final html = message.decodeTextHtmlPart();
-    if (html != null &&
-        RegExp(r'<img\b', caseSensitive: false).hasMatch(html)) {
-      return _EmailHtmlBody(source: html, images: _inlineImages);
+    if (html != null && html.trim().isNotEmpty) {
+      return EmailHtmlBody(
+        html: html,
+        inlineImages: _inlineImages,
+        height: _htmlBodyHeight(context),
+      );
     }
     return _PlainEmailBody(
       text: EmailService.plainText(message),
       images: _inlineImages,
     );
   }
+
+  static double _htmlBodyHeight(BuildContext context) =>
+      (MediaQuery.sizeOf(context).height * 0.55).clamp(260.0, 620.0);
 }
 
 class _PlainEmailBody extends StatelessWidget {
@@ -208,62 +325,5 @@ class _PlainEmailBody extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: children,
     );
-  }
-}
-
-class _EmailHtmlBody extends StatelessWidget {
-  const _EmailHtmlBody({required this.source, required this.images});
-
-  final String source;
-  final Map<String, Uint8List> images;
-
-  @override
-  Widget build(BuildContext context) {
-    final document = html_parser.parse(source);
-    final nodes = _buildNodes(document.body?.nodes ?? const []);
-    if (nodes.isEmpty) return const SizedBox.shrink();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: nodes,
-    );
-  }
-
-  List<Widget> _buildNodes(List<dom.Node> nodes) {
-    final result = <Widget>[];
-    for (final node in nodes) {
-      if (node is dom.Text) {
-        final text = node.data.trim();
-        if (text.isNotEmpty) result.add(SelectableText(text));
-        continue;
-      }
-      if (node is! dom.Element) continue;
-      final tag = node.localName?.toLowerCase();
-      if (tag == 'script' || tag == 'style' || tag == 'noscript') continue;
-      if (tag == 'img') {
-        final cid = _contentId(node.attributes['src']);
-        final image = cid == null ? null : images[cid];
-        if (image != null) {
-          result.add(
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Image.memory(image, fit: BoxFit.contain),
-            ),
-          );
-        }
-        continue;
-      }
-      result.addAll(_buildNodes(node.nodes));
-    }
-    return result;
-  }
-
-  String? _contentId(String? value) {
-    if (value == null) return null;
-    var cid = value.trim().toLowerCase();
-    if (cid.startsWith('cid:')) cid = cid.substring(4);
-    if (cid.startsWith('<') && cid.endsWith('>')) {
-      cid = cid.substring(1, cid.length - 1);
-    }
-    return cid.isEmpty ? null : cid;
   }
 }

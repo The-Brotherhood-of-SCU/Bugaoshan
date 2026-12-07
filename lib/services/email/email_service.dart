@@ -3,6 +3,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:bugaoshan/services/email/email_account.dart';
+import 'package:bugaoshan/services/email/email_store.dart';
+import 'package:bugaoshan/utils/app_log.dart';
 import 'package:bugaoshan/utils/secure_storage.dart';
 import 'package:enough_mail/enough_mail.dart';
 import 'package:html/parser.dart' as html_parser;
@@ -23,6 +25,12 @@ extension EmailFolderFlag on EmailFolder {
   };
 }
 
+/// 缓存里用 [EmailFolder.name] 作为稳定标识，解析时宽松回退收件箱。
+EmailFolder emailFolderFromName(String name) => EmailFolder.values.firstWhere(
+  (folder) => folder.name == name,
+  orElse: () => EmailFolder.inbox,
+);
+
 /// Identifies the failed step without exposing server responses or credentials.
 class EmailConnectionException implements Exception {
   const EmailConnectionException(this.stage);
@@ -41,11 +49,22 @@ class EmailAttachment {
 
 /// Email has its own credentials and is deliberately outside ScuAuth.
 class EmailService {
-  EmailService();
+  EmailService({EmailStore? store}) : _store = store ?? EmailStore();
 
+  static const String _tag = 'EmailService';
   static const _accountKey = 'campus_email_account_v1';
+
+  /// 每次刷新从 IMAP 拉取的信封数量（缓存展示上限）。
+  static const int _refreshCount = 50;
   MailClient? _client;
   EmailAccount? _account;
+  final EmailStore _store;
+
+  /// 最近一次刷新得到的信封对象：查看详情时复用，避免重复拉信封。
+  /// 仅内存缓存，进程重启后由缓存列表重建 stub。
+  final Map<String, MimeMessage> _mimeCache = {};
+
+  EmailStore get store => _store;
 
   EmailAccount? get account => _account;
 
@@ -110,7 +129,16 @@ class EmailService {
           // The new authenticated connection is ready even if cleanup fails.
         }
       }
-      return messages.reversed.toList();
+      final ordered = messages.reversed.toList();
+      // 连接成功后惰性打开邮件缓存库；失败只降级为「无缓存」，不影响收发。
+      try {
+        await _store.init();
+      } catch (_) {
+        AppLog.w(_tag, '打开邮件缓存库失败');
+      }
+      final cached = _rememberEnvelopes(EmailFolder.inbox, ordered);
+      await _persistEnvelopes(EmailFolder.inbox, cached);
+      return ordered;
     } catch (_) {
       try {
         await next.disconnect();
@@ -127,6 +155,13 @@ class EmailService {
 
   Future<void> forgetAccount() async {
     await SecureStorageProvider.instance.delete(key: _accountKey);
+    _mimeCache.clear();
+    try {
+      await _store.init();
+      await _store.clear();
+    } catch (_) {
+      AppLog.w(_tag, '清空邮件缓存失败');
+    }
     await disconnect();
   }
 
@@ -158,11 +193,242 @@ class EmailService {
     return loaded;
   }
 
+  // ── 本地缓存 ──────────────────────────────────────────────────────
+
+  /// 选择服务器邮箱（打开缓存中的邮件前，确保 FETCH 打到正确的文件夹）。
+  Future<void> selectFolder(EmailFolder folder) async {
+    await _requireClient().selectMailboxByFlag(folder.mailboxFlag);
+  }
+
+  /// 先读本地缓存：离线时也能立刻展示列表。
+  Future<List<EmailCachedMessage>> loadCachedFolder(
+    EmailFolder folder, {
+    int limit = _refreshCount,
+  }) async {
+    try {
+      await _store.init();
+      return await _store.messages(folder.name, limit: limit);
+    } catch (_) {
+      AppLog.w(_tag, '读取邮件缓存失败');
+      return const [];
+    }
+  }
+
+  /// 从 IMAP 拉最近 [_refreshCount] 封信封 → 写入缓存 → 返回缓存记录。
+  Future<List<EmailCachedMessage>> refreshFolder(EmailFolder folder) async {
+    final client = _requireClient();
+    await client.selectMailboxByFlag(folder.mailboxFlag);
+    final messages = await client.fetchMessages(
+      count: _refreshCount,
+      fetchPreference: FetchPreference.envelope,
+    );
+    final ordered = messages.reversed.toList();
+    final cached = _rememberEnvelopes(folder, ordered);
+    await _persistEnvelopes(folder, cached);
+    return cached;
+  }
+
+  /// 缓存内全文检索（主题 / 发件人 / 摘要 / 正文），最多 100 条。
+  Future<List<EmailCachedMessage>> search(String keyword) async {
+    try {
+      await _store.init();
+      return await _store.search(keyword);
+    } catch (_) {
+      AppLog.w(_tag, '搜索邮件缓存失败');
+      return const [];
+    }
+  }
+
+  Future<int> unreadCount(EmailFolder folder) async {
+    try {
+      await _store.init();
+      return await _store.unreadCount(folder.name);
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  /// 为缓存记录准备可交给 [readMessage] 的 [MimeMessage]。
+  ///
+  /// 优先复用刷新时拿到的信封；没有时构造只带 uid 的 stub（按 UID FETCH）。
+  Future<MimeMessage> prepareMessage(EmailCachedMessage message) async {
+    final key = _key(emailFolderFromName(message.folder), message.uid);
+    final cached = _mimeCache[key];
+    if (cached != null) return cached;
+    final stub = MimeMessage()..uid = message.uid;
+    _mimeCache[key] = stub;
+    return stub;
+  }
+
+  /// 读取缓存邮件的正文：拉取完整内容 → 写入缓存 → 标记已读。
+  Future<EmailCachedMessage> readCachedMessage(
+    EmailCachedMessage message,
+  ) async {
+    await selectFolder(emailFolderFromName(message.folder));
+    final mime = await prepareMessage(message);
+    final loaded = await readMessage(mime);
+    return persistMessageBody(message, loaded);
+  }
+
+  /// 把已下载的完整邮件正文/附件元数据写回缓存，并标记已读。
+  Future<EmailCachedMessage> persistMessageBody(
+    EmailCachedMessage cached,
+    MimeMessage loaded,
+  ) async {
+    final text = plainText(loaded);
+    final html = loaded.decodeTextHtmlPart() ?? '';
+    final attachmentsJson = encodeContentInfoMetadata(loaded);
+    final updated = cached.copyWith(
+      bodyText: text,
+      bodyHtml: html,
+      attachmentsJson: attachmentsJson,
+      seen: true,
+    );
+    _mimeCache[_key(emailFolderFromName(cached.folder), cached.uid)] = loaded;
+    try {
+      await _store.init();
+      await _store.saveMessageBody(
+        cached.folder,
+        cached.uid,
+        text: text,
+        html: html,
+        attachmentsJson: attachmentsJson,
+      );
+      await _store.markSeen(cached.folder, cached.uid);
+    } catch (_) {
+      AppLog.w(_tag, '写入邮件正文缓存失败');
+    }
+    return updated;
+  }
+
+  // ── 本地草稿 ──────────────────────────────────────────────────────
+
+  Future<List<EmailDraft>> drafts() async {
+    try {
+      await _store.init();
+      return await _store.drafts();
+    } catch (_) {
+      AppLog.w(_tag, '读取草稿失败');
+      return const [];
+    }
+  }
+
+  Future<int> saveDraft(EmailDraft draft) async {
+    await _store.init();
+    return _store.saveDraft(draft);
+  }
+
+  Future<void> deleteDraft(int id) async {
+    try {
+      await _store.init();
+      await _store.deleteDraft(id);
+    } catch (_) {
+      AppLog.w(_tag, '删除草稿失败');
+    }
+  }
+
+  /// 草稿附件持久化格式：`[{"name": "...", "data": "<base64>"}]`。
+  static String encodeAttachmentsJson(List<EmailAttachment> attachments) {
+    if (attachments.isEmpty) return '';
+    return jsonEncode([
+      for (final attachment in attachments)
+        {'name': attachment.name, 'data': base64Encode(attachment.bytes)},
+    ]);
+  }
+
+  /// 宽松解析草稿附件，损坏的条目直接跳过。
+  static List<EmailAttachment> decodeAttachmentsJson(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      final result = <EmailAttachment>[];
+      for (final item in decoded) {
+        if (item is! Map) continue;
+        final name = item['name'];
+        final data = item['data'];
+        if (name is! String || data is! String) continue;
+        try {
+          result.add(EmailAttachment(name: name, bytes: base64Decode(data)));
+        } on FormatException {
+          continue;
+        }
+      }
+      return result;
+    } on FormatException {
+      return const [];
+    }
+  }
+
+  /// 附件元数据（名称/fetchId/大小），随正文一起写进缓存。
+  static String encodeContentInfoMetadata(MimeMessage message) {
+    final entries = <Map<String, Object?>>[];
+    for (final info in message.findContentInfo()) {
+      entries.add({
+        'name': info.fileName ?? '',
+        'fetchId': info.fetchId,
+        'size': info.size ?? 0,
+      });
+    }
+    return entries.isEmpty ? '' : jsonEncode(entries);
+  }
+
+  // ── 缓存内部实现 ──────────────────────────────────────────────────
+
+  static String _key(EmailFolder folder, int uid) => '${folder.name}#$uid';
+
+  /// 记录信封供详情页复用，并转成缓存记录（没有 UID 的条目无法稳定标识，跳过）。
+  List<EmailCachedMessage> _rememberEnvelopes(
+    EmailFolder folder,
+    List<MimeMessage> messages,
+  ) {
+    final result = <EmailCachedMessage>[];
+    for (final message in messages) {
+      final uid = message.uid;
+      if (uid == null) continue;
+      _mimeCache[_key(folder, uid)] = message;
+      result.add(_cachedFrom(folder, message, uid));
+    }
+    return result;
+  }
+
+  static EmailCachedMessage _cachedFrom(
+    EmailFolder folder,
+    MimeMessage message,
+    int uid,
+  ) {
+    final sender = message.from?.firstOrNull;
+    return EmailCachedMessage(
+      folder: folder.name,
+      uid: uid,
+      subject: message.decodeSubject() ?? '',
+      fromName: sender?.personalName ?? '',
+      fromAddr: sender?.email ?? '',
+      date: message.decodeDate()?.millisecondsSinceEpoch,
+      seen: message.isSeen,
+      hasAttachments: message.hasAttachments(),
+    );
+  }
+
+  Future<void> _persistEnvelopes(
+    EmailFolder folder,
+    List<EmailCachedMessage> messages,
+  ) async {
+    if (messages.isEmpty) return;
+    try {
+      await _store.init();
+      await _store.upsertMessages(folder.name, messages);
+    } catch (_) {
+      AppLog.w(_tag, '写入邮件缓存失败');
+    }
+  }
+
   Future<void> send({
     required String recipient,
     required String subject,
     required String body,
     List<EmailAttachment> attachments = const [],
+    int? draftId,
   }) async {
     final from = _account?.address;
     if (from == null) throw StateError('Email account is not connected');
@@ -178,7 +444,9 @@ class EmailService {
         filename: attachment.name,
       );
     }
+    // sendMessageBuilder 默认 appendToSent: true，发送后会把副本写入 \Sent。
     await _requireClient().sendMessageBuilder(builder);
+    if (draftId != null) await deleteDraft(draftId);
   }
 
   Future<File> downloadAttachment(MimeMessage message, ContentInfo info) async {
