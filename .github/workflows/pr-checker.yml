@@ -1,7 +1,7 @@
 name: PR Commit Check
 
 on:
-  pull_request_target:
+  pull_request:
     branches: [main, preview]
     types: [opened, edited, reopened, ready_for_review, synchronize]
 
