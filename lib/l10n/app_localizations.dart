@@ -7344,6 +7344,96 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not select files. Please try again.'**
   String get cloudPrintPickFailed;
+
+  /// Accessibility label of the classroom search field.
+  ///
+  /// In en, this message translates to:
+  /// **'Search classrooms'**
+  String get classroomSearch;
+
+  /// Placeholder of the classroom search bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Search classrooms, e.g. 一教A101 or A101'**
+  String get classroomSearchHint;
+
+  /// Tooltip of the clear button in the classroom search bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear search'**
+  String get classroomSearchClear;
+
+  /// Shown when the classroom keyword has fewer than 2 effective characters.
+  ///
+  /// In en, this message translates to:
+  /// **'Type at least 2 characters'**
+  String get classroomSearchTooShort;
+
+  /// Shown when a classroom search matches no rooms.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching classrooms'**
+  String get classroomSearchEmpty;
+
+  /// Shown when the building in the classroom keyword cannot be resolved.
+  ///
+  /// In en, this message translates to:
+  /// **'This building name is not supported yet'**
+  String get classroomSearchUnsupportedBuilding;
+
+  /// Label above the candidate building chips for an unknown building name.
+  ///
+  /// In en, this message translates to:
+  /// **'Try one of these buildings'**
+  String get classroomSearchCandidates;
+
+  /// Shown inside one failed building group of a classroom search.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to load this building. Tap to retry'**
+  String get classroomSearchGroupFailed;
+
+  /// Badge marking a classroom search group rendered from stale cache.
+  ///
+  /// In en, this message translates to:
+  /// **'Cached'**
+  String get classroomSearchCached;
+
+  /// Lightweight hint shown while stale classroom search groups refresh in background.
+  ///
+  /// In en, this message translates to:
+  /// **'Refreshing'**
+  String get classroomSearchRefreshing;
+
+  /// Hint shown in the building room view when stale cache is displayed while refreshing.
+  ///
+  /// In en, this message translates to:
+  /// **'Showing cached data, refreshing'**
+  String get classroomRoomStaleHint;
+
+  /// Classroom warmup progress, e.g. 'Caching classroom info 3/41'.
+  ///
+  /// In en, this message translates to:
+  /// **'Caching classroom info {done}/{total}'**
+  String classroomWarmupProgress(int done, int total);
+
+  /// Warmup phase 1: buildings that have classes today.
+  ///
+  /// In en, this message translates to:
+  /// **'Timetable buildings'**
+  String get classroomWarmupPhaseCourseBuildings;
+
+  /// Warmup phase 2: other buildings of the campuses that have classes today.
+  ///
+  /// In en, this message translates to:
+  /// **'Timetable campuses'**
+  String get classroomWarmupPhaseCourseCampuses;
+
+  /// Warmup phase 3: all remaining buildings.
+  ///
+  /// In en, this message translates to:
+  /// **'Remaining buildings'**
+  String get classroomWarmupPhaseRemaining;
 }
 
 class _AppLocalizationsDelegate

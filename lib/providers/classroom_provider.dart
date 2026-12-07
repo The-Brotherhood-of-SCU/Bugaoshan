@@ -1,128 +1,229 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
-import 'package:bugaoshan/scu_backend/zhjw/models/classroom_model.dart';
-import 'package:bugaoshan/scu_backend/zhjw/zhjw_api_service.dart';
 import 'package:bugaoshan/scu_backend/core/scu_exceptions.dart';
-import 'package:bugaoshan/utils/app_log.dart';
+import 'package:bugaoshan/scu_backend/zhjw/models/classroom_model.dart';
+import 'package:bugaoshan/services/classroom/classroom_cache_repository.dart';
+import 'package:bugaoshan/services/classroom/classroom_catalog_service.dart';
+import 'package:bugaoshan/services/classroom/classroom_fetch_scheduler.dart';
+import 'package:bugaoshan/services/classroom/classroom_search_models.dart';
+import 'package:bugaoshan/services/classroom/classroom_search_service.dart';
+import 'package:bugaoshan/services/classroom/classroom_warmup_controller.dart';
 import 'package:bugaoshan/widgets/common/retryable_error_widget.dart';
+import 'package:flutter/foundation.dart';
 
 enum ClassroomLoadState { idle, loading, loaded, error }
 
+/// 教室页面统一门面：目录、当前楼栋查询、搜索与预热状态。
+///
+/// 所有网络/缓存/调度细节都在 `services/classroom`；本类只做状态映射与
+/// 页面兼容，保持既有公开 API 不变。
 class ClassroomProvider extends ChangeNotifier {
-  static const String _tag = 'ClassroomProvider';
+  ClassroomProvider({
+    required this.catalog,
+    required this.cache,
+    required this.scheduler,
+    required this.search,
+    required this.warmup,
+  }) {
+    _catalogListener = notifyListeners;
+    catalog.addListener(_catalogListener);
+    _events = scheduler.events.listen(_onFetchEvent);
+  }
 
-  ClassroomProvider(this._api);
-
-  /// 查询结果按 (校区, 楼栋, 日期) 缓存；超过上限时淘汰最旧的，
-  /// 避免长时间使用会话内 Map 无界增长。
   static const _maxQueryResources = 30;
 
-  final ZhjwApiService _api;
-  final Map<_ClassroomQueryKey, _ClassroomQueryResource> _queryResources = {};
+  final ClassroomCatalogService catalog;
+  final ClassroomCacheRepository cache;
+  final ClassroomFetchScheduler scheduler;
+  final ClassroomSearchService search;
+  final ClassroomWarmupController warmup;
 
-  List<ClassroomCampus> _campuses = const [];
-  List<ClassroomBuilding> _buildings = const [];
-  ClassroomLoadState _indexState = ClassroomLoadState.idle;
-  LoadErrorType? _indexError;
+  final Map<ClassroomCacheKey, _ClassroomQueryResource> _queryResources =
+      <ClassroomCacheKey, _ClassroomQueryResource>{};
 
-  _ClassroomQueryKey? _currentQuery;
-  int _indexGeneration = 0;
+  late final VoidCallback _catalogListener;
+  StreamSubscription<ClassroomFetchEvent>? _events;
+
+  ClassroomCacheKey? _currentQuery;
   int _queryEpoch = 0;
 
-  List<ClassroomCampus> get campuses => _campuses;
-  List<ClassroomBuilding> get buildings => _buildings;
-  ClassroomLoadState get indexState => _indexState;
-  LoadErrorType? get indexError => _indexError;
+  List<ClassroomCampus> get campuses => catalog.campuses;
+  List<ClassroomBuilding> get buildings => catalog.buildings;
+
+  ClassroomLoadState get indexState {
+    switch (catalog.state) {
+      case ClassroomCatalogState.idle:
+        return ClassroomLoadState.idle;
+      case ClassroomCatalogState.loading:
+        return ClassroomLoadState.loading;
+      case ClassroomCatalogState.loaded:
+        return ClassroomLoadState.loaded;
+      case ClassroomCatalogState.error:
+        return ClassroomLoadState.error;
+    }
+  }
+
+  LoadErrorType? get indexError {
+    final error = catalog.lastError;
+    if (error == null) return null;
+    if (error is UnauthenticatedException) {
+      return zhjwAuthErrorType(error);
+    }
+    return campusNetworkErrorType(LoadErrorType.loadFailed);
+  }
+
   ClassroomLoadState get queryState => _currentQuery == null
       ? ClassroomLoadState.idle
       : _queryResources[_currentQuery]?.state ?? ClassroomLoadState.idle;
+
   LoadErrorType? get queryError =>
       _currentQuery == null ? null : _queryResources[_currentQuery]?.error;
+
   ClassroomQueryResult? get queryResult =>
       _currentQuery == null ? null : _queryResources[_currentQuery]?.result;
 
-  List<ClassroomBuilding> buildingsForCampus(String campusNumber) => _buildings
-      .where((building) => building.campusNumber == campusNumber)
-      .toList(growable: false);
+  bool get queryIsStale => _currentQuery == null
+      ? false
+      : _queryResources[_currentQuery]?.isStale ?? false;
 
-  Future<void> ensureIndex() => loadIndex();
+  List<ClassroomBuilding> buildingsForCampus(String campusNumber) =>
+      catalog.buildingsForCampus(campusNumber);
 
-  Future<void> loadIndex({bool forceRefresh = false}) async {
-    if (_indexState == ClassroomLoadState.loading) return;
-    if (!forceRefresh && _indexState == ClassroomLoadState.loaded) return;
+  Future<void> ensureIndex() => catalog.ensure();
 
-    final generation = ++_indexGeneration;
-    _indexState = ClassroomLoadState.loading;
-    _indexError = null;
-    notifyListeners();
-    try {
-      final result = await _api.fetchClassroomIndex();
-      if (generation != _indexGeneration) return;
-      _campuses = result.campuses;
-      _buildings = result.buildings;
-      _indexState = ClassroomLoadState.loaded;
-    } on UnauthenticatedException catch (e, logStackTrace) {
-      AppLog.e(_tag, 'loadIndex 失败', error: e, stackTrace: logStackTrace);
-      if (generation != _indexGeneration) return;
-      _indexState = ClassroomLoadState.error;
-      _indexError = zhjwAuthErrorType(e);
-    } catch (error, logStackTrace) {
-      AppLog.e(_tag, 'loadIndex 失败', error: error, stackTrace: logStackTrace);
-      if (generation != _indexGeneration) return;
-
-      _indexState = ClassroomLoadState.error;
-      _indexError = campusNetworkErrorType(LoadErrorType.loadFailed);
-    }
-    notifyListeners();
-  }
+  Future<void> loadIndex({bool forceRefresh = false}) =>
+      forceRefresh ? catalog.refresh() : catalog.ensure();
 
   Future<void> queryAvailability({
     required ClassroomBuilding building,
     required String searchDate,
     bool forceRefresh = false,
-  }) {
-    final key = _ClassroomQueryKey(
+  }) async {
+    final key = ClassroomCacheKey(
       campusNumber: building.campusNumber,
       buildingNumber: building.teachingBuildingNumber,
       searchDate: searchDate,
     );
     _currentQuery = key;
+    final epoch = _queryEpoch;
     final resource = _queryResources.putIfAbsent(
       key,
       _ClassroomQueryResource.new,
     );
-    if (!forceRefresh && resource.result != null) {
-      resource.state = ClassroomLoadState.loaded;
-      resource.error = null;
-      notifyListeners();
-      return Future.value();
-    }
-    final inFlight = resource.inFlight;
-    if (inFlight != null) {
-      notifyListeners();
-      return inFlight;
+
+    if (!forceRefresh) {
+      final cached = cache.readMemory(key) ?? await cache.read(key);
+      if (epoch != _queryEpoch || _currentQuery != key) return;
+      if (cached != null) {
+        resource.result = cached.result;
+        resource.state = ClassroomLoadState.loaded;
+        resource.error = null;
+        resource.isStale = !cached.isFresh(DateTime.now());
+        _evictOldestQueryResources();
+        notifyListeners();
+        if (resource.isStale) {
+          unawaited(
+            scheduler.request(
+              key,
+              priority: ClassroomFetchPriority.currentBuilding,
+            ),
+          );
+        }
+        return;
+      }
     }
 
-    final completer = Completer<void>();
-    resource.inFlight = completer.future;
     resource.state = ClassroomLoadState.loading;
     resource.error = null;
     notifyListeners();
-    unawaited(
-      _loadAvailability(
-        key: key,
-        building: building,
-        resource: resource,
-        epoch: _queryEpoch,
-        completer: completer,
-      ),
+    final entry = await scheduler.request(
+      key,
+      priority: ClassroomFetchPriority.currentBuilding,
+      forceRefresh: forceRefresh,
     );
+    if (epoch != _queryEpoch || _currentQuery != key) return;
+    if (entry != null) {
+      resource.result = entry.result;
+      resource.state = ClassroomLoadState.loaded;
+      resource.error = null;
+      resource.isStale = false;
+    } else if (resource.state != ClassroomLoadState.error) {
+      resource.state = ClassroomLoadState.error;
+      resource.error = LoadErrorType.loadFailed;
+    }
     _evictOldestQueryResources();
-    return completer.future;
+    notifyListeners();
   }
 
-  /// 按插入序淘汰最旧的查询缓存，但保留当前查询，避免页面回退时丢数据。
+  void clearCurrentQuery() {
+    _currentQuery = null;
+    notifyListeners();
+  }
+
+  void clear() {
+    _queryEpoch++;
+    _currentQuery = null;
+    _queryResources.clear();
+    catalog.clear();
+    unawaited(cache.clear());
+    scheduler.bumpGeneration();
+    search.clear();
+    warmup.cancel();
+    notifyListeners();
+  }
+
+  ValueListenable<ClassroomSearchState> get searchState => search.state;
+
+  ValueListenable<ClassroomWarmupProgress> get warmupProgress =>
+      warmup.progress;
+
+  void ensureWarmupForToday() => warmup.startForToday();
+
+  void updateSearch({
+    required String rawQuery,
+    required String campusNumber,
+    required String searchDate,
+  }) {
+    search.search(rawQuery, campusNumber: campusNumber, searchDate: searchDate);
+  }
+
+  void clearSearch() => search.clear();
+
+  void retrySearchGroup(String buildingNumber) =>
+      search.retryGroup(buildingNumber);
+
+  void refreshSearch() => search.refresh();
+
+  void _onFetchEvent(ClassroomFetchEvent event) {
+    final key = event.key;
+    if (_currentQuery != key) return;
+    final resource = _queryResources[key];
+    if (resource == null) return;
+    if (event is ClassroomFetchCompleted) {
+      resource.result = event.entry.result;
+      resource.state = ClassroomLoadState.loaded;
+      resource.error = null;
+      resource.isStale = false;
+      notifyListeners();
+    } else if (event is ClassroomFetchFailed) {
+      if (resource.result != null) {
+        // 过期数据仍在展示：刷新失败只保留旧结果，不把整页打成错误。
+        resource.isStale = true;
+      } else {
+        resource.state = ClassroomLoadState.error;
+        resource.error = _mapFetchError(event.error);
+      }
+      notifyListeners();
+    }
+  }
+
+  static LoadErrorType _mapFetchError(Object error) {
+    if (error is UnauthenticatedException) {
+      return zhjwAuthErrorType(error);
+    }
+    return LoadErrorType.loadFailed;
+  }
+
   void _evictOldestQueryResources() {
     if (_queryResources.length <= _maxQueryResources) return;
     final keys = _queryResources.keys.toList();
@@ -133,70 +234,11 @@ class ClassroomProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> _loadAvailability({
-    required _ClassroomQueryKey key,
-    required ClassroomBuilding building,
-    required _ClassroomQueryResource resource,
-    required int epoch,
-    required Completer<void> completer,
-  }) async {
-    try {
-      final result = await _api.fetchClassroomAvailability(
-        campusNumber: building.campusNumber,
-        buildingNumber: building.teachingBuildingNumber,
-        searchDate: key.searchDate,
-      );
-      if (epoch != _queryEpoch) return;
-      resource.result = result;
-      resource.state = ClassroomLoadState.loaded;
-      resource.error = null;
-    } on UnauthenticatedException catch (e, logStackTrace) {
-      AppLog.e(
-        _tag,
-        '_loadAvailability 失败',
-        error: e,
-        stackTrace: logStackTrace,
-      );
-      if (epoch != _queryEpoch) return;
-      resource.state = ClassroomLoadState.error;
-      resource.error = zhjwAuthErrorType(e);
-    } catch (error, logStackTrace) {
-      AppLog.e(
-        _tag,
-        '_loadAvailability 失败',
-        error: error,
-        stackTrace: logStackTrace,
-      );
-      if (epoch != _queryEpoch) return;
-
-      resource.state = ClassroomLoadState.error;
-      resource.error = campusNetworkErrorType(LoadErrorType.loadFailed);
-    } finally {
-      if (identical(resource.inFlight, completer.future)) {
-        resource.inFlight = null;
-      }
-      if (!completer.isCompleted) completer.complete();
-      if (epoch == _queryEpoch && _currentQuery == key) {
-        notifyListeners();
-      }
-    }
-  }
-
-  void clearCurrentQuery() {
-    _currentQuery = null;
-    notifyListeners();
-  }
-
-  void clear() {
-    _indexGeneration++;
-    _queryEpoch++;
-    _campuses = const [];
-    _buildings = const [];
-    _queryResources.clear();
-    _indexState = ClassroomLoadState.idle;
-    _indexError = null;
-    _currentQuery = null;
-    notifyListeners();
+  @override
+  void dispose() {
+    catalog.removeListener(_catalogListener);
+    unawaited(_events?.cancel());
+    super.dispose();
   }
 }
 
@@ -204,27 +246,5 @@ class _ClassroomQueryResource {
   ClassroomLoadState state = ClassroomLoadState.idle;
   ClassroomQueryResult? result;
   LoadErrorType? error;
-  Future<void>? inFlight;
-}
-
-class _ClassroomQueryKey {
-  const _ClassroomQueryKey({
-    required this.campusNumber,
-    required this.buildingNumber,
-    required this.searchDate,
-  });
-
-  final String campusNumber;
-  final String buildingNumber;
-  final String searchDate;
-
-  @override
-  bool operator ==(Object other) =>
-      other is _ClassroomQueryKey &&
-      campusNumber == other.campusNumber &&
-      buildingNumber == other.buildingNumber &&
-      searchDate == other.searchDate;
-
-  @override
-  int get hashCode => Object.hash(campusNumber, buildingNumber, searchDate);
+  bool isStale = false;
 }

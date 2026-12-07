@@ -48,7 +48,7 @@ void main() {
 
     final db = await DatabaseService().openDatabaseAtPath(path);
     database = db;
-    expect(await db.getVersion(), 3);
+    expect(await db.getVersion(), 4);
     expect(await db.query('metadata'), [_metadata]);
     expect(await db.query('schedules'), [_schedule]);
     expect(await db.query('courses'), [
@@ -70,7 +70,7 @@ void main() {
 
     db = await DatabaseService().openDatabaseAtPath(path);
     database = db;
-    expect(await db.getVersion(), 3);
+    expect(await db.getVersion(), 4);
     expect(await db.query('metadata'), [_metadata]);
     expect(await db.query('schedules'), [_schedule]);
     expect(await db.query('courses'), [
@@ -89,7 +89,7 @@ void main() {
 
     db = await DatabaseService().openDatabaseAtPath(path);
     database = db;
-    expect(await db.getVersion(), 3);
+    expect(await db.getVersion(), 4);
     expect(await db.query('metadata'), [_metadata]);
     expect(await db.query('schedules'), [_schedule]);
     expect(await db.query('courses'), isEmpty);
@@ -108,7 +108,7 @@ void main() {
     for (var attempt = 0; attempt < 2; attempt++) {
       final db = await DatabaseService().openDatabaseAtPath(path);
       database = db;
-      expect(await db.getVersion(), 3);
+      expect(await db.getVersion(), 4);
       expect(await db.query('courses'), [course]);
       final columns = await db.rawQuery('PRAGMA table_info(courses)');
       for (final name in ['campus', 'custom_weeks']) {
@@ -130,7 +130,7 @@ void main() {
     database = db;
     await db.update('courses', {'custom_weeks': '1,3,5'});
     final expectedCourse = {...course, 'custom_weeks': '1,3,5'};
-    expect(await db.getVersion(), 3);
+    expect(await db.getVersion(), 4);
     await db.close();
     database = null;
 
@@ -145,7 +145,7 @@ void main() {
     // 再次升级时不能重复加列，也不能丢失新版已保存的离散周次。
     db = await DatabaseService().openDatabaseAtPath(path);
     database = db;
-    expect(await db.getVersion(), 3);
+    expect(await db.getVersion(), 4);
     expect(await db.query('courses'), [expectedCourse]);
     expect(await db.query('metadata'), [_metadata]);
     expect(await db.query('schedules'), [_schedule]);
@@ -155,7 +155,7 @@ void main() {
     final db = await DatabaseService().openDatabaseAtPath(path);
     database = db;
 
-    expect(await db.getVersion(), 3);
+    expect(await db.getVersion(), 4);
     final timeout = await db.rawQuery('PRAGMA busy_timeout');
     expect(timeout.single.values.single, 5000);
     for (final table in [
@@ -163,6 +163,7 @@ void main() {
       'schedules',
       'courses',
       'balance_records',
+      'classroom_cache',
     ]) {
       expect(await db.query(table), isEmpty);
     }
@@ -172,7 +173,7 @@ void main() {
   test('current versions trust the marker and leave schema untouched', () async {
     final course = await _createDatabaseFixture(
       path,
-      version: 3,
+      version: 4,
       missingColumns: {'campus'},
     );
     var db = await openDatabase(path);
@@ -185,7 +186,7 @@ void main() {
 
     db = await DatabaseService().openDatabaseAtPath(path);
     database = db;
-    expect(await db.getVersion(), 3);
+    expect(await db.getVersion(), 4);
     expect(await db.query('courses'), [course]);
     expect(
       await db.rawQuery(
@@ -197,7 +198,7 @@ void main() {
   });
 
   test('higher versions warn and stay writable without downgrading', () async {
-    final course = await _createDatabaseFixture(path, version: 4);
+    final course = await _createDatabaseFixture(path, version: 5);
     var db = await openDatabase(path);
     database = db;
     await db.execute('ALTER TABLE courses ADD COLUMN future_note TEXT');
@@ -212,7 +213,7 @@ void main() {
 
     db = await DatabaseService().openDatabaseAtPath(path);
     database = db;
-    expect(await db.getVersion(), 4);
+    expect(await db.getVersion(), 5);
     expect(await db.query('courses'), [
       {...course, 'future_note': 'preserve-v4'},
     ]);
@@ -232,13 +233,13 @@ void main() {
     expect(entry.level, LogLevel.warn);
     expect(entry.tag, 'DatabaseService');
     expect(entry.category, LogCategory.business);
-    expect(entry.message, contains('当前=4'));
-    expect(entry.message, contains('支持=3'));
+    expect(entry.message, contains('当前=5'));
+    expect(entry.message, contains('支持=4'));
     expect(entry.message, contains('保留现有版本和结构继续打开'));
 
     await db.update('courses', {'name': 'still writable'});
     expect((await db.query('courses')).single['name'], 'still writable');
-    expect(await db.getVersion(), 4);
+    expect(await db.getVersion(), 5);
   });
 
   test('failed repair logs and rolls back changes', () async {

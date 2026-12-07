@@ -1,0 +1,925 @@
+{
+  "campuses": [
+    {
+      "campusName": "望江",
+      "campusNumber": "01",
+      "remark": ""
+    },
+    {
+      "campusName": "华西",
+      "campusNumber": "02",
+      "remark": ""
+    },
+    {
+      "campusName": "江安",
+      "campusNumber": "03",
+      "remark": ""
+    }
+  ],
+  "buildings": [
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "1000"
+      },
+      "remark": "",
+      "teachingBuildingName": "在线考试虚拟考场"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "101"
+      },
+      "remark": "",
+      "teachingBuildingName": "一教"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "102"
+      },
+      "remark": "",
+      "teachingBuildingName": "二教"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "103"
+      },
+      "remark": "",
+      "teachingBuildingName": "三教"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "104"
+      },
+      "remark": "",
+      "teachingBuildingName": "基教楼A座"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "105"
+      },
+      "remark": "",
+      "teachingBuildingName": "基教楼C座"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "106"
+      },
+      "remark": "",
+      "teachingBuildingName": "五教"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "107"
+      },
+      "remark": "",
+      "teachingBuildingName": "经济学院"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "108"
+      },
+      "remark": "电气学院",
+      "teachingBuildingName": "基教楼B座"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "109"
+      },
+      "remark": "",
+      "teachingBuildingName": "工程设计实验教学中心"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "110"
+      },
+      "remark": "",
+      "teachingBuildingName": "生物材料楼"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "111"
+      },
+      "remark": "",
+      "teachingBuildingName": "分析测试中心"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "112"
+      },
+      "remark": "",
+      "teachingBuildingName": "化工学院"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "113"
+      },
+      "remark": "",
+      "teachingBuildingName": "环保型高分子材料国家地方联合工程实验室 (FBR楼)"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "120"
+      },
+      "remark": "",
+      "teachingBuildingName": "电气楼"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "130"
+      },
+      "remark": "",
+      "teachingBuildingName": "实验室"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "131"
+      },
+      "remark": "",
+      "teachingBuildingName": "体育馆"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "132"
+      },
+      "remark": "",
+      "teachingBuildingName": "文华活动中心"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "133"
+      },
+      "remark": "",
+      "teachingBuildingName": "学生就业指导中心"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "134"
+      },
+      "remark": "",
+      "teachingBuildingName": "体育馆"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "135"
+      },
+      "remark": "",
+      "teachingBuildingName": "数学学院"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "150"
+      },
+      "remark": "",
+      "teachingBuildingName": "管理楼"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "151"
+      },
+      "remark": "",
+      "teachingBuildingName": "经管楼"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "152"
+      },
+      "remark": "",
+      "teachingBuildingName": "纺工楼B楼"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "153"
+      },
+      "remark": "",
+      "teachingBuildingName": "外文楼"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "154"
+      },
+      "remark": "",
+      "teachingBuildingName": "纺工楼A座"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "155"
+      },
+      "remark": "",
+      "teachingBuildingName": "四教"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "156"
+      },
+      "remark": "",
+      "teachingBuildingName": "生命学院"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "157"
+      },
+      "remark": "",
+      "teachingBuildingName": "公共管理学院"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "158"
+      },
+      "remark": "",
+      "teachingBuildingName": "藏学研究所"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "159"
+      },
+      "remark": "",
+      "teachingBuildingName": "川大博物馆"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "160"
+      },
+      "remark": "",
+      "teachingBuildingName": "高分子学院"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "161"
+      },
+      "remark": "",
+      "teachingBuildingName": "水电学院"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "162"
+      },
+      "remark": "",
+      "teachingBuildingName": "放化馆"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "163"
+      },
+      "remark": "",
+      "teachingBuildingName": "先进材料科研大楼"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "166"
+      },
+      "remark": "",
+      "teachingBuildingName": "皮革楼"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "168"
+      },
+      "remark": "",
+      "teachingBuildingName": "文理图书馆"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "169"
+      },
+      "remark": "",
+      "teachingBuildingName": "数学学院"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "170"
+      },
+      "remark": "",
+      "teachingBuildingName": "物理馆"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "171"
+      },
+      "remark": "",
+      "teachingBuildingName": "体育学院"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "172"
+      },
+      "remark": "",
+      "teachingBuildingName": "滨江楼"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "173"
+      },
+      "remark": "",
+      "teachingBuildingName": "化学馆"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "174"
+      },
+      "remark": "",
+      "teachingBuildingName": "制造学院"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "175"
+      },
+      "remark": "",
+      "teachingBuildingName": "自然博物馆"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "176"
+      },
+      "remark": "",
+      "teachingBuildingName": "文科楼"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "177"
+      },
+      "remark": "",
+      "teachingBuildingName": "西区逸夫科技楼"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "178"
+      },
+      "remark": "",
+      "teachingBuildingName": "展业大厦"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "179"
+      },
+      "remark": "",
+      "teachingBuildingName": "研究生院二区"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "180"
+      },
+      "remark": "",
+      "teachingBuildingName": "研究生院三区"
+    },
+    {
+      "id": {
+        "campusNumber": "03",
+        "teachingBuildingNumber": "20000"
+      },
+      "remark": "",
+      "teachingBuildingName": "虚拟教学楼"
+    },
+    {
+      "id": {
+        "campusNumber": "02",
+        "teachingBuildingNumber": "201"
+      },
+      "remark": "",
+      "teachingBuildingName": "临医楼"
+    },
+    {
+      "id": {
+        "campusNumber": "02",
+        "teachingBuildingNumber": "202"
+      },
+      "remark": "",
+      "teachingBuildingName": "二教"
+    },
+    {
+      "id": {
+        "campusNumber": "02",
+        "teachingBuildingNumber": "203"
+      },
+      "remark": "",
+      "teachingBuildingName": "三教"
+    },
+    {
+      "id": {
+        "campusNumber": "02",
+        "teachingBuildingNumber": "204"
+      },
+      "remark": "",
+      "teachingBuildingName": "体育场"
+    },
+    {
+      "id": {
+        "campusNumber": "02",
+        "teachingBuildingNumber": "205"
+      },
+      "remark": "",
+      "teachingBuildingName": "卫新"
+    },
+    {
+      "id": {
+        "campusNumber": "02",
+        "teachingBuildingNumber": "206"
+      },
+      "remark": "",
+      "teachingBuildingName": "卫阶"
+    },
+    {
+      "id": {
+        "campusNumber": "02",
+        "teachingBuildingNumber": "207"
+      },
+      "remark": "",
+      "teachingBuildingName": "四教"
+    },
+    {
+      "id": {
+        "campusNumber": "02",
+        "teachingBuildingNumber": "208"
+      },
+      "remark": "",
+      "teachingBuildingName": "八教"
+    },
+    {
+      "id": {
+        "campusNumber": "02",
+        "teachingBuildingNumber": "209"
+      },
+      "remark": "",
+      "teachingBuildingName": "九教"
+    },
+    {
+      "id": {
+        "campusNumber": "02",
+        "teachingBuildingNumber": "210"
+      },
+      "remark": "",
+      "teachingBuildingName": "十教"
+    },
+    {
+      "id": {
+        "campusNumber": "02",
+        "teachingBuildingNumber": "211"
+      },
+      "remark": "",
+      "teachingBuildingName": "实验室"
+    },
+    {
+      "id": {
+        "campusNumber": "02",
+        "teachingBuildingNumber": "212"
+      },
+      "remark": "",
+      "teachingBuildingName": "华西"
+    },
+    {
+      "id": {
+        "campusNumber": "02",
+        "teachingBuildingNumber": "213"
+      },
+      "remark": "",
+      "teachingBuildingName": "口腔教学楼"
+    },
+    {
+      "id": {
+        "campusNumber": "02",
+        "teachingBuildingNumber": "214"
+      },
+      "remark": "图书馆",
+      "teachingBuildingName": "图书馆"
+    },
+    {
+      "id": {
+        "campusNumber": "02",
+        "teachingBuildingNumber": "215"
+      },
+      "remark": "",
+      "teachingBuildingName": "基法学院"
+    },
+    {
+      "id": {
+        "campusNumber": "02",
+        "teachingBuildingNumber": "216"
+      },
+      "remark": "",
+      "teachingBuildingName": "五教"
+    },
+    {
+      "id": {
+        "campusNumber": "02",
+        "teachingBuildingNumber": "217"
+      },
+      "remark": "",
+      "teachingBuildingName": "第三住院大楼"
+    },
+    {
+      "id": {
+        "campusNumber": "02",
+        "teachingBuildingNumber": "218"
+      },
+      "remark": "",
+      "teachingBuildingName": "逸夫楼"
+    },
+    {
+      "id": {
+        "campusNumber": "02",
+        "teachingBuildingNumber": "219"
+      },
+      "remark": "",
+      "teachingBuildingName": "校外实习基地"
+    },
+    {
+      "id": {
+        "campusNumber": "02",
+        "teachingBuildingNumber": "220"
+      },
+      "remark": "",
+      "teachingBuildingName": "第四教学楼"
+    },
+    {
+      "id": {
+        "campusNumber": "02",
+        "teachingBuildingNumber": "221"
+      },
+      "remark": "",
+      "teachingBuildingName": "第六教学楼"
+    },
+    {
+      "id": {
+        "campusNumber": "02",
+        "teachingBuildingNumber": "250"
+      },
+      "remark": "",
+      "teachingBuildingName": "虚拟教学楼"
+    },
+    {
+      "id": {
+        "campusNumber": "03",
+        "teachingBuildingNumber": "301"
+      },
+      "remark": "",
+      "teachingBuildingName": "一教A座"
+    },
+    {
+      "id": {
+        "campusNumber": "03",
+        "teachingBuildingNumber": "302"
+      },
+      "remark": "",
+      "teachingBuildingName": "一教B座"
+    },
+    {
+      "id": {
+        "campusNumber": "03",
+        "teachingBuildingNumber": "303"
+      },
+      "remark": "",
+      "teachingBuildingName": "一教C座"
+    },
+    {
+      "id": {
+        "campusNumber": "03",
+        "teachingBuildingNumber": "304"
+      },
+      "remark": "",
+      "teachingBuildingName": "一教D座"
+    },
+    {
+      "id": {
+        "campusNumber": "03",
+        "teachingBuildingNumber": "305"
+      },
+      "remark": "",
+      "teachingBuildingName": "综合楼B座"
+    },
+    {
+      "id": {
+        "campusNumber": "03",
+        "teachingBuildingNumber": "306"
+      },
+      "remark": "",
+      "teachingBuildingName": "综合楼C座"
+    },
+    {
+      "id": {
+        "campusNumber": "03",
+        "teachingBuildingNumber": "307"
+      },
+      "remark": "",
+      "teachingBuildingName": "图书馆"
+    },
+    {
+      "id": {
+        "campusNumber": "03",
+        "teachingBuildingNumber": "329"
+      },
+      "remark": "",
+      "teachingBuildingName": "艺术实验教学中心"
+    },
+    {
+      "id": {
+        "campusNumber": "03",
+        "teachingBuildingNumber": "330"
+      },
+      "remark": "",
+      "teachingBuildingName": "艺术大楼"
+    },
+    {
+      "id": {
+        "campusNumber": "03",
+        "teachingBuildingNumber": "331"
+      },
+      "remark": "",
+      "teachingBuildingName": "建环大楼"
+    },
+    {
+      "id": {
+        "campusNumber": "03",
+        "teachingBuildingNumber": "332"
+      },
+      "remark": "",
+      "teachingBuildingName": "体育场"
+    },
+    {
+      "id": {
+        "campusNumber": "03",
+        "teachingBuildingNumber": "333"
+      },
+      "remark": "",
+      "teachingBuildingName": "实验室"
+    },
+    {
+      "id": {
+        "campusNumber": "03",
+        "teachingBuildingNumber": "334"
+      },
+      "remark": "",
+      "teachingBuildingName": "二基楼B座"
+    },
+    {
+      "id": {
+        "campusNumber": "03",
+        "teachingBuildingNumber": "335"
+      },
+      "remark": "",
+      "teachingBuildingName": "工程训练中心"
+    },
+    {
+      "id": {
+        "campusNumber": "03",
+        "teachingBuildingNumber": "336"
+      },
+      "remark": "",
+      "teachingBuildingName": "法学大楼主楼"
+    },
+    {
+      "id": {
+        "campusNumber": "03",
+        "teachingBuildingNumber": "337"
+      },
+      "remark": "",
+      "teachingBuildingName": "土木工程结构实验室"
+    },
+    {
+      "id": {
+        "campusNumber": "03",
+        "teachingBuildingNumber": "338"
+      },
+      "remark": "",
+      "teachingBuildingName": "法学大楼附楼"
+    },
+    {
+      "id": {
+        "campusNumber": "03",
+        "teachingBuildingNumber": "340"
+      },
+      "remark": "",
+      "teachingBuildingName": "文科楼一区"
+    },
+    {
+      "id": {
+        "campusNumber": "03",
+        "teachingBuildingNumber": "347"
+      },
+      "remark": "",
+      "teachingBuildingName": "文科楼二区"
+    },
+    {
+      "id": {
+        "campusNumber": "03",
+        "teachingBuildingNumber": "349"
+      },
+      "remark": "",
+      "teachingBuildingName": "文科楼三区"
+    },
+    {
+      "id": {
+        "campusNumber": "03",
+        "teachingBuildingNumber": "350"
+      },
+      "remark": "",
+      "teachingBuildingName": "灾后重建与管理学院C区"
+    },
+    {
+      "id": {
+        "campusNumber": "03",
+        "teachingBuildingNumber": "351"
+      },
+      "remark": "",
+      "teachingBuildingName": "水电学院"
+    },
+    {
+      "id": {
+        "campusNumber": "03",
+        "teachingBuildingNumber": "352"
+      },
+      "remark": "",
+      "teachingBuildingName": "匹兹堡学院"
+    },
+    {
+      "id": {
+        "campusNumber": "03",
+        "teachingBuildingNumber": "353"
+      },
+      "remark": "",
+      "teachingBuildingName": "文科楼四区"
+    },
+    {
+      "id": {
+        "campusNumber": "03",
+        "teachingBuildingNumber": "354"
+      },
+      "remark": "",
+      "teachingBuildingName": "灾后重建与管理学院A区"
+    },
+    {
+      "id": {
+        "campusNumber": "03",
+        "teachingBuildingNumber": "355"
+      },
+      "remark": "",
+      "teachingBuildingName": "未来游泳馆"
+    },
+    {
+      "id": {
+        "campusNumber": "03",
+        "teachingBuildingNumber": "356"
+      },
+      "remark": "",
+      "teachingBuildingName": "匹兹堡学院大楼（北楼）"
+    },
+    {
+      "id": {
+        "campusNumber": "03",
+        "teachingBuildingNumber": "357"
+      },
+      "remark": "",
+      "teachingBuildingName": "现代工学互动教学中心（南楼）"
+    },
+    {
+      "id": {
+        "campusNumber": "03",
+        "teachingBuildingNumber": "358"
+      },
+      "remark": "",
+      "teachingBuildingName": "美育中心"
+    },
+    {
+      "id": {
+        "campusNumber": "03",
+        "teachingBuildingNumber": "400"
+      },
+      "remark": "",
+      "teachingBuildingName": "江安校区体育馆"
+    },
+    {
+      "id": {
+        "campusNumber": "03",
+        "teachingBuildingNumber": "401"
+      },
+      "remark": "",
+      "teachingBuildingName": "制造学院"
+    },
+    {
+      "id": {
+        "campusNumber": "03",
+        "teachingBuildingNumber": "402"
+      },
+      "remark": "",
+      "teachingBuildingName": "I创街"
+    },
+    {
+      "id": {
+        "campusNumber": "03",
+        "teachingBuildingNumber": "403"
+      },
+      "remark": "",
+      "teachingBuildingName": "体能训练中心"
+    },
+    {
+      "id": {
+        "campusNumber": "03",
+        "teachingBuildingNumber": "404"
+      },
+      "remark": "",
+      "teachingBuildingName": "多学科交叉研究创新大楼"
+    },
+    {
+      "id": {
+        "campusNumber": "03",
+        "teachingBuildingNumber": "405"
+      },
+      "remark": "",
+      "teachingBuildingName": "燃烧动力学中心"
+    },
+    {
+      "id": {
+        "campusNumber": "03",
+        "teachingBuildingNumber": "406"
+      },
+      "remark": "",
+      "teachingBuildingName": "卓越工程师教学训练中心"
+    },
+    {
+      "id": {
+        "campusNumber": "03",
+        "teachingBuildingNumber": "407"
+      },
+      "remark": "",
+      "teachingBuildingName": "新能源与低碳技术研究院"
+    },
+    {
+      "id": {
+        "campusNumber": "03",
+        "teachingBuildingNumber": "408"
+      },
+      "remark": "",
+      "teachingBuildingName": "学业与发展支持中心"
+    },
+    {
+      "id": {
+        "campusNumber": "03",
+        "teachingBuildingNumber": "501"
+      },
+      "remark": "",
+      "teachingBuildingName": "动物实验中心"
+    },
+    {
+      "id": {
+        "campusNumber": "01",
+        "teachingBuildingNumber": "新材化楼"
+      },
+      "remark": "",
+      "teachingBuildingName": "新材化楼"
+    },
+    {
+      "id": {
+        "campusNumber": "03",
+        "teachingBuildingNumber": "药学院"
+      },
+      "remark": "",
+      "teachingBuildingName": "药学院"
+    }
+  ]
+}

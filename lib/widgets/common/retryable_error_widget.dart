@@ -3,23 +3,9 @@ import 'package:bugaoshan/widgets/route/router_utils.dart';
 import 'package:flutter/material.dart';
 import 'package:bugaoshan/l10n/app_localizations.dart';
 import 'package:bugaoshan/scu_backend/core/scu_exceptions.dart';
+import 'package:bugaoshan/utils/load_error_type.dart';
 
-/// 加载错误类型枚举。
-enum LoadErrorType {
-  sessionExpired,
-  loadFailed,
-  networkError,
-  campusNetworkRequiredAtNight,
-  campusNetworkRequired,
-  rateLimited,
-  ccylActivityLoadFailed,
-  ccylBindFailed,
-  notLoggedIn,
-
-  /// 本科教务子系统拒绝已建立的统一认证会话（重认证自愈后仍被踢回登录页）：
-  /// 多半该子系统没有此账号（研究生账号），重登录无法解决。
-  undergradOnly,
-}
+export 'package:bugaoshan/utils/load_error_type.dart' show LoadErrorType;
 
 /// 将 [LoadErrorType] 映射到本地化文案。
 extension LoadErrorTypeL10n on LoadErrorType {

@@ -3987,4 +3987,53 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get cloudPrintPickFailed =>
       'Could not select files. Please try again.';
+
+  @override
+  String get classroomSearch => 'Search classrooms';
+
+  @override
+  String get classroomSearchHint => 'Search classrooms, e.g. 一教A101 or A101';
+
+  @override
+  String get classroomSearchClear => 'Clear search';
+
+  @override
+  String get classroomSearchTooShort => 'Type at least 2 characters';
+
+  @override
+  String get classroomSearchEmpty => 'No matching classrooms';
+
+  @override
+  String get classroomSearchUnsupportedBuilding =>
+      'This building name is not supported yet';
+
+  @override
+  String get classroomSearchCandidates => 'Try one of these buildings';
+
+  @override
+  String get classroomSearchGroupFailed =>
+      'Failed to load this building. Tap to retry';
+
+  @override
+  String get classroomSearchCached => 'Cached';
+
+  @override
+  String get classroomSearchRefreshing => 'Refreshing';
+
+  @override
+  String get classroomRoomStaleHint => 'Showing cached data, refreshing';
+
+  @override
+  String classroomWarmupProgress(int done, int total) {
+    return 'Caching classroom info $done/$total';
+  }
+
+  @override
+  String get classroomWarmupPhaseCourseBuildings => 'Timetable buildings';
+
+  @override
+  String get classroomWarmupPhaseCourseCampuses => 'Timetable campuses';
+
+  @override
+  String get classroomWarmupPhaseRemaining => 'Remaining buildings';
 }

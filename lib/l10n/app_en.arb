@@ -2304,5 +2304,87 @@
   "cloudPrintDownloadDone": "Download finished. Completed files can be opened or shared.",
   "cloudPrintOpenFailed": "Could not open the file. Try sharing it to another app.",
   "cloudPrintShareFailed": "Could not share the files. Downloaded copies are kept.",
-  "cloudPrintPickFailed": "Could not select files. Please try again."
+  "cloudPrintPickFailed": "Could not select files. Please try again.",
+  "classroomSearch": "Search classrooms",
+  "@classroomSearch": {
+    "description": "Accessibility label of the classroom search field.",
+    "type": "text"
+  },
+  "classroomSearchHint": "Search classrooms, e.g. 一教A101 or A101",
+  "@classroomSearchHint": {
+    "description": "Placeholder of the classroom search bar.",
+    "type": "text"
+  },
+  "classroomSearchClear": "Clear search",
+  "@classroomSearchClear": {
+    "description": "Tooltip of the clear button in the classroom search bar.",
+    "type": "text"
+  },
+  "classroomSearchTooShort": "Type at least 2 characters",
+  "@classroomSearchTooShort": {
+    "description": "Shown when the classroom keyword has fewer than 2 effective characters.",
+    "type": "text"
+  },
+  "classroomSearchEmpty": "No matching classrooms",
+  "@classroomSearchEmpty": {
+    "description": "Shown when a classroom search matches no rooms.",
+    "type": "text"
+  },
+  "classroomSearchUnsupportedBuilding": "This building name is not supported yet",
+  "@classroomSearchUnsupportedBuilding": {
+    "description": "Shown when the building in the classroom keyword cannot be resolved.",
+    "type": "text"
+  },
+  "classroomSearchCandidates": "Try one of these buildings",
+  "@classroomSearchCandidates": {
+    "description": "Label above the candidate building chips for an unknown building name.",
+    "type": "text"
+  },
+  "classroomSearchGroupFailed": "Failed to load this building. Tap to retry",
+  "@classroomSearchGroupFailed": {
+    "description": "Shown inside one failed building group of a classroom search.",
+    "type": "text"
+  },
+  "classroomSearchCached": "Cached",
+  "@classroomSearchCached": {
+    "description": "Badge marking a classroom search group rendered from stale cache.",
+    "type": "text"
+  },
+  "classroomSearchRefreshing": "Refreshing",
+  "@classroomSearchRefreshing": {
+    "description": "Lightweight hint shown while stale classroom search groups refresh in background.",
+    "type": "text"
+  },
+  "classroomRoomStaleHint": "Showing cached data, refreshing",
+  "@classroomRoomStaleHint": {
+    "description": "Hint shown in the building room view when stale cache is displayed while refreshing.",
+    "type": "text"
+  },
+  "classroomWarmupProgress": "Caching classroom info {done}/{total}",
+  "@classroomWarmupProgress": {
+    "description": "Classroom warmup progress, e.g. 'Caching classroom info 3/41'.",
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "classroomWarmupPhaseCourseBuildings": "Timetable buildings",
+  "@classroomWarmupPhaseCourseBuildings": {
+    "description": "Warmup phase 1: buildings that have classes today.",
+    "type": "text"
+  },
+  "classroomWarmupPhaseCourseCampuses": "Timetable campuses",
+  "@classroomWarmupPhaseCourseCampuses": {
+    "description": "Warmup phase 2: other buildings of the campuses that have classes today.",
+    "type": "text"
+  },
+  "classroomWarmupPhaseRemaining": "Remaining buildings",
+  "@classroomWarmupPhaseRemaining": {
+    "description": "Warmup phase 3: all remaining buildings.",
+    "type": "text"
+  }
 }
