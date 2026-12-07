@@ -62,6 +62,13 @@ jobs:
         # 这里把 lib/scu_backend 的依赖方向变成可执行检查，既有债务走显式白名单。
         run: python3 .github/scripts/check_layering.py
 
+      - name: Markdown Emphasis Guard
+        # CommonMark 的 ** 不是「成对出现就生效」：闭合标记后面紧跟汉字时
+        # （如「……不是只存储在本机。**学校或其他运营方决定……」）按左右翼规则
+        # 无法闭合，渲染结果里星号会原样露出来。docs/legal/ 的协议直接作为
+        # asset 打包进 App，这类问题会出现在用户看到的页面上，需要拦住。
+        run: python3 .github/scripts/check_markdown_emphasis.py
+
       - name: Verify Clean Working Tree after Code Generation
         run: |
           git status --porcelain
