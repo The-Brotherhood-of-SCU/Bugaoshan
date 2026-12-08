@@ -7344,6 +7344,282 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not select files. Please try again.'**
   String get cloudPrintPickFailed;
+
+  /// No description provided for @campusEmail.
+  ///
+  /// In en, this message translates to:
+  /// **'Campus Mail'**
+  String get campusEmail;
+
+  /// No description provided for @campusEmailDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Read and send mail with your SCU student account'**
+  String get campusEmailDesc;
+
+  /// No description provided for @emailSetupTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect student mail'**
+  String get emailSetupTitle;
+
+  /// No description provided for @emailSetupHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Use your separate mail username and client authorization code. Server settings can be changed under Advanced Settings.'**
+  String get emailSetupHint;
+
+  /// No description provided for @emailVerificationHint.
+  ///
+  /// In en, this message translates to:
+  /// **'SCU student mail uses two-factor authentication by default. Generate a client-specific password under Mail Settings → Security Settings → Client-Specific Password in webmail and enter it here.'**
+  String get emailVerificationHint;
+
+  /// No description provided for @emailOpenWebmail.
+  ///
+  /// In en, this message translates to:
+  /// **'Open official student webmail'**
+  String get emailOpenWebmail;
+
+  /// No description provided for @emailOpenWebmailFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open official student webmail'**
+  String get emailOpenWebmailFailed;
+
+  /// No description provided for @emailAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Mail username'**
+  String get emailAddress;
+
+  /// No description provided for @emailAdvancedSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Server settings (advanced)'**
+  String get emailAdvancedSettings;
+
+  /// No description provided for @emailPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Mail authorization code'**
+  String get emailPassword;
+
+  /// No description provided for @emailImapHost.
+  ///
+  /// In en, this message translates to:
+  /// **'Incoming server (IMAP)'**
+  String get emailImapHost;
+
+  /// No description provided for @emailImapPort.
+  ///
+  /// In en, this message translates to:
+  /// **'IMAP port'**
+  String get emailImapPort;
+
+  /// No description provided for @emailSmtpHost.
+  ///
+  /// In en, this message translates to:
+  /// **'Outgoing server (SMTP)'**
+  String get emailSmtpHost;
+
+  /// No description provided for @emailSmtpPort.
+  ///
+  /// In en, this message translates to:
+  /// **'SMTP port'**
+  String get emailSmtpPort;
+
+  /// No description provided for @emailConnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect'**
+  String get emailConnect;
+
+  /// No description provided for @emailInvalidAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the mail username without @stu.scu.edu.cn'**
+  String get emailInvalidAddress;
+
+  /// No description provided for @emailInvalidPort.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a port from 1 to 65535'**
+  String get emailInvalidPort;
+
+  /// No description provided for @emailRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Required'**
+  String get emailRequired;
+
+  /// No description provided for @emailConnectFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not connect. Check the server, password or client authorization code.'**
+  String get emailConnectFailed;
+
+  /// No description provided for @emailImapConnectionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not connect to or sign in to the incoming server. Complete webmail verification and check your client-specific password.'**
+  String get emailImapConnectionFailed;
+
+  /// No description provided for @emailInboxConnectionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected to the incoming server, but could not read the inbox. Check whether client mail access is enabled.'**
+  String get emailInboxConnectionFailed;
+
+  /// No description provided for @emailSmtpConnectionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The inbox loaded, but the outgoing server connection or sign-in failed. Check the outgoing settings and client-specific password.'**
+  String get emailSmtpConnectionFailed;
+
+  /// No description provided for @emailLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load mail. Pull down to retry.'**
+  String get emailLoadFailed;
+
+  /// No description provided for @emailSendFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not send mail. Check the outgoing server settings.'**
+  String get emailSendFailed;
+
+  /// No description provided for @emailInboxEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No messages in your inbox'**
+  String get emailInboxEmpty;
+
+  /// No description provided for @emailInboxFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Inbox'**
+  String get emailInboxFolder;
+
+  /// No description provided for @emailJunkFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Junk'**
+  String get emailJunkFolder;
+
+  /// No description provided for @emailDraftsFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Drafts'**
+  String get emailDraftsFolder;
+
+  /// No description provided for @emailSentFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent'**
+  String get emailSentFolder;
+
+  /// No description provided for @emailTrashFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Trash'**
+  String get emailTrashFolder;
+
+  /// No description provided for @emailFolderLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load this folder. Try again later.'**
+  String get emailFolderLoadFailed;
+
+  /// No description provided for @emailCompose.
+  ///
+  /// In en, this message translates to:
+  /// **'Compose'**
+  String get emailCompose;
+
+  /// No description provided for @emailRecipient.
+  ///
+  /// In en, this message translates to:
+  /// **'To'**
+  String get emailRecipient;
+
+  /// No description provided for @emailSubject.
+  ///
+  /// In en, this message translates to:
+  /// **'Subject'**
+  String get emailSubject;
+
+  /// No description provided for @emailBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Message'**
+  String get emailBody;
+
+  /// No description provided for @emailSend.
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get emailSend;
+
+  /// No description provided for @emailSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Message sent'**
+  String get emailSent;
+
+  /// No description provided for @emailUnlink.
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnect account'**
+  String get emailUnlink;
+
+  /// No description provided for @emailUnlinkConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove the saved mail account from this device?'**
+  String get emailUnlinkConfirm;
+
+  /// No description provided for @emailAttachment.
+  ///
+  /// In en, this message translates to:
+  /// **'Attachment'**
+  String get emailAttachment;
+
+  /// No description provided for @emailAddAttachment.
+  ///
+  /// In en, this message translates to:
+  /// **'Add attachment'**
+  String get emailAddAttachment;
+
+  /// No description provided for @emailRemoveAttachment.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove attachment'**
+  String get emailRemoveAttachment;
+
+  /// No description provided for @emailAttachmentFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not download the attachment'**
+  String get emailAttachmentFailed;
+
+  /// No description provided for @emailOpenFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the file'**
+  String get emailOpenFailed;
+
+  /// No description provided for @emailReadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load this message'**
+  String get emailReadFailed;
+
+  /// No description provided for @emailWebUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Campus mail is available in the Android, iOS and desktop apps.'**
+  String get emailWebUnsupported;
 }
 
 class _AppLocalizationsDelegate

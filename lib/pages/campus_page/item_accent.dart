@@ -25,6 +25,7 @@ Color campusItemAccent(String id) => switch (id) {
   dockIdGraduateTrainPlan => const Color(0xFF6B5CA5), // 深紫
   dockIdNotice => const Color(0xFFE05D5D), // 朱红
   dockIdDownloadedAttachments => const Color(0xFF8F9BA8), // 蓝灰
+  dockIdEmail => const Color(0xFF4C8BF5), // 邮件蓝
   _ => const Color(0xFF5B8DEF),
 };
 
