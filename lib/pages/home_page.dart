@@ -13,7 +13,6 @@ import 'package:bugaoshan/providers/scu_auth_provider.dart';
 import 'package:bugaoshan/providers/update_provider.dart';
 import 'package:bugaoshan/utils/app_log.dart';
 import 'package:bugaoshan/utils/platform_utils.dart';
-import 'package:bugaoshan/scu_backend/core/auth_coordinator.dart';
 import 'package:bugaoshan/services/widget_update_service.dart';
 import 'package:bugaoshan/utils/constants.dart';
 import 'package:bugaoshan/widgets/common/auth_scoped_indexed_stack.dart';
@@ -39,26 +38,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _checkForUpdateInBackground();
-    _attemptAutoLogin();
-  }
-
-  Future<void> _attemptAutoLogin() async {
-    try {
-      await getIt.isReady<ScuAuthProvider>();
-      final authProvider = getIt<ScuAuthProvider>();
-      if (authProvider.isLoggedIn) {
-        unawaited(getIt<AuthCoordinator>().warmUpAll());
-        return;
-      }
-      await authProvider.autoLogin();
-    } catch (e, logStackTrace) {
-      AppLog.e(
-        _tag,
-        '_attemptAutoLogin 失败',
-        error: e,
-        stackTrace: logStackTrace,
-      );
-    }
+    // 启动阶段不发起任何认证或登录。
+    //
+    // 有 token 时 init 已乐观置为 ready，首次业务请求会自行验证；
+    // 无 token 时只可能来自首次安装、主动退出登录或清除数据，这三种
+    // 场景都不应在启动时自动登录——尤其退出登录，自动补登会撤销用户
+    // 刚做出的选择。需要登录的功能由页面入口处按需认证并在失败时引导。
   }
 
   Future<void> _checkForUpdateInBackground() async {
