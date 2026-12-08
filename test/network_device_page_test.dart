@@ -147,6 +147,9 @@ class _FakeUserInfoProvider extends ChangeNotifier implements UserInfoProvider {
   };
 
   @override
+  Future<void> ensureLoaded() async {}
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
@@ -166,6 +169,9 @@ class _FakeNetworkDeviceProvider extends ChangeNotifier
 
   @override
   Future<void> ensureDevices() async {}
+
+  @override
+  Future<void> ensureSession() async {}
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

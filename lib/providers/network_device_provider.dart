@@ -84,6 +84,56 @@ class NetworkDeviceProvider extends ChangeNotifier {
 
   bool get _canLoad => _scuAuth.isReady && _wfwAuth.isReady;
 
+  /// 进入页面时调用：确保微服务会话后就绪并加载列表。
+  ///
+  /// 启动阶段不再预热微服务，因此本方法承担首次认证职责；
+  /// 已就绪时等价于 [ensureDevices]（幂等）。
+  Future<void> ensureSession() async {
+    if (_canLoad) {
+      await ensureDevices();
+      return;
+    }
+    if (!_scuAuth.isReady) {
+      // 统一认证未登录：不发起匿名请求，交由页面引导登录。
+      _state = NetworkDeviceLoadState.error;
+      _error = LoadErrorType.sessionExpired;
+      notifyListeners();
+      return;
+    }
+
+    _state = NetworkDeviceLoadState.loading;
+    _error = null;
+    notifyListeners();
+
+    try {
+      await _wfwAuth.ensureAuthenticated();
+    } on UnauthenticatedException catch (logError, logStackTrace) {
+      AppLog.e(
+        _tag,
+        'ensureSession 失败',
+        error: logError,
+        stackTrace: logStackTrace,
+      );
+      _state = NetworkDeviceLoadState.error;
+      _error = LoadErrorType.sessionExpired;
+      notifyListeners();
+      return;
+    } catch (logError, logStackTrace) {
+      AppLog.e(
+        _tag,
+        'ensureSession 失败',
+        error: logError,
+        stackTrace: logStackTrace,
+      );
+      _state = NetworkDeviceLoadState.error;
+      _error = campusNetworkErrorType(LoadErrorType.networkError);
+      notifyListeners();
+      return;
+    }
+
+    await _load(force: false);
+  }
+
   /// 若当前会话已经有列表则复用；显式下拉刷新请使用 [refresh]。
   Future<void> ensureDevices() => _load(force: false);
 

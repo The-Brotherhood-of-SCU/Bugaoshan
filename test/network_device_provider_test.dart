@@ -135,6 +135,47 @@ void main() {
     provider.dispose();
   });
 
+  test('ensureSession 在微服务未就绪时先认证再加载', () async {
+    final api = _ControllableNetworkApi();
+    final wfwAuth = _FakeWfwAuth(AuthState.unknown);
+    final provider = NetworkDeviceProvider(
+      api,
+      wfwAuth,
+      _FakeScuAuth(AuthState.ready),
+    );
+
+    final request = provider.ensureSession();
+    await Future<void>.delayed(Duration.zero);
+
+    expect(wfwAuth.ensureCalls, 1);
+    expect(api.deviceRequests, hasLength(1));
+
+    api.completeDevices(0, const []);
+    await request;
+    expect(provider.state, NetworkDeviceLoadState.loaded);
+    provider.dispose();
+  });
+
+  test('ensureSession 认证被拒时落 sessionExpired，不发业务请求', () async {
+    final api = _ControllableNetworkApi();
+    final wfwAuth = _FakeWfwAuth(
+      AuthState.unknown,
+      ensureError: const UnauthenticatedException(),
+    );
+    final provider = NetworkDeviceProvider(
+      api,
+      wfwAuth,
+      _FakeScuAuth(AuthState.ready),
+    );
+
+    await provider.ensureSession();
+
+    expect(api.deviceRequests, isEmpty);
+    expect(provider.state, NetworkDeviceLoadState.error);
+    expect(provider.error, LoadErrorType.sessionExpired);
+    provider.dispose();
+  });
+
   test('logout clears devices and ignores an in-flight result', () async {
     final api = _ControllableNetworkApi();
     final scuAuth = _FakeScuAuth(AuthState.ready);
@@ -158,15 +199,27 @@ void main() {
 }
 
 class _FakeWfwAuth extends ChangeNotifier implements WfwAuth {
-  _FakeWfwAuth(this._state);
+  _FakeWfwAuth(this._state, {this.ensureError});
 
   AuthState _state;
+
+  /// 非空时 [ensureAuthenticated] 抛出该异常。
+  Object? ensureError;
+  int ensureCalls = 0;
 
   @override
   AuthState get state => _state;
 
   @override
   bool get isReady => _state == AuthState.ready;
+
+  @override
+  Future<void> ensureAuthenticated() async {
+    ensureCalls++;
+    final error = ensureError;
+    if (error != null) throw error;
+    setState(AuthState.ready);
+  }
 
   void setState(AuthState state) {
     _state = state;

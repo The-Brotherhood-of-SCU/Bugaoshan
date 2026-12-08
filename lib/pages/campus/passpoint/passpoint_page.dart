@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -30,6 +32,13 @@ class PasspointPage extends StatefulWidget {
 
 class _PasspointPageState extends State<PasspointPage> {
   bool _privacyHidden = true;
+
+  @override
+  void initState() {
+    super.initState();
+    // 进入页面才建立线上服务会话并取数：启动阶段不再预热。
+    unawaited(getIt<PasspointProvider>().ensureSession());
+  }
 
   @override
   Widget build(BuildContext context) {

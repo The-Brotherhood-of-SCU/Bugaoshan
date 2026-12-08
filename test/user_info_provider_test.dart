@@ -27,6 +27,44 @@ void main() {
     await getIt.reset();
   });
 
+  test('ensureLoaded 在微服务未就绪时先认证再取数', () async {
+    final auth = _FakeWfwAuth(ready: false);
+    final api = _ControllableWfwApiService();
+    final provider = UserInfoProvider(auth, api);
+
+    expect(api.profileRequests, isEmpty);
+
+    final future = provider.ensureLoaded();
+    await Future<void>.delayed(Duration.zero);
+
+    expect(auth.ensureAuthenticatedCalls, 1);
+    expect(provider.loading, isTrue);
+    expect(api.profileRequests, hasLength(1));
+
+    api.complete(0, name: '张三', number: '202012345678');
+    await future;
+    await Future<void>.delayed(Duration.zero);
+
+    expect(provider.userRealname, '张三');
+    expect(provider.loading, isFalse);
+  });
+
+  test('ensureLoaded 认证被拒时保持卡片隐藏，不落 error', () async {
+    final auth = _FakeWfwAuth(
+      ready: false,
+      ensureError: const UnauthenticatedException(),
+    );
+    final api = _ControllableWfwApiService();
+    final provider = UserInfoProvider(auth, api);
+
+    await provider.ensureLoaded();
+
+    expect(api.profileRequests, isEmpty);
+    expect(provider.loading, isFalse);
+    expect(provider.error, isFalse);
+    expect(provider.hasData, isFalse);
+  });
+
   test('a response completed after logout cannot restore user data', () async {
     final auth = _FakeWfwAuth(ready: true);
     final api = _ControllableWfwApiService();
@@ -196,10 +234,13 @@ class _ControllableUserInfoPersistence {
 }
 
 class _FakeWfwAuth extends ChangeNotifier implements WfwAuth {
-  _FakeWfwAuth({required this._ready});
+  _FakeWfwAuth({required this._ready, this.ensureError});
 
   bool _ready;
   int ensureAuthenticatedCalls = 0;
+
+  /// 非空时 [ensureAuthenticated] 抛出该异常。
+  Object? ensureError;
 
   @override
   bool get isReady => _ready;
@@ -220,6 +261,8 @@ class _FakeWfwAuth extends ChangeNotifier implements WfwAuth {
   @override
   Future<void> ensureAuthenticated() async {
     ensureAuthenticatedCalls++;
+    final error = ensureError;
+    if (error != null) throw error;
     setReady(true);
   }
 
