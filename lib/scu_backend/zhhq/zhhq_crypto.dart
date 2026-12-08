@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:encrypt/encrypt.dart' as enc;
+import 'package:encrypter_plus/encrypter_plus.dart' as enc;
 
 /// 智慧后勤（zhhq）平台的 AES 加解密工具。
 ///
