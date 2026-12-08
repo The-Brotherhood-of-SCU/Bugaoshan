@@ -55,6 +55,16 @@
   "campus": "校园",
   "classroomQuery": "教室查询",
   "classroomQueryDesc": "查询教室空闲、借用和上课信息",
+  "classroomSearchHint": "搜索教室，如 一教A101 或 A101",
+  "@classroomSearchHint": {
+    "description": "教室搜索输入框的占位提示。",
+    "type": "text"
+  },
+  "classroomSearchGroupFailed": "该楼栋加载失败，点此重试",
+  "@classroomSearchGroupFailed": {
+    "description": "教室搜索中某一楼栋分组加载失败时的提示。",
+    "type": "text"
+  },
   "utilitiesSection": "实用功能",
   "academicSection": "学业",
   "moreFeaturesTitle": "更多功能",
@@ -2194,87 +2204,5 @@
   "cloudPrintDownloadDone": "下载完成，可打开或分享已下载文档。",
   "cloudPrintOpenFailed": "无法打开此文件，可尝试分享至其他应用。",
   "cloudPrintShareFailed": "分享失败，已下载的文件仍然保留。",
-  "cloudPrintPickFailed": "文件选择失败，请重试。",
-  "classroomSearch": "搜索教室",
-  "@classroomSearch": {
-    "description": "教室搜索输入框的无障碍标签。",
-    "type": "text"
-  },
-  "classroomSearchHint": "搜索教室，如 一教A101 或 A101",
-  "@classroomSearchHint": {
-    "description": "教室搜索输入框的占位提示。",
-    "type": "text"
-  },
-  "classroomSearchClear": "清空搜索",
-  "@classroomSearchClear": {
-    "description": "教室搜索输入框清空按钮的工具提示。",
-    "type": "text"
-  },
-  "classroomSearchTooShort": "至少输入 2 个字符",
-  "@classroomSearchTooShort": {
-    "description": "教室搜索有效字符不足 2 个时的提示。",
-    "type": "text"
-  },
-  "classroomSearchEmpty": "未找到匹配教室",
-  "@classroomSearchEmpty": {
-    "description": "教室搜索没有任何匹配结果时的提示。",
-    "type": "text"
-  },
-  "classroomSearchUnsupportedBuilding": "暂不支持该楼栋名称",
-  "@classroomSearchUnsupportedBuilding": {
-    "description": "搜索关键词中的楼栋无法识别时的提示。",
-    "type": "text"
-  },
-  "classroomSearchCandidates": "试试这些楼栋",
-  "@classroomSearchCandidates": {
-    "description": "无法识别楼栋时展示的候选楼栋标签上方的文案。",
-    "type": "text"
-  },
-  "classroomSearchGroupFailed": "该楼栋加载失败，点此重试",
-  "@classroomSearchGroupFailed": {
-    "description": "教室搜索中某一楼栋分组加载失败时的提示。",
-    "type": "text"
-  },
-  "classroomSearchCached": "缓存",
-  "@classroomSearchCached": {
-    "description": "教室搜索分组使用过期缓存时的标记。",
-    "type": "text"
-  },
-  "classroomSearchRefreshing": "正在刷新",
-  "@classroomSearchRefreshing": {
-    "description": "过期缓存分组在后台刷新时的轻量提示。",
-    "type": "text"
-  },
-  "classroomRoomStaleHint": "显示缓存数据，正在刷新",
-  "@classroomRoomStaleHint": {
-    "description": "楼栋房间视图展示过期缓存、后台刷新时的提示。",
-    "type": "text"
-  },
-  "classroomWarmupProgress": "正在缓存教室信息 {done}/{total}",
-  "@classroomWarmupProgress": {
-    "description": "教室预热进度，如「正在缓存教室信息 3/41」。",
-    "placeholders": {
-      "done": {
-        "type": "int"
-      },
-      "total": {
-        "type": "int"
-      }
-    }
-  },
-  "classroomWarmupPhaseCourseBuildings": "课表楼栋",
-  "@classroomWarmupPhaseCourseBuildings": {
-    "description": "预热阶段 1：当天有课的楼栋。",
-    "type": "text"
-  },
-  "classroomWarmupPhaseCourseCampuses": "课表校区",
-  "@classroomWarmupPhaseCourseCampuses": {
-    "description": "预热阶段 2：当天有课校区的其余楼栋。",
-    "type": "text"
-  },
-  "classroomWarmupPhaseRemaining": "剩余楼栋",
-  "@classroomWarmupPhaseRemaining": {
-    "description": "预热阶段 3：目录中其余全部楼栋。",
-    "type": "text"
-  }
+  "cloudPrintPickFailed": "文件选择失败，请重试。"
 }

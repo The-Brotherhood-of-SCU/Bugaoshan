@@ -15,7 +15,7 @@ const String _keyCurrentScheduleId = 'currentScheduleId';
 
 class DatabaseService {
   static const String _tag = 'DatabaseService';
-  static const int _schemaVersion = 4;
+  static const int _schemaVersion = 3;
 
   late Database _db;
 
@@ -37,12 +37,6 @@ class DatabaseService {
   @visibleForTesting
   Future<void> ensureBalanceRecordsTableForTesting() async {
     await _createBalanceRecordsTable(_db);
-  }
-
-  /// 测试用:确保 classroom_cache 表存在(供 [forTesting] 后调用)。
-  @visibleForTesting
-  Future<void> ensureClassroomCacheTableForTesting() async {
-    await _createClassroomCacheTable(_db);
   }
 
   /// 按实际表结构补齐当前所需字段，不依赖旧版本号推断字段是否存在。
@@ -148,31 +142,6 @@ class DatabaseService {
         FOREIGN KEY (schedule_id) REFERENCES schedules(id) ON DELETE CASCADE
       )
     ''');
-    await _createClassroomCacheTable(db);
-  }
-
-  static Future<void> _createClassroomCacheTable(DatabaseExecutor db) async {
-    await db.execute('''
-      CREATE TABLE IF NOT EXISTS classroom_cache (
-        campus_number TEXT NOT NULL,
-        building_number TEXT NOT NULL,
-        search_date TEXT NOT NULL,
-        owner_key TEXT NOT NULL DEFAULT '',
-        payload_json TEXT NOT NULL,
-        fetched_at INTEGER NOT NULL,
-        expires_at INTEGER NOT NULL,
-        last_accessed_at INTEGER NOT NULL,
-        PRIMARY KEY (campus_number, building_number, search_date, owner_key)
-      )
-    ''');
-    await db.execute(
-      'CREATE INDEX IF NOT EXISTS idx_classroom_cache_date '
-      'ON classroom_cache(search_date)',
-    );
-    await db.execute(
-      'CREATE INDEX IF NOT EXISTS idx_classroom_cache_access '
-      'ON classroom_cache(last_accessed_at)',
-    );
   }
 
   Future<void> init() async {
@@ -491,102 +460,6 @@ class DatabaseService {
     _currentScheduleId = '';
     _schedulesCache = [];
     _coursesCache = [];
-  }
-
-  // ==================== Classroom Cache ====================
-
-  Future<void> putClassroomCache(Map<String, Object?> row) async {
-    await _db.insert(
-      'classroom_cache',
-      row,
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
-  }
-
-  Future<Map<String, Object?>?> getClassroomCacheRow({
-    required String campusNumber,
-    required String buildingNumber,
-    required String searchDate,
-    required String ownerKey,
-  }) async {
-    final rows = await _db.query(
-      'classroom_cache',
-      where:
-          'campus_number = ? AND building_number = ? AND search_date = ? '
-          'AND owner_key = ?',
-      whereArgs: [campusNumber, buildingNumber, searchDate, ownerKey],
-      limit: 1,
-    );
-    return rows.isEmpty ? null : rows.first;
-  }
-
-  Future<List<Map<String, Object?>>> getClassroomCacheRowsForScope({
-    required String campusNumber,
-    required String searchDate,
-    required String ownerKey,
-  }) {
-    return _db.query(
-      'classroom_cache',
-      where: 'campus_number = ? AND search_date = ? AND owner_key = ?',
-      whereArgs: [campusNumber, searchDate, ownerKey],
-      orderBy: 'building_number ASC',
-    );
-  }
-
-  Future<void> touchClassroomCacheScope({
-    required String campusNumber,
-    required String searchDate,
-    required String ownerKey,
-    required int accessedAt,
-  }) async {
-    await _db.update(
-      'classroom_cache',
-      {'last_accessed_at': accessedAt},
-      where: 'campus_number = ? AND search_date = ? AND owner_key = ?',
-      whereArgs: [campusNumber, searchDate, ownerKey],
-    );
-  }
-
-  Future<int> deleteClassroomCacheRow({
-    required String campusNumber,
-    required String buildingNumber,
-    required String searchDate,
-    required String ownerKey,
-  }) {
-    return _db.delete(
-      'classroom_cache',
-      where:
-          'campus_number = ? AND building_number = ? AND search_date = ? '
-          'AND owner_key = ?',
-      whereArgs: [campusNumber, buildingNumber, searchDate, ownerKey],
-    );
-  }
-
-  Future<int> deleteClassroomCacheBefore(String searchDate) {
-    return _db.delete(
-      'classroom_cache',
-      where: 'search_date < ?',
-      whereArgs: [searchDate],
-    );
-  }
-
-  Future<int> deleteClassroomCacheExceptRecent(int maxRows) async {
-    await _db.rawDelete(
-      'DELETE FROM classroom_cache WHERE rowid NOT IN ('
-      'SELECT rowid FROM classroom_cache '
-      'ORDER BY last_accessed_at DESC LIMIT ?)',
-      [maxRows],
-    );
-    return _db
-        .rawQuery('SELECT COUNT(*) FROM classroom_cache')
-        .then((rows) => Sqflite.firstIntValue(rows) ?? 0);
-  }
-
-  Future<int> clearClassroomCache() => _db.delete('classroom_cache');
-
-  Future<int> countClassroomCache() async {
-    final rows = await _db.rawQuery('SELECT COUNT(*) FROM classroom_cache');
-    return Sqflite.firstIntValue(rows) ?? 0;
   }
 
   // ==================== Helpers ====================

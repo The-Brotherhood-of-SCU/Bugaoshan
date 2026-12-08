@@ -1,33 +1,5 @@
 import 'package:bugaoshan/utils/calendar_event_models.dart';
 
-/// 楼栋别名的结构化只读视图。
-///
-/// 与 [CalendarLocationMapper.resolve] 共用同一份静态楼栋表；教室搜索用它做
-/// 「输入写法 → 规范楼名」的匹配，最终教务楼栋 ID 仍由运行时目录决定。
-class CalendarBuildingAlias {
-  const CalendarBuildingAlias({
-    required this.campusFullName,
-    required this.campusKeyword,
-    required this.canonicalName,
-    required this.matchPatterns,
-    this.redirectNote,
-  });
-
-  final String campusFullName;
-
-  /// 江安 / 望江 / 华西。
-  final String campusKeyword;
-
-  /// 规范楼名，如 `第一教学楼A座`。
-  final String canonicalName;
-
-  /// 原始别名写法（含空格变体）。
-  final List<String> matchPatterns;
-
-  /// 如 `综B` 的跳转说明。
-  final String? redirectNote;
-}
-
 /// 上课地点 → 校区/建筑/房间 的解析器。
 ///
 /// 从 `calendar_event_utils.dart` 拆分而来：此处只保留「位置解析 + 静态地理
@@ -39,29 +11,6 @@ class CalendarBuildingAlias {
 /// 3. 回退到校区级推断，最后回退到原样返回。
 class CalendarLocationMapper {
   const CalendarLocationMapper._();
-
-  /// 结构化楼栋别名（只读，供教室搜索复用），与 [resolve] 共用同一份数据表。
-  static final List<CalendarBuildingAlias> buildingAliases =
-      List<CalendarBuildingAlias>.unmodifiable(
-        _buildingLocations.map(
-          (building) => CalendarBuildingAlias(
-            campusFullName: building.campusName,
-            campusKeyword: _campusKeywordOf(building.campusName),
-            canonicalName: building.canonicalBuildingName,
-            matchPatterns: building.matchPatterns,
-            redirectNote: building.redirectNote,
-          ),
-        ),
-      );
-
-  static String _campusKeywordOf(String campusFullName) {
-    for (final campus in _campusLocations) {
-      if (campus.keywords.any(campusFullName.contains)) {
-        return campus.keywords.first;
-      }
-    }
-    return '';
-  }
 
   static const _campusLocations = [
     _CampusGeoReference(

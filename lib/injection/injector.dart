@@ -14,11 +14,6 @@ import 'package:bugaoshan/providers/balance_query_provider.dart';
 import 'package:bugaoshan/providers/ccyl_provider.dart';
 import 'package:bugaoshan/providers/class_schedule_inquiry_provider.dart';
 import 'package:bugaoshan/providers/classroom_provider.dart';
-import 'package:bugaoshan/services/classroom/classroom_cache_repository.dart';
-import 'package:bugaoshan/services/classroom/classroom_catalog_service.dart';
-import 'package:bugaoshan/services/classroom/classroom_fetch_scheduler.dart';
-import 'package:bugaoshan/services/classroom/classroom_search_service.dart';
-import 'package:bugaoshan/services/classroom/classroom_warmup_controller.dart';
 import 'package:bugaoshan/providers/course_curriculum_provider.dart';
 import 'package:bugaoshan/providers/course_provider.dart';
 import 'package:bugaoshan/providers/exam_plan_provider.dart';
@@ -405,70 +400,9 @@ void _configureAsyncDependencies() {
       getIt<ScuAuth>(),
     );
   });
-  getIt.registerSingletonAsync<ClassroomCatalogService>(() async {
-    await getIt.isReady<ZhjwApiService>();
-    return ClassroomCatalogService(getIt<ZhjwApiService>().fetchClassroomIndex);
-  });
-  getIt.registerSingletonAsync<ClassroomCacheRepository>(() async {
-    await getIt.isReady<DatabaseService>();
-    await getIt.isReady<ZhjwApiService>();
-    await getIt.isReady<ScuAuth>();
-    final api = getIt<ZhjwApiService>();
-    final repository = ClassroomCacheRepository(
-      getIt<DatabaseService>(),
-      fetch:
-          ({
-            required campusNumber,
-            required buildingNumber,
-            required searchDate,
-          }) => api.fetchClassroomAvailabilityJson(
-            campusNumber: campusNumber,
-            buildingNumber: buildingNumber,
-            searchDate: searchDate,
-          ),
-      ownerKey: () => getIt<ScuAuth>().principal ?? '',
-    );
-    unawaited(repository.init());
-    return repository;
-  });
-  getIt.registerSingletonAsync<ClassroomFetchScheduler>(() async {
-    await getIt.isReady<ClassroomCacheRepository>();
-    return ClassroomFetchScheduler(getIt<ClassroomCacheRepository>());
-  });
-  getIt.registerSingletonAsync<ClassroomSearchService>(() async {
-    await getIt.isReady<ClassroomCacheRepository>();
-    await getIt.isReady<ClassroomCatalogService>();
-    await getIt.isReady<ClassroomFetchScheduler>();
-    return ClassroomSearchService(
-      cache: getIt<ClassroomCacheRepository>(),
-      scheduler: getIt<ClassroomFetchScheduler>(),
-      catalog: getIt<ClassroomCatalogService>(),
-    );
-  });
-  getIt.registerSingletonAsync<ClassroomWarmupController>(() async {
-    await getIt.isReady<ClassroomCatalogService>();
-    await getIt.isReady<ClassroomFetchScheduler>();
-    await getIt.isReady<CourseProvider>();
-    await getIt.isReady<ScuAuth>();
-    return ClassroomWarmupController(
-      catalog: getIt<ClassroomCatalogService>(),
-      courses: getIt<CourseProvider>().courses,
-      scheduleConfig: getIt<CourseProvider>().scheduleConfig,
-      auth: getIt<ScuAuth>(),
-      isLoggedIn: () => getIt<ScuAuth>().isReady,
-      scheduler: getIt<ClassroomFetchScheduler>(),
-    );
-  });
   getIt.registerSingletonAsync<ClassroomProvider>(() async {
-    await getIt.isReady<ClassroomWarmupController>();
-    await getIt.isReady<ClassroomSearchService>();
-    return ClassroomProvider(
-      catalog: getIt<ClassroomCatalogService>(),
-      cache: getIt<ClassroomCacheRepository>(),
-      scheduler: getIt<ClassroomFetchScheduler>(),
-      search: getIt<ClassroomSearchService>(),
-      warmup: getIt<ClassroomWarmupController>(),
-    );
+    await getIt.isReady<ZhjwApiService>();
+    return ClassroomProvider(getIt<ZhjwApiService>());
   });
   getIt.registerSingletonAsync<ClassScheduleInquiryProvider>(() async {
     await getIt.isReady<ZhjwApiService>();

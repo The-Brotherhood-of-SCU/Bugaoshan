@@ -332,8 +332,8 @@ class ZhjwApiService {
     });
   }
 
-  /// 查询教室使用情况，返回原始 JSON（供本地缓存原样保存）。
-  Future<Map<String, dynamic>> fetchClassroomAvailabilityJson({
+  /// 查询教室使用情况
+  Future<ClassroomQueryResult> fetchClassroomAvailability({
     required String campusNumber,
     required String buildingNumber,
     String classroomType = '',
@@ -366,34 +366,14 @@ class ZhjwApiService {
       );
       final body = resp.body.trim();
       _checkSessionExpiry(body, resp.statusCode);
-      return parseJson(
-        body,
-        'classroomUseStatus/jasInfo',
-        (msg) => ServiceException(msg),
+      return ClassroomQueryResult.fromJson(
+        parseJson(
+          body,
+          'classroomUseStatus/jasInfo',
+          (msg) => ServiceException(msg),
+        ),
       );
     });
-  }
-
-  /// 查询教室使用情况（解析后的模型；请求参数与 [fetchClassroomAvailabilityJson] 完全一致）。
-  Future<ClassroomQueryResult> fetchClassroomAvailability({
-    required String campusNumber,
-    required String buildingNumber,
-    String classroomType = '',
-    String classroomName = '',
-    String seatFrom = '',
-    String seatTo = '',
-    String searchDate = '',
-  }) async {
-    final json = await fetchClassroomAvailabilityJson(
-      campusNumber: campusNumber,
-      buildingNumber: buildingNumber,
-      classroomType: classroomType,
-      classroomName: classroomName,
-      seatFrom: seatFrom,
-      seatTo: seatTo,
-      searchDate: searchDate,
-    );
-    return ClassroomQueryResult.fromJson(json);
   }
 
   // ═══════════════════════════════════════════════════════════════════

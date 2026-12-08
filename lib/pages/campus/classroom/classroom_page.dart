@@ -5,10 +5,8 @@ import 'package:bugaoshan/injection/injector.dart';
 import 'package:bugaoshan/l10n/app_localizations.dart';
 import 'package:bugaoshan/models/course.dart';
 import 'package:bugaoshan/pages/campus/classroom/classroom_detail_page.dart';
-import 'package:bugaoshan/pages/campus/classroom/classroom_search_results.dart';
+import 'package:bugaoshan/providers/app_config_provider.dart';
 import 'package:bugaoshan/scu_backend/zhjw/models/classroom_model.dart';
-import 'package:bugaoshan/services/classroom/classroom_search_models.dart';
-import 'package:bugaoshan/utils/classroom_search_parser.dart';
 import 'package:bugaoshan/providers/classroom_provider.dart';
 import 'package:bugaoshan/providers/course_provider.dart';
 import 'package:bugaoshan/providers/scu_auth_provider.dart';
@@ -30,7 +28,7 @@ class ClassroomPage extends StatefulWidget {
 
 class _ClassroomPageState extends State<ClassroomPage> {
   late final ClassroomProvider _provider;
-  late final ScuAuthProvider _auth;
+  late final AppConfigProvider _appConfig = getIt<AppConfigProvider>();
   Timer? _clockTimer;
 
   ClassroomCampus? _selectedCampus;
@@ -40,18 +38,17 @@ class _ClassroomPageState extends State<ClassroomPage> {
   DateTime _selectedDate = DateTime.now();
   int? _filterPeriodStart; // 筛选起始节次 1-12, null=不过滤
   int? _filterPeriodEnd; // 筛选结束节次 1-12, null=不过滤
-
-  final TextEditingController _searchController = TextEditingController();
-  final FocusNode _searchFocusNode = FocusNode();
-  String _searchText = '';
+  String? _search;
   bool _searchExpanded = false;
+  final _searchTextController = TextEditingController();
+  final _searchFocusNode = FocusNode();
+  Timer? _debounce;
 
   @override
   void initState() {
     super.initState();
     _provider = getIt<ClassroomProvider>();
-    _auth = getIt<ScuAuthProvider>();
-    _auth.addListener(_onAuthChanged);
+    getIt<ScuAuthProvider>().addListener(_onAuthChanged);
     _startClockTimer();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _onAuthChanged();
@@ -61,131 +58,32 @@ class _ClassroomPageState extends State<ClassroomPage> {
   void _startClockTimer() {
     _clockTimer?.cancel();
     _clockTimer = Timer.periodic(const Duration(minutes: 1), (_) {
-      if (!mounted) return;
-      setState(() {});
-      // 跨零点后页面常驻时也能触发当天预热；控制器对同一天幂等。
-      if (_auth.isLoggedIn) _provider.ensureWarmupForToday();
+      if (mounted) setState(() {});
     });
   }
 
   @override
   void dispose() {
-    _auth.removeListener(_onAuthChanged);
+    getIt<ScuAuthProvider>().removeListener(_onAuthChanged);
     _clockTimer?.cancel();
-    _searchController.dispose();
+    _debounce?.cancel();
+    _searchTextController.dispose();
     _searchFocusNode.dispose();
     super.dispose();
   }
 
   void _onAuthChanged() {
-    if (!_auth.isLoggedIn) return;
-    _provider.ensureIndex();
-    // 每天首次进入（post-frame 与登录恢复都走这里）触发当天预热；控制器幂等。
-    _provider.ensureWarmupForToday();
-  }
-
-  bool get _searchActive => _searchText.trim().isNotEmpty;
-
-  void _startSearch() {
-    setState(() => _searchExpanded = true);
-    _searchFocusNode.requestFocus();
-  }
-
-  void _stopSearch() {
-    _searchFocusNode.unfocus();
-    _provider.clearSearch();
-    setState(() {
-      _searchExpanded = false;
-      _searchText = '';
-      _searchController.clear();
-    });
-  }
-
-  bool get _searchIsTooShort =>
-      _searchActive &&
-      ClassroomSearchParser.normalize(_searchText).length <
-          ClassroomSearchParser.minEffectiveLength;
-
-  void _onSearchChanged(String value) {
-    setState(() => _searchText = value);
-    final campus = _selectedCampus;
-    if (campus == null) return;
-    if (value.trim().isEmpty) {
-      _provider.clearSearch();
-      return;
-    }
-    _provider.updateSearch(
-      rawQuery: value,
-      campusNumber: campus.campusNumber,
-      searchDate: _apiDate(_selectedDate),
-    );
-  }
-
-  void _submitSearch() {
-    final campus = _selectedCampus;
-    if (campus == null) return;
-    final raw = _searchController.text;
-    if (raw.trim().isEmpty) {
-      _provider.clearSearch();
-      return;
-    }
-    // 服务层自带 400ms 防抖；回车只是立刻重新提交同一个入口，保持简单。
-    _provider.updateSearch(
-      rawQuery: raw,
-      campusNumber: campus.campusNumber,
-      searchDate: _apiDate(_selectedDate),
-    );
-  }
-
-  void _clearSearchInput() {
-    _searchController.clear();
-    setState(() => _searchText = '');
-    _provider.clearSearch();
-  }
-
-  void _applyCandidate(String buildingName) {
-    if (!_searchExpanded) _searchExpanded = true;
-    _searchController.text = buildingName;
-    _searchController.selection = TextSelection.collapsed(
-      offset: buildingName.length,
-    );
-    _onSearchChanged(buildingName);
-  }
-
-  /// 日期变化后：有关键词则用新日期重搜，无关键词保持。
-  void _resyncSearch() {
-    final campus = _selectedCampus;
-    if (campus == null) return;
-    final raw = _searchController.text;
-    if (raw.trim().isEmpty) return;
-    _provider.updateSearch(
-      rawQuery: raw,
-      campusNumber: campus.campusNumber,
-      searchDate: _apiDate(_selectedDate),
-    );
-  }
-
-  void _openSearchRoom(ClassroomSearchGroup group, ClassroomInfo room) {
-    final result = group.result;
-    final campus = _selectedCampus;
-    if (result == null || campus == null) return;
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => ClassroomDetailPage(
-          campus: campus,
-          building: group.building,
-          room: room,
-          timeSlots: result.slotsFor(room.classroomNumber),
-          queryDate: result.date,
-          teachingWeek: result.jxzc,
-        ),
-      ),
-    );
+    final auth = getIt<ScuAuthProvider>();
+    if (auth.isLoggedIn) _provider.ensureIndex();
   }
 
   Future<void> _queryBuilding(ClassroomBuilding building) async {
+    _debounce?.cancel();
+    _searchFocusNode.unfocus();
+    _searchTextController.clear();
     setState(() {
+      _search = null;
+      _searchExpanded = false;
       _selectedBuilding = building;
       _viewMode = _ViewMode.room;
     });
@@ -225,7 +123,6 @@ class _ClassroomPageState extends State<ClassroomPage> {
       setState(() {
         _selectedDate = picked;
       });
-      _resyncSearch();
       if (_selectedBuilding != null) {
         unawaited(_queryBuilding(_selectedBuilding!));
       }
@@ -237,7 +134,6 @@ class _ClassroomPageState extends State<ClassroomPage> {
     setState(() {
       _selectedDate = today;
     });
-    _resyncSearch();
     if (_selectedBuilding != null) {
       _queryBuilding(_selectedBuilding!);
     }
@@ -308,12 +204,52 @@ class _ClassroomPageState extends State<ClassroomPage> {
     }).toList();
   }
 
+  void _runSearch(String? v, {bool delay = false, bool force = false}) {
+    _debounce?.cancel();
+    setState(() => _search = v);
+    final ok = ClassroomProvider.normalizeSearch(v ?? '').length >= 2;
+    if (!ok || _selectedCampus == null) return _provider.clearSearch();
+    _debounce = Timer(Duration(milliseconds: delay ? 400 : 0), () {
+      _provider.searchClassrooms(
+        v!,
+        _selectedCampus!,
+        _apiDate(_selectedDate),
+        force: force,
+      );
+    });
+  }
+
+  void _startSearch() {
+    setState(() {
+      _searchExpanded = true;
+      _search ??= '';
+    });
+    _searchFocusNode.requestFocus();
+  }
+
+  void _stopSearch() {
+    _searchFocusNode.unfocus();
+    _debounce?.cancel();
+    setState(() {
+      _searchExpanded = false;
+      _search = null;
+      _searchTextController.clear();
+    });
+    _provider.clearSearch();
+  }
+
+  void _clearSearchInput() {
+    _searchTextController.clear();
+    setState(() => _search = '');
+    _provider.clearSearch();
+    _searchFocusNode.requestFocus();
+  }
+
   void _goBack() {
-    if (_viewMode == _ViewMode.building && _searchExpanded) {
-      _stopSearch();
-      return;
+    if (_viewMode == _ViewMode.building &&
+        (_searchExpanded || _search != null)) {
+      return _stopSearch();
     }
-    final leavingBuilding = _viewMode == _ViewMode.building;
     setState(() {
       switch (_viewMode) {
         case _ViewMode.room:
@@ -324,14 +260,11 @@ class _ClassroomPageState extends State<ClassroomPage> {
         case _ViewMode.building:
           _viewMode = _ViewMode.campus;
           _selectedCampus = null;
-          _searchText = '';
-          _searchController.clear();
           break;
         case _ViewMode.campus:
           break;
       }
     });
-    if (leavingBuilding) _provider.clearSearch();
   }
 
   @override
@@ -356,7 +289,7 @@ class _ClassroomPageState extends State<ClassroomPage> {
               : null,
         ),
         body: ListenableBuilder(
-          listenable: Listenable.merge([_provider, _auth]),
+          listenable: Listenable.merge([_provider, getIt<ScuAuthProvider>()]),
           builder: (context, _) => _buildContent(l10n),
         ),
       ),
@@ -364,7 +297,7 @@ class _ClassroomPageState extends State<ClassroomPage> {
   }
 
   Widget _buildContent(AppLocalizations l10n) {
-    final auth = _auth;
+    final auth = getIt<ScuAuthProvider>();
     if (!auth.isLoggedIn) {
       return auth.isAutoLoggingIn
           ? const AutoLoginLoadingWidget()
@@ -386,7 +319,7 @@ class _ClassroomPageState extends State<ClassroomPage> {
       case _ViewMode.campus:
         return _buildCampusView(l10n);
       case _ViewMode.building:
-        return _buildBuildingList(l10n);
+        return _buildBuildingView(l10n);
       case _ViewMode.room:
         return _buildRoomView(l10n);
     }
@@ -396,7 +329,6 @@ class _ClassroomPageState extends State<ClassroomPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildWarmupBanner(),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
           child: Text(
@@ -422,13 +354,11 @@ class _ClassroomPageState extends State<ClassroomPage> {
                   title: Text(l10n.campusSuffix(campus.campusName)),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () {
+                    _stopSearch();
                     setState(() {
                       _selectedCampus = campus;
                       _viewMode = _ViewMode.building;
-                      _searchText = '';
-                      _searchController.clear();
                     });
-                    _provider.clearSearch();
                   },
                 ),
               );
@@ -439,81 +369,52 @@ class _ClassroomPageState extends State<ClassroomPage> {
     );
   }
 
-  Widget _buildBuildingList(AppLocalizations l10n) {
-    final buildings = _filteredBuildings;
-
+  Widget _buildBuildingView(AppLocalizations l10n) {
+    final searching =
+        ClassroomProvider.normalizeSearch(_search ?? '').length >= 2;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildWarmupBanner(),
-        if (_searchExpanded)
-          _buildSearchField(l10n)
-        else
-          _buildBuildingHeaderRow(l10n),
-        if (_searchActive)
-          Expanded(child: _buildSearchBody())
-        else if (buildings.isEmpty)
-          Expanded(
-            child: Center(
-              child: Text(
-                l10n.noData,
-                style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-          )
-        else ...[
-          if (_searchExpanded)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-              child: _buildSelectBuildingLabel(l10n),
-            ),
-          Expanded(
-            child: ListView.builder(
-              padding: withSystemBottomInset(
-                context,
-                EdgeInsets.fromLTRB(16, 0, 16, 16),
-              ),
-              itemCount: buildings.length,
-              itemBuilder: (context, index) {
-                final building = buildings[index];
-                return StyledCard(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  child: ListTile(
-                    leading: const Icon(Icons.apartment_outlined),
-                    title: Text(building.teachingBuildingName),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => _queryBuilding(building),
-                  ),
-                );
-              },
-            ),
-          ),
-        ],
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          child: _buildSearchArea(l10n),
+        ),
+        Expanded(
+          child: searching
+              ? _buildSearchResults(l10n)
+              : _buildBuildingList(l10n),
+        ),
       ],
     );
   }
 
-  /// 收起态：分区标题在左、圆形搜索角标在右，与 Campus 页保持同一形态。
-  Widget _buildBuildingHeaderRow(AppLocalizations l10n) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-      child: Row(
-        children: [
-          Expanded(child: _buildSelectBuildingLabel(l10n)),
-          const SizedBox(width: 8),
-          _buildSearchBadge(l10n),
-        ],
-      ),
+  /// 顶部搜索区：收起时与「选择楼栋」标题同行显示圆形角标，
+  /// 点击后展开为搜索框——与校园页搜索动画保持一致。
+  Widget _buildSearchArea(AppLocalizations l10n) {
+    return AnimatedSize(
+      duration: _appConfig.cardSizeAnimationDuration.value,
+      curve: AppCurves.ease,
+      alignment: Alignment.topCenter,
+      child: _searchExpanded
+          ? _buildSearchField(l10n)
+          : _buildSearchBadgeRow(l10n),
     );
   }
 
-  Widget _buildSelectBuildingLabel(AppLocalizations l10n) {
-    return Text(
-      l10n.selectBuilding,
-      style: Theme.of(context).textTheme.labelLarge
-          ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+  Widget _buildSearchBadgeRow(AppLocalizations l10n) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            l10n.selectBuilding,
+            style: Theme.of(context).textTheme.labelLarge?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        _buildSearchBadge(l10n),
+      ],
     );
   }
 
@@ -533,96 +434,77 @@ class _ClassroomPageState extends State<ClassroomPage> {
     );
   }
 
-  /// 楼栋房间视图展示过期缓存时的轻提示（不遮挡列表）。
-  Widget _buildRoomStaleHint(AppLocalizations l10n) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      child: Row(
-        children: [
-          Icon(
-            Icons.cloud_outlined,
-            size: 14,
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
-          const SizedBox(width: 6),
-          Text(
-            l10n.classroomRoomStaleHint,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// 页面顶部的预热进度（轻量、不阻塞，未在预热时完全隐藏）。
-  Widget _buildWarmupBanner() {
-    return ValueListenableBuilder(
-      valueListenable: _provider.warmupProgress,
-      builder: (context, progress, _) =>
-          ClassroomWarmupBanner(progress: progress),
-    );
-  }
-
-  /// 展开态：与 Campus 页同款的 StyledCard 搜索卡（返回、输入、清空、取消）。
   Widget _buildSearchField(AppLocalizations l10n) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-      child: StyledCard(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Row(
-            children: [
+    return StyledCard(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Row(
+          children: [
+            IconButton(
+              tooltip: l10n.close,
+              onPressed: _stopSearch,
+              icon: const Icon(Icons.arrow_back),
+            ),
+            Expanded(
+              child: TextField(
+                controller: _searchTextController,
+                focusNode: _searchFocusNode,
+                autofocus: true,
+                textInputAction: TextInputAction.search,
+                style: Theme.of(context).textTheme.bodyLarge,
+                decoration: InputDecoration(
+                  hintText: l10n.classroomSearchHint,
+                  border: InputBorder.none,
+                  isDense: true,
+                ),
+                onChanged: (value) => _runSearch(value, delay: true),
+                onSubmitted: (_) => _searchFocusNode.unfocus(),
+              ),
+            ),
+            if ((_search ?? '').isNotEmpty)
               IconButton(
-                tooltip: l10n.close,
-                onPressed: _stopSearch,
-                icon: const Icon(Icons.arrow_back),
+                tooltip: l10n.clear,
+                onPressed: _clearSearchInput,
+                icon: const Icon(Icons.close),
               ),
-              Expanded(
-                child: TextField(
-                  controller: _searchController,
-                  focusNode: _searchFocusNode,
-                  autofocus: true,
-                  textInputAction: TextInputAction.search,
-                  style: Theme.of(context).textTheme.bodyLarge,
-                  decoration: InputDecoration(
-                    hintText: l10n.classroomSearchHint,
-                    border: InputBorder.none,
-                    isDense: true,
-                  ),
-                  onChanged: _onSearchChanged,
-                  onSubmitted: (_) {
-                    _submitSearch();
-                    _searchFocusNode.unfocus();
-                  },
-                ),
-              ),
-              if (_searchText.isNotEmpty)
-                IconButton(
-                  tooltip: l10n.classroomSearchClear,
-                  onPressed: _clearSearchInput,
-                  icon: const Icon(Icons.close),
-                ),
-              TextButton(onPressed: _stopSearch, child: Text(l10n.cancel)),
-            ],
-          ),
+            TextButton(onPressed: _stopSearch, child: Text(l10n.cancel)),
+          ],
         ),
       ),
     );
   }
 
-  Widget _buildSearchBody() {
-    return ValueListenableBuilder(
-      valueListenable: _provider.searchState,
-      builder: (context, state, _) => ClassroomSearchResults(
-        state: state,
-        isTooShort: _searchIsTooShort,
-        onRetryGroup: _provider.retrySearchGroup,
-        onRefresh: _provider.refreshSearch,
-        onRoomTap: _openSearchRoom,
-        onCandidateTap: _applyCandidate,
+  Widget _buildBuildingList(AppLocalizations l10n) {
+    final buildings = _filteredBuildings;
+
+    if (buildings.isEmpty) {
+      return Center(
+        child: Text(
+          l10n.noData,
+          style: Theme.of(context).textTheme.bodyLarge
+              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+        ),
+      );
+    }
+
+    return ListView.builder(
+      padding: withSystemBottomInset(
+        context,
+        EdgeInsets.fromLTRB(16, 0, 16, 16),
       ),
+      itemCount: buildings.length,
+      itemBuilder: (context, index) {
+        final building = buildings[index];
+        return StyledCard(
+          margin: const EdgeInsets.only(bottom: 8),
+          child: ListTile(
+            leading: const Icon(Icons.apartment_outlined),
+            title: Text(building.teachingBuildingName),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _queryBuilding(building),
+          ),
+        );
+      },
     );
   }
 
@@ -631,7 +513,7 @@ class _ClassroomPageState extends State<ClassroomPage> {
       return const Center(child: CircularProgressIndicator());
     }
 
-    if (_provider.queryError != null && _provider.queryResult == null) {
+    if (_provider.queryError != null) {
       return _buildErrorWidget(
         _provider.queryError!,
         () => _provider.queryAvailability(
@@ -651,7 +533,6 @@ class _ClassroomPageState extends State<ClassroomPage> {
 
     return Column(
       children: [
-        if (_provider.queryIsStale) _buildRoomStaleHint(l10n),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: Row(
@@ -772,8 +653,64 @@ class _ClassroomPageState extends State<ClassroomPage> {
     );
   }
 
-  Widget _buildRoomCard(ClassroomInfo room, AppLocalizations l10n) {
-    final queryResult = _provider.queryResult!;
+  Widget _buildSearchResults(AppLocalizations l10n) {
+    if ((_debounce?.isActive ?? false) ||
+        _provider.searchState == ClassroomLoadState.loading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    final searchError = _provider.searchError;
+    if (searchError != null) {
+      return _buildErrorWidget(
+        searchError,
+        () => _runSearch(_search, force: true),
+      );
+    }
+    final groups = _provider.searchGroups;
+    if (groups.isEmpty) {
+      return Center(
+        child: Text(
+          l10n.noData,
+          style: Theme.of(context).textTheme.bodyLarge
+              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+        ),
+      );
+    }
+    return ListView(
+      padding: withSystemBottomInset(context, const EdgeInsets.all(16)),
+      children: [
+        for (final group in groups) ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Text(
+              '${group.building.teachingBuildingName}'
+              '${group.state == ClassroomLoadState.loaded ? ' (${group.rooms.length})' : ''}',
+            ),
+          ),
+          if (group.state == ClassroomLoadState.error)
+            StyledCard(
+              margin: const EdgeInsets.only(bottom: 6),
+              onTap: () => _provider.retrySearchGroup(group.building),
+              child: ListTile(
+                leading: const Icon(Icons.error_outline),
+                title: Text(l10n.classroomSearchGroupFailed),
+                trailing: const Icon(Icons.refresh, size: 20),
+              ),
+            )
+          else
+            for (final room in group.rooms)
+              _buildRoomCard(room, l10n, group.building, group.result!),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildRoomCard(
+    ClassroomInfo room,
+    AppLocalizations l10n, [
+    ClassroomBuilding? building,
+    ClassroomQueryResult? groupResult,
+  ]) {
+    final queryResult = groupResult ?? _provider.queryResult!;
     final statusMap = queryResult.periodStatusMap(room.classroomNumber);
 
     return StyledCard(
@@ -784,7 +721,7 @@ class _ClassroomPageState extends State<ClassroomPage> {
           MaterialPageRoute(
             builder: (_) => ClassroomDetailPage(
               campus: _selectedCampus!,
-              building: _selectedBuilding!,
+              building: building ?? _selectedBuilding!,
               room: room,
               timeSlots: queryResult.slotsFor(room.classroomNumber),
               queryDate: queryResult.date,
@@ -851,7 +788,7 @@ class _ClassroomPageState extends State<ClassroomPage> {
 
   Widget _buildErrorWidget(LoadErrorType error, VoidCallback onRetry) {
     if (error == LoadErrorType.notLoggedIn) {
-      if (_auth.isAutoLoggingIn) {
+      if (getIt<ScuAuthProvider>().isAutoLoggingIn) {
         return const AutoLoginLoadingWidget();
       }
       return const LoginRequiredWidget();
@@ -868,17 +805,53 @@ class _ClassroomPageState extends State<ClassroomPage> {
     return '$period - $label';
   }
 
-  // 节次图标/颜色/文案与搜索结果共用同一套（见 classroom_search_results.dart）。
   String _getPeriodStatusText(
     ClassroomPeriodStatus status,
     AppLocalizations l10n,
-  ) => classroomPeriodStatusText(status, l10n);
+  ) {
+    switch (status) {
+      case ClassroomPeriodStatus.free:
+        return l10n.free;
+      case ClassroomPeriodStatus.inClass:
+        return l10n.inClass;
+      case ClassroomPeriodStatus.exam:
+        return l10n.classroomPeriodExam;
+      case ClassroomPeriodStatus.experiment:
+        return l10n.classroomPeriodExperiment;
+      case ClassroomPeriodStatus.borrowed:
+        return l10n.borrowed;
+    }
+  }
 
-  IconData _getPeriodIcon(ClassroomPeriodStatus status) =>
-      classroomPeriodIcon(status);
+  IconData _getPeriodIcon(ClassroomPeriodStatus status) {
+    switch (status) {
+      case ClassroomPeriodStatus.free:
+        return Icons.check_circle_outline;
+      case ClassroomPeriodStatus.inClass:
+        return Icons.school;
+      case ClassroomPeriodStatus.exam:
+        return Icons.assignment;
+      case ClassroomPeriodStatus.experiment:
+        return Icons.science;
+      case ClassroomPeriodStatus.borrowed:
+        return Icons.lock_outline;
+    }
+  }
 
-  Color _getPeriodColor(ClassroomPeriodStatus status) =>
-      classroomPeriodColor(status);
+  Color _getPeriodColor(ClassroomPeriodStatus status) {
+    switch (status) {
+      case ClassroomPeriodStatus.free:
+        return Colors.green;
+      case ClassroomPeriodStatus.inClass:
+        return Colors.red;
+      case ClassroomPeriodStatus.exam:
+        return Colors.orange;
+      case ClassroomPeriodStatus.experiment:
+        return Colors.purple;
+      case ClassroomPeriodStatus.borrowed:
+        return Colors.amber;
+    }
+  }
 
   void _clearPeriodFilter() {
     setState(() {

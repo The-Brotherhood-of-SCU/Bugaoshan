@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- 新增教室搜索：支持「一教A101」等楼栋写法与纯房号跨楼栋分组，并在每天首次进入教室页时后台缓存当天教室状态（#458）。
+- 教室查询支持按关键词（如「一教A101」「A101」）搜索，并按教学楼分组查看当天教室状态（#458）。
 
 ### Changed
 - 升级底层 Flutter 框架与主要依赖，提升运行性能和新系统兼容性。

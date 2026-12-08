@@ -159,6 +159,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get classroomQueryDesc => '查询教室空闲、借用和上课信息';
 
   @override
+  String get classroomSearchHint => '搜索教室，如 一教A101 或 A101';
+
+  @override
+  String get classroomSearchGroupFailed => '该楼栋加载失败，点此重试';
+
+  @override
   String get utilitiesSection => '实用功能';
 
   @override
@@ -3842,53 +3848,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get cloudPrintPickFailed => '文件选择失败，请重试。';
-
-  @override
-  String get classroomSearch => '搜索教室';
-
-  @override
-  String get classroomSearchHint => '搜索教室，如 一教A101 或 A101';
-
-  @override
-  String get classroomSearchClear => '清空搜索';
-
-  @override
-  String get classroomSearchTooShort => '至少输入 2 个字符';
-
-  @override
-  String get classroomSearchEmpty => '未找到匹配教室';
-
-  @override
-  String get classroomSearchUnsupportedBuilding => '暂不支持该楼栋名称';
-
-  @override
-  String get classroomSearchCandidates => '试试这些楼栋';
-
-  @override
-  String get classroomSearchGroupFailed => '该楼栋加载失败，点此重试';
-
-  @override
-  String get classroomSearchCached => '缓存';
-
-  @override
-  String get classroomSearchRefreshing => '正在刷新';
-
-  @override
-  String get classroomRoomStaleHint => '显示缓存数据，正在刷新';
-
-  @override
-  String classroomWarmupProgress(int done, int total) {
-    return '正在缓存教室信息 $done/$total';
-  }
-
-  @override
-  String get classroomWarmupPhaseCourseBuildings => '课表楼栋';
-
-  @override
-  String get classroomWarmupPhaseCourseCampuses => '课表校区';
-
-  @override
-  String get classroomWarmupPhaseRemaining => '剩余楼栋';
 }
 
 /// The translations for Chinese, as used in China, using the Han script (`zh_Hans_CN`).
