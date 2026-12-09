@@ -1,7 +1,14 @@
 name: PR Commit Check
 
+# 注意：本 workflow 刻意使用 `pull_request` 而不是 `pull_request_target`。
+# 它只通过 API 读取 PR 元数据，既不 checkout 也不执行贡献者代码，因此不需要
+# `pull_request_target` 的基线分支上下文与写权限；`permissions` 也已经是只读。
+# GitHub 自 2026-12-02 起对公开仓库默认阻断 `pull_request_target` 事件，未配置
+# Actions event policy 时 workflow 会直接 startup_failure（无 job、无 check-run、
+# 无法 rerun），曾导致本检查自 2026-12-03 起连续失败。若要改回
+# `pull_request_target`，必须先在仓库/组织的 Actions 策略里显式放行该事件。
 on:
-  pull_request_target:
+  pull_request:
     branches: [main, preview]
     types: [opened, edited, reopened, ready_for_review, synchronize]
 
