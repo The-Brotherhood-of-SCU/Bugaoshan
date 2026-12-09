@@ -15,7 +15,8 @@ GitHub、Typora 等实现同理。仓库文档直接作为 asset 打包进 App�
 本脚本按 CommonMark 规范复现判定与配对，只检查 `**`（加粗），跳过围栏代码块与
 行内代码，找出「按规范无法成对」的定型残留，并以退出码 1 失败。
 
-修法：在闭合 `**` 之后补一个空格（或调整语序），让它重新满足右翼条件。
+修法（择一）：把句末标点移到加粗之外（`……本机。**后面**` → `……本机**。**后面`），
+或在闭合 `**` 之后补一个空格——后者会留下视觉空隙，仅在不便改语序时使用。
 
 用法::
 
@@ -164,7 +165,8 @@ def main(argv: list[str] | None = None) -> int:
         for item in problems:
             print(item)
         print(f'\n共 {len(problems)} 处加粗标记无法按 CommonMark 闭合。'
-              '在闭合 ** 之后补一个空格，或调整语序。', file=sys.stderr)
+              '建议把句末标点移到加粗之外（……本机。**后文** → ……本机**。后文）；'
+              '补空格会留下视觉空隙。', file=sys.stderr)
         return 1
     if not args.quiet:
         print(f'Markdown emphasis check passed: {len(targets)} files.')
