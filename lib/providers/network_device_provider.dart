@@ -138,7 +138,17 @@ class NetworkDeviceProvider extends ChangeNotifier {
   Future<void> ensureDevices() => _load(force: false);
 
   /// 重新请求设备列表。并发刷新合并为同一个请求。
-  Future<void> refresh() => _load(force: true);
+  ///
+  /// 会话未就绪时必须先补认证：[_load] 在 `_canLoad == false` 分支只清空状态
+  /// 并立即返回，页面会停在 loading 且没有任何错误出口——断网时用户点重试
+  /// 就永远转圈。与报修页 `retryAuth` 的范式一致。
+  Future<void> refresh() async {
+    if (!_canLoad) {
+      await ensureSession();
+      return;
+    }
+    await _load(force: true);
+  }
 
   Future<void> _load({required bool force}) {
     // WFW 的 ready 仅代表子系统 SSO 会话已建立；SCU 主认证仍是

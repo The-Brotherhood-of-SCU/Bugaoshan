@@ -176,6 +176,33 @@ void main() {
     provider.dispose();
   });
 
+  test('refresh 在会话未就绪时先补认证，不会静默回到 idle', () async {
+    final api = _ControllableNetworkApi();
+    final wfwAuth = _FakeWfwAuth(
+      AuthState.unknown,
+      ensureError: TimeoutException('连接超时'),
+    );
+    final provider = NetworkDeviceProvider(
+      api,
+      wfwAuth,
+      _FakeScuAuth(AuthState.ready),
+    );
+
+    await provider.refresh();
+
+    // 直接走 _load 会在 _canLoad 为 false 时清空状态并立即返回，
+    // 页面永远停在 loading；必须改为先认证并落到可重试的错误态。
+    expect(wfwAuth.ensureCalls, 1);
+    expect(api.deviceRequests, isEmpty);
+    expect(provider.state, NetworkDeviceLoadState.error);
+    expect(
+      provider.error,
+      campusNetworkErrorType(LoadErrorType.networkError),
+      reason: '夜间口径会把网络错误改写为「需校园网」，不能断言原始枚举',
+    );
+    provider.dispose();
+  });
+
   test('logout clears devices and ignores an in-flight result', () async {
     final api = _ControllableNetworkApi();
     final scuAuth = _FakeScuAuth(AuthState.ready);

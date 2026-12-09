@@ -150,7 +150,18 @@ class PasspointProvider extends ChangeNotifier {
   Future<void> ensureLoaded() => _load(force: false);
 
   /// 重新请求设备列表与账户信息。并发刷新合并为同一个请求。
-  Future<void> refresh() => _load(force: true);
+  /// 重新请求设备列表。并发刷新合并为同一个请求。
+  ///
+  /// 会话未就绪时必须先补认证：[_load] 在 `_canLoad == false` 分支只清空状态
+  /// 并立即返回，页面会停在 loading 且没有任何错误出口——断网时用户点重试
+  /// 就永远转圈。
+  Future<void> refresh() async {
+    if (!_canLoad) {
+      await ensureSession();
+      return;
+    }
+    await _load(force: true);
+  }
 
   Future<void> _load({required bool force}) {
     if (!_canLoad) {

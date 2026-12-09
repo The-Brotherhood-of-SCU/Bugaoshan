@@ -203,6 +203,9 @@ class UserInfoProvider extends ChangeNotifier {
       return null;
     } catch (logError, logStackTrace) {
       AppLog.e(_tag, '_doFetch 失败', error: logError, stackTrace: logStackTrace);
+      // 网络层超时（断网、上游不可达）重试只会再等满一次 kHttpTimeout，
+      // 把用户等待时间翻倍且结果必然相同，直接落错误态交给「重试」按钮。
+      if (logError is TimeoutException) return null;
       // 非认证错误（如服务端限流、网络瞬断），自动重试一次
       try {
         await Future.delayed(const Duration(seconds: 1));
@@ -297,31 +300,40 @@ class UserInfoProvider extends ChangeNotifier {
     _error = false;
     if (_wfwAuth.isReady) {
       _scheduleFetch(Duration.zero);
-    } else {
-      // wfw 会话已失效：先刷新 UI 清除过期 error 帧，再主动预热恢复 ready。
-      notifyListeners();
-      unawaited(
-        _wfwAuth
-            .ensureAuthenticated()
-            .then((_) {
-              // 会话可能是「无声失效后重建」（invalidate 不发通知，
-              // _lastAuthState 仍停留在 ready）：此时 ready 重通知不构成
-              // 状态边沿，_onAuthChanged 不会再调度，这里显式兜底。
-              // 正常边沿路径下通知已调度过一次，generation 会去重。
-              if (_wfwAuth.isReady) {
-                _scheduleFetch(const Duration(milliseconds: 300));
-              }
-            })
-            .catchError((Object error, StackTrace stackTrace) {
-              AppLog.e(
-                _tag,
-                '后台获取用户信息失败',
-                error: error,
-                stackTrace: stackTrace,
-              );
-            }),
-      );
+      return;
     }
+
+    // wfw 会话未就绪：必须同时进入加载态。
+    // 只清 error 会落进「无数据 / 非加载 / 无错误」的三不沾窗口，卡片整体
+    // 消失；而认证串行超时需要十几秒，这段时间用户看不到任何反馈。
+    _loading = true;
+    notifyListeners();
+
+    unawaited(
+      _wfwAuth
+          .ensureAuthenticated()
+          .then((_) {
+            // 会话可能是「无声失效后重建」（invalidate 不发通知，
+            // _lastAuthState 仍停留在 ready）：此时 ready 重通知不构成
+            // 状态边沿，_onAuthChanged 不会再调度，这里显式兜底。
+            // 正常边沿路径下通知已调度过一次，generation 会去重。
+            if (!_wfwAuth.isReady) {
+              // 认证流程走完但会话仍未就绪：不能停在加载态。
+              _loading = false;
+              _error = true;
+              notifyListeners();
+              return;
+            }
+            _scheduleFetch(const Duration(milliseconds: 300));
+          })
+          .catchError((Object error, StackTrace stackTrace) {
+            AppLog.e(_tag, '后台获取用户信息失败', error: error, stackTrace: stackTrace);
+            _loading = false;
+            // 未登录不是错误，卡片保持隐藏；网络超时等其余情况给出可重试的错误态。
+            _error = error is! UnauthenticatedException;
+            notifyListeners();
+          }),
+    );
   }
 
   void clear() {

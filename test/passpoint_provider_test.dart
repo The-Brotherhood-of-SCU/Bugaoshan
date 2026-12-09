@@ -247,6 +247,31 @@ void main() {
     provider.dispose();
   });
 
+  test('refresh 在会话未就绪时先补认证，不会静默回到 idle', () async {
+    final api = _ControllablePasspointApi();
+    final newServiceAuth = _FakeNewServiceAuth(
+      false,
+      ensureError: TimeoutException('连接超时'),
+    );
+    final provider = PasspointProvider(
+      api,
+      newServiceAuth,
+      _FakeScuAuth(AuthState.ready),
+    );
+
+    await provider.refresh();
+
+    expect(newServiceAuth.ensureCalls, 1);
+    expect(api.deviceRequests, isEmpty);
+    expect(provider.state, PasspointLoadState.error);
+    expect(
+      provider.error,
+      campusNetworkErrorType(LoadErrorType.networkError),
+      reason: '夜间口径会把网络错误改写为「需校园网」，不能断言原始枚举',
+    );
+    provider.dispose();
+  });
+
   test('logout clears devices and ignores an in-flight result', () async {
     final api = _ControllablePasspointApi();
     final scuAuth = _FakeScuAuth(AuthState.ready);
