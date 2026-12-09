@@ -99,6 +99,41 @@ void main() {
   });
 
   group('续期失败分类', () {
+    test('从未登录：getClient/getAccessToken 走未登录分支，不报「会话过期」', () async {
+      // 无 token 时 isExpired 恒为 true。若不做前置守卫，getClient 会进入
+      // 续期分支 → _doRefresh 因缺 token 失败 → 回调 onSessionExpired，
+      // 让未登录页面上出现「登录会话已过期」的提示。
+      FlutterSecureStorage.setMockInitialValues({});
+      final paths = <String>[];
+      final auth = ScuAuth(
+        prefs,
+        logger: logger,
+        cookieClientFactory: () => CookieClient(
+          inner: MockClient((request) async {
+            paths.add(request.url.path);
+            return http.Response('{}', 200, request: request);
+          }),
+        ),
+      );
+      var expiredNotified = 0;
+      auth.onSessionExpired = () => expiredNotified++;
+      await auth.init();
+
+      expect(auth.isReady, isFalse);
+      await expectLater(
+        auth.getClient(),
+        throwsA(isA<UnauthenticatedException>()),
+      );
+      await expectLater(
+        auth.getAccessToken(),
+        throwsA(isA<UnauthenticatedException>()),
+      );
+
+      expect(expiredNotified, 0);
+      expect(auth.state, isNot(AuthState.expired));
+      expect(paths, isEmpty);
+    });
+
     test('init 在本地 TTL 过期时仍乐观置为 ready', () async {
       SharedPreferences.setMockInitialValues({
         kScuLoginTimestamp:

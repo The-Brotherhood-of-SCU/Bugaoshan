@@ -434,6 +434,14 @@ class ScuAuth extends ChangeNotifier {
   /// 3. 刷新成功 → 返回 client
   /// 4. 刷新失败 → 调用 [onSessionExpired] → 抛 [UnauthenticatedException]
   Future<CookieClient> getClient() async {
+    // 从未登录：既没有 token 可续期，也不存在「会话过期」这回事。
+    // 必须挡在 [isExpired] 之前——无 token 时 isExpired 恒为 true，若任其
+    // 进入续期分支，_doRefresh 会因缺 token 直接失败并回调 onSessionExpired，
+    // 把「未登录」误报成「登录会话已过期」，在未登录页面上反复弹出提示。
+    if (_accessToken == null) {
+      throw const UnauthenticatedException('未登录');
+    }
+
     if (isExpired) {
       _log.w(_tag, 'getClient: token expired, refreshing');
       final refreshed = await _synchronizedRefresh();
@@ -444,10 +452,6 @@ class ScuAuth extends ChangeNotifier {
       }
 
       return await bindSession();
-    }
-
-    if (_accessToken == null) {
-      throw const UnauthenticatedException('未登录');
     }
 
     try {
@@ -482,6 +486,11 @@ class ScuAuth extends ChangeNotifier {
   ///
   /// 逻辑同 [getClient]，但只返回 token 字符串。
   Future<String> getAccessToken() async {
+    // 同 [getClient]：未登录不是「过期」，不能触发过期提示。
+    if (_accessToken == null) {
+      throw const UnauthenticatedException('未登录');
+    }
+
     if (isExpired) {
       _log.w(_tag, 'getAccessToken: token expired, refreshing');
       final refreshed = await _synchronizedRefresh();
@@ -490,10 +499,6 @@ class ScuAuth extends ChangeNotifier {
         onSessionExpired?.call();
         throw const UnauthenticatedException();
       }
-    }
-
-    if (_accessToken == null) {
-      throw const UnauthenticatedException('未登录');
     }
 
     return _accessToken!;

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:bugaoshan/injection/injector.dart';
 import 'package:bugaoshan/l10n/app_localizations.dart';
 import 'package:bugaoshan/pages/auth/scu_login_page.dart';
+import 'package:bugaoshan/scu_backend/core/auth_state.dart';
 import 'package:bugaoshan/scu_backend/core/scu_auth.dart';
 
 /// 全局 session 过期监听器。
@@ -31,6 +32,7 @@ class _SessionExpiredListenerState extends State<SessionExpiredListener> {
     super.initState();
     _auth = getIt<ScuAuth>();
     _auth.onSessionExpired = _onSessionExpired;
+    _auth.addListener(_onAuthChanged);
   }
 
   @override
@@ -56,10 +58,28 @@ class _SessionExpiredListenerState extends State<SessionExpiredListener> {
   @override
   void dispose() {
     _cooldownTimer?.cancel();
+    _auth.removeListener(_onAuthChanged);
     if (_auth.onSessionExpired == _onSessionExpired) {
       _auth.onSessionExpired = null;
     }
     super.dispose();
+  }
+
+  /// 登录成功后立即撤下过期提示。
+  ///
+  /// 用户不一定从提示上的「前往登录」进登录页（也可能去「我的」页面登录，
+  /// 或由后台静默补登成功）。此前只监听「弹出」不监听「已登录」，提示会与
+  /// 真实登录态矛盾地共存到超时，期间其他页面的失败请求还会继续把它弹回来。
+  void _onAuthChanged() {
+    if (_auth.state != AuthState.ready) return;
+    // 已登录：冷却期不再有意义，后续真实的会话失效应立刻能提示。
+    _handling = false;
+    _cooldownTimer?.cancel();
+    final controller = _snackBar;
+    if (controller == null) return;
+    _snackBar = null;
+    // 只关自己弹出的那条，不清队列，避免误伤「登录成功」等其他提示。
+    controller.close();
   }
 
   void _onSessionExpired() {
