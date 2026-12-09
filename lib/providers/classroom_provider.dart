@@ -129,11 +129,14 @@ class ClassroomProvider extends ChangeNotifier {
 
   /// 读取/抓取一个 (校区, 楼栋, 日期) 的完整楼栋数据。
   /// 不写 [_currentQuery]，房间视图与搜索可以安全共用。
+  ///
+  /// [stillWanted] 为 false 且无其他等待者时作废、不发请求。
   Future<_ClassroomQueryResource> _ensureAvailability({
     required ClassroomBuilding building,
     required String searchDate,
     bool forceRefresh = false,
     bool notifyCurrent = false,
+    bool Function()? stillWanted,
   }) {
     final key = _ClassroomQueryKey(
       campusNumber: building.campusNumber,
@@ -152,10 +155,15 @@ class ClassroomProvider extends ChangeNotifier {
       if (notifyCurrent && _currentQuery == key) notifyListeners();
       return Future.value(resource);
     }
+
+    resource.waiters++;
+    Future<_ClassroomQueryResource> track(Future<void> future) =>
+        future.then((_) => resource).whenComplete(() => resource.waiters--);
+
     final inFlight = resource.inFlight;
     if (inFlight != null) {
       if (notifyCurrent && _currentQuery == key) notifyListeners();
-      return inFlight.then((_) => resource);
+      return track(inFlight);
     }
 
     final completer = Completer<void>();
@@ -163,16 +171,19 @@ class ClassroomProvider extends ChangeNotifier {
     resource.state = ClassroomLoadState.loading;
     resource.error = null;
     if (notifyCurrent && _currentQuery == key) notifyListeners();
+    final epoch = _queryEpoch;
     unawaited(
       _loadAvailability(
         key: key,
         building: building,
         resource: resource,
-        epoch: _queryEpoch,
+        epoch: epoch,
+        stillWanted: stillWanted,
+        urgent: notifyCurrent,
         completer: completer,
       ),
     );
-    return completer.future.then((_) => resource);
+    return track(completer.future);
   }
 
   /// 按插入序淘汰最旧的查询缓存，但保留当前房间视图查询。
@@ -187,10 +198,19 @@ class ClassroomProvider extends ChangeNotifier {
   }
 
   /// 全局限制同时进行的教务可用性请求数，避免搜索/发现/房间视图叠加超限。
-  Future<T> _withAvailabilitySlot<T>(Future<T> Function() task) async {
+  ///
+  /// 任务闭包拿到槽位后自行决定是否作废（抛 [_CancelledFetch]）；[urgent] 让用户查询插队。
+  Future<T> _withAvailabilitySlot<T>(
+    Future<T> Function() task, {
+    bool urgent = false,
+  }) async {
     if (_activeAvailabilityFetches >= _searchConcurrency) {
       final waiter = Completer<void>();
-      _availabilityWaiters.add(waiter);
+      if (urgent) {
+        _availabilityWaiters.insert(0, waiter);
+      } else {
+        _availabilityWaiters.add(waiter);
+      }
       await waiter.future;
     }
     _activeAvailabilityFetches++;
@@ -209,19 +229,29 @@ class ClassroomProvider extends ChangeNotifier {
     required ClassroomBuilding building,
     required _ClassroomQueryResource resource,
     required int epoch,
+    bool Function()? stillWanted,
+    bool urgent = false,
     required Completer<void> completer,
   }) async {
     try {
-      final result = await _withAvailabilitySlot(
-        () => _api.fetchClassroomAvailability(
+      final result = await _withAvailabilitySlot(() {
+        final wanted = (stillWanted?.call() ?? true) || resource.waiters > 1;
+        if (epoch != _queryEpoch || !wanted) throw const _CancelledFetch();
+        return _api.fetchClassroomAvailability(
           campusNumber: building.campusNumber,
           buildingNumber: building.teachingBuildingNumber,
           searchDate: key.searchDate,
-        ),
-      );
+        );
+      }, urgent: urgent);
       if (epoch != _queryEpoch) return;
       resource.result = result;
       resource.state = ClassroomLoadState.loaded;
+      resource.error = null;
+    } on _CancelledFetch {
+      // 已被换词/登出作废：不写缓存、不算失败；有旧结果则保持 loaded。
+      resource.state = resource.result == null
+          ? ClassroomLoadState.idle
+          : ClassroomLoadState.loaded;
       resource.error = null;
     } on UnauthenticatedException catch (e, logStackTrace) {
       AppLog.e(
@@ -261,6 +291,14 @@ class ClassroomProvider extends ChangeNotifier {
           .toUpperCase()
           .replaceAll(RegExp(r'(?<=基教)楼|[\s\u3000\-_·,，。.、/\\|:：()（）]'), '');
 
+  /// 是否值得发起搜索：纯数字/连字符房号要求 ≥3 位，避免「12」直接展开
+  /// 全校区几十栋楼；含字母或汉字的 2 字符仍可搜（如「A1」「一教」）。
+  static bool isSearchableInput(String raw) {
+    final normalized = normalizeSearch(raw);
+    if (normalized.length < 2) return false;
+    return normalized.length >= 3 || !RegExp(r'^[0-9]+$').hasMatch(normalized);
+  }
+
   /// 发给教务服务端的查询值：只做全角转半角、去空白、大写，
   /// 保留 `5-101` 这类房号里的连字符。
   static String _normalizeForQuery(String s) =>
@@ -292,7 +330,7 @@ class ClassroomProvider extends ChangeNotifier {
     _searchError = null;
     _searchGroups = const [];
 
-    if (normalizeSearch(raw).length < 2) {
+    if (!isSearchableInput(raw)) {
       _searchState = ClassroomLoadState.loaded;
       notifyListeners();
       return;
@@ -310,6 +348,7 @@ class ClassroomProvider extends ChangeNotifier {
         roomToken: plan.roomToken,
         date: date,
         force: force,
+        stillWanted: () => generation == _searchGeneration,
       );
       if (generation != _searchGeneration) return;
       if (discovery.error != null) {
@@ -342,6 +381,7 @@ class ClassroomProvider extends ChangeNotifier {
     var next = 0;
     Future<void> worker() async {
       while (true) {
+        if (generation != _searchGeneration) return;
         final index = next++;
         if (index >= groups.length) return;
         final group = groups[index];
@@ -351,6 +391,7 @@ class ClassroomProvider extends ChangeNotifier {
           building: group.building,
           date: date,
           force: force,
+          stillWanted: () => generation == _searchGeneration,
         );
         if (generation != _searchGeneration) return;
         if (outcome.error != null) {
@@ -404,6 +445,7 @@ class ClassroomProvider extends ChangeNotifier {
       building: target.building,
       date: date,
       force: true,
+      stillWanted: () => generation == _searchGeneration,
     );
     if (generation != _searchGeneration) return;
     if (outcome.error != null) {
@@ -425,6 +467,11 @@ class ClassroomProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 作废进行中的搜索任务但保留已展示结果，供输入变化时立即停掉旧请求。
+  void invalidateSearchTasks() {
+    _searchGeneration++;
+  }
+
   void clearSearch() {
     _searchGeneration++;
     _searchDate = null;
@@ -440,17 +487,20 @@ class ClassroomProvider extends ChangeNotifier {
     required ClassroomBuilding building,
     required String date,
     required bool force,
+    required bool Function() stillWanted,
   }) async {
     final resource = await _ensureAvailability(
       building: building,
       searchDate: date,
       forceRefresh: force,
+      stillWanted: stillWanted,
     );
     return (result: resource.result, error: resource.error);
   }
 
   List<ClassroomInfo> _filterRooms(List<ClassroomInfo> rooms) {
     if (_searchRoomKey.isEmpty) return rooms;
+    // 连字符不折叠：5-101 与 5101 互不命中，按服务端原样写法过滤。
     return rooms
         .where(
           (room) =>
@@ -465,6 +515,7 @@ class ClassroomProvider extends ChangeNotifier {
     required String roomToken,
     required String date,
     required bool force,
+    required bool Function() stillWanted,
   }) async {
     final cacheHit =
         !force &&
@@ -475,19 +526,22 @@ class ClassroomProvider extends ChangeNotifier {
     var cached = cacheHit ? _discoveryRooms : null;
     if (cached == null) {
       try {
-        final result = await _withAvailabilitySlot(
-          () => _api.fetchClassroomAvailability(
+        final result = await _withAvailabilitySlot(() {
+          if (!stillWanted()) throw const _CancelledFetch();
+          return _api.fetchClassroomAvailability(
             campusNumber: campusNumber,
             buildingNumber: '',
             classroomName: roomToken,
             searchDate: date,
-          ),
-        );
+          );
+        });
         cached = result.classrooms;
         _discoveryCampus = campusNumber;
         _discoveryToken = roomToken;
         _discoveryDate = date;
         _discoveryRooms = cached;
+      } on _CancelledFetch {
+        return (buildings: const <ClassroomBuilding>[], error: null);
       } on UnauthenticatedException catch (e, logStackTrace) {
         AppLog.e(
           _tag,
@@ -540,7 +594,7 @@ class ClassroomProvider extends ChangeNotifier {
 
     final matchInput = normalizeSearch(raw);
     final queryToken = _normalizeForQuery(raw);
-    if (matchInput.length < 2) {
+    if (!isSearchableInput(raw)) {
       return (hits: const <ClassroomBuilding>[], roomToken: '');
     }
 
@@ -610,11 +664,19 @@ class ClassroomProvider extends ChangeNotifier {
   }
 }
 
+/// 一次可用性抓取在发出请求前被换词/登出作废时抛出。
+class _CancelledFetch implements Exception {
+  const _CancelledFetch();
+}
+
 class _ClassroomQueryResource {
   ClassroomLoadState state = ClassroomLoadState.idle;
   ClassroomQueryResult? result;
   LoadErrorType? error;
   Future<void>? inFlight;
+
+  /// 正在等待同一次抓取的调用方数量；只有无人等待时才允许作废。
+  int waiters = 0;
 }
 
 class _ClassroomQueryKey {

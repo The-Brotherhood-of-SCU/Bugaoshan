@@ -65,6 +65,16 @@
     "description": "Shown inside one failed building group of a classroom search.",
     "type": "text"
   },
+  "classroomSearchGroupCount": "{count,plural, =1{1 match} other{{count} matches}}",
+  "@classroomSearchGroupCount": {
+    "description": "Number of matching classrooms shown in a search group header.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "compact"
+      }
+    }
+  },
   "utilitiesSection": "Utilities",
   "academicSection": "Academic",
   "moreFeaturesTitle": "More Features",

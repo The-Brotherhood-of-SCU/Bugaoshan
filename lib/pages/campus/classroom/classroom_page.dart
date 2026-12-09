@@ -14,7 +14,7 @@ import 'package:bugaoshan/widgets/common/loading_widgets.dart';
 import 'package:bugaoshan/widgets/common/login_required_widget.dart';
 import 'package:bugaoshan/widgets/common/retryable_error_widget.dart';
 import 'package:bugaoshan/widgets/common/styled_card.dart';
-import 'package:bugaoshan/theme_shape.dart';
+import 'package:bugaoshan/widgets/common/expandable_search_bar.dart';
 import 'package:bugaoshan/utils/system_insets.dart';
 
 enum _ViewMode { campus, building, room }
@@ -67,6 +67,8 @@ class _ClassroomPageState extends State<ClassroomPage> {
     getIt<ScuAuthProvider>().removeListener(_onAuthChanged);
     _clockTimer?.cancel();
     _debounce?.cancel();
+    // 页面销毁时作废后台搜索，避免继续占槽位。
+    _provider.clearSearch();
     _searchTextController.dispose();
     _searchFocusNode.dispose();
     super.dispose();
@@ -123,9 +125,7 @@ class _ClassroomPageState extends State<ClassroomPage> {
       setState(() {
         _selectedDate = picked;
       });
-      if (_selectedBuilding != null) {
-        unawaited(_queryBuilding(_selectedBuilding!));
-      }
+      _refreshAfterDateChange();
     }
   }
 
@@ -134,8 +134,15 @@ class _ClassroomPageState extends State<ClassroomPage> {
     setState(() {
       _selectedDate = today;
     });
-    if (_selectedBuilding != null) {
-      _queryBuilding(_selectedBuilding!);
+    _refreshAfterDateChange();
+  }
+
+  void _refreshAfterDateChange() {
+    if (_viewMode == _ViewMode.building &&
+        ClassroomProvider.isSearchableInput(_search ?? '')) {
+      _runSearch(_search, force: true);
+    } else if (_selectedBuilding != null) {
+      unawaited(_queryBuilding(_selectedBuilding!));
     }
   }
 
@@ -206,9 +213,13 @@ class _ClassroomPageState extends State<ClassroomPage> {
 
   void _runSearch(String? v, {bool delay = false, bool force = false}) {
     _debounce?.cancel();
+    // 输入一变化就作废旧任务的排队请求，不等防抖触发。
+    _provider.invalidateSearchTasks();
     setState(() => _search = v);
-    final ok = ClassroomProvider.normalizeSearch(v ?? '').length >= 2;
-    if (!ok || _selectedCampus == null) return _provider.clearSearch();
+    if (!ClassroomProvider.isSearchableInput(v ?? '') ||
+        _selectedCampus == null) {
+      return _provider.clearSearch();
+    }
     _debounce = Timer(Duration(milliseconds: delay ? 400 : 0), () {
       _provider.searchClassrooms(
         v!,
@@ -370,8 +381,7 @@ class _ClassroomPageState extends State<ClassroomPage> {
   }
 
   Widget _buildBuildingView(AppLocalizations l10n) {
-    final searching =
-        ClassroomProvider.normalizeSearch(_search ?? '').length >= 2;
+    final searching = ClassroomProvider.isSearchableInput(_search ?? '');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -379,6 +389,17 @@ class _ClassroomPageState extends State<ClassroomPage> {
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
           child: _buildSearchArea(l10n),
         ),
+        if (searching)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+            child: Row(
+              children: [
+                _buildDateChip(),
+                const SizedBox(width: 6),
+                if (!_isToday) _buildTodayChip(l10n),
+              ],
+            ),
+          ),
         Expanded(
           child: searching
               ? _buildSearchResults(l10n)
@@ -388,89 +409,23 @@ class _ClassroomPageState extends State<ClassroomPage> {
     );
   }
 
-  /// 顶部搜索区：收起时与「选择楼栋」标题同行显示圆形角标，
-  /// 点击后展开为搜索框——与校园页搜索动画保持一致。
+  /// 顶部搜索区：与「校园」页共用，仅收起态标题与未输入提示不同。
   Widget _buildSearchArea(AppLocalizations l10n) {
-    return AnimatedSize(
-      duration: _appConfig.cardSizeAnimationDuration.value,
-      curve: AppCurves.ease,
-      alignment: Alignment.topCenter,
-      child: _searchExpanded
-          ? _buildSearchField(l10n)
-          : _buildSearchBadgeRow(l10n),
-    );
-  }
-
-  Widget _buildSearchBadgeRow(AppLocalizations l10n) {
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            l10n.selectBuilding,
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
-        const SizedBox(width: 8),
-        _buildSearchBadge(l10n),
-      ],
-    );
-  }
-
-  Widget _buildSearchBadge(AppLocalizations l10n) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Tooltip(
-      message: l10n.classroomSearchHint,
-      child: StyledCard(
-        onTap: _startSearch,
-        borderRadius: AppShapes.full,
-        child: SizedBox(
-          width: 44,
-          height: 44,
-          child: Icon(Icons.search, color: colorScheme.onSurfaceVariant),
-        ),
+    return ExpandableSearchBar(
+      expanded: _searchExpanded,
+      hintText: l10n.classroomSearchHint,
+      leading: Text(
+        l10n.selectBuilding,
+        style: Theme.of(context).textTheme.labelLarge
+            ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
       ),
-    );
-  }
-
-  Widget _buildSearchField(AppLocalizations l10n) {
-    return StyledCard(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: Row(
-          children: [
-            IconButton(
-              tooltip: l10n.close,
-              onPressed: _stopSearch,
-              icon: const Icon(Icons.arrow_back),
-            ),
-            Expanded(
-              child: TextField(
-                controller: _searchTextController,
-                focusNode: _searchFocusNode,
-                autofocus: true,
-                textInputAction: TextInputAction.search,
-                style: Theme.of(context).textTheme.bodyLarge,
-                decoration: InputDecoration(
-                  hintText: l10n.classroomSearchHint,
-                  border: InputBorder.none,
-                  isDense: true,
-                ),
-                onChanged: (value) => _runSearch(value, delay: true),
-                onSubmitted: (_) => _searchFocusNode.unfocus(),
-              ),
-            ),
-            if ((_search ?? '').isNotEmpty)
-              IconButton(
-                tooltip: l10n.clear,
-                onPressed: _clearSearchInput,
-                icon: const Icon(Icons.close),
-              ),
-            TextButton(onPressed: _stopSearch, child: Text(l10n.cancel)),
-          ],
-        ),
-      ),
+      controller: _searchTextController,
+      focusNode: _searchFocusNode,
+      animationDuration: _appConfig.cardSizeAnimationDuration.value,
+      onStart: _startSearch,
+      onStop: _stopSearch,
+      onClear: _clearSearchInput,
+      onChanged: (value) => _runSearch(value, delay: true),
     );
   }
 
@@ -571,20 +526,12 @@ class _ClassroomPageState extends State<ClassroomPage> {
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                ActionChip(
-                  avatar: const Icon(Icons.calendar_today, size: 16),
-                  label: Text(_formatDate(_selectedDate)),
-                  onPressed: _pickDate,
-                  visualDensity: VisualDensity.compact,
-                ),
+                _buildDateChip(),
                 const SizedBox(width: 6),
-                if (!_isToday)
-                  ActionChip(
-                    label: Text(l10n.today),
-                    onPressed: _goToToday,
-                    visualDensity: VisualDensity.compact,
-                  ),
-                if (!_isToday) const SizedBox(width: 6),
+                if (!_isToday) ...[
+                  _buildTodayChip(l10n),
+                  const SizedBox(width: 6),
+                ],
                 if (_isToday)
                   FilterChip(
                     avatar: const Icon(Icons.access_time, size: 16),
@@ -653,6 +600,23 @@ class _ClassroomPageState extends State<ClassroomPage> {
     );
   }
 
+  Widget _buildDateChip() {
+    return ActionChip(
+      avatar: const Icon(Icons.calendar_today, size: 16),
+      label: Text(_formatDate(_selectedDate)),
+      onPressed: _pickDate,
+      visualDensity: VisualDensity.compact,
+    );
+  }
+
+  Widget _buildTodayChip(AppLocalizations l10n) {
+    return ActionChip(
+      label: Text(l10n.today),
+      onPressed: _goToToday,
+      visualDensity: VisualDensity.compact,
+    );
+  }
+
   Widget _buildSearchResults(AppLocalizations l10n) {
     if ((_debounce?.isActive ?? false) ||
         _provider.searchState == ClassroomLoadState.loading) {
@@ -682,8 +646,9 @@ class _ClassroomPageState extends State<ClassroomPage> {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),
             child: Text(
-              '${group.building.teachingBuildingName}'
-              '${group.state == ClassroomLoadState.loaded ? ' (${group.rooms.length})' : ''}',
+              group.state == ClassroomLoadState.loaded
+                  ? '${group.building.teachingBuildingName} ${l10n.classroomSearchGroupCount(group.rooms.length)}'
+                  : group.building.teachingBuildingName,
             ),
           ),
           if (group.state == ClassroomLoadState.error)
@@ -698,7 +663,12 @@ class _ClassroomPageState extends State<ClassroomPage> {
             )
           else
             for (final room in group.rooms)
-              _buildRoomCard(room, l10n, group.building, group.result!),
+              _buildRoomCard(
+                room,
+                l10n,
+                building: group.building,
+                result: group.result,
+              ),
         ],
       ],
     );
@@ -706,11 +676,11 @@ class _ClassroomPageState extends State<ClassroomPage> {
 
   Widget _buildRoomCard(
     ClassroomInfo room,
-    AppLocalizations l10n, [
+    AppLocalizations l10n, {
     ClassroomBuilding? building,
-    ClassroomQueryResult? groupResult,
-  ]) {
-    final queryResult = groupResult ?? _provider.queryResult!;
+    ClassroomQueryResult? result,
+  }) {
+    final queryResult = result ?? _provider.queryResult!;
     final statusMap = queryResult.periodStatusMap(room.classroomNumber);
 
     return StyledCard(

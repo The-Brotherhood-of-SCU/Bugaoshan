@@ -165,6 +165,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get classroomSearchGroupFailed => '该楼栋加载失败，点此重试';
 
   @override
+  String classroomSearchGroupCount(int count) {
+    final intl.NumberFormat countNumberFormat = intl.NumberFormat.compact(
+      locale: localeName,
+    );
+    final String countString = countNumberFormat.format(count);
+
+    return '命中 $countString 间';
+  }
+
+  @override
   String get utilitiesSection => '实用功能';
 
   @override

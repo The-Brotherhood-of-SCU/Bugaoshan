@@ -65,6 +65,16 @@
     "description": "教室搜索中某一楼栋分组加载失败时的提示。",
     "type": "text"
   },
+  "classroomSearchGroupCount": "命中 {count} 间",
+  "@classroomSearchGroupCount": {
+    "description": "教室搜索结果中每个楼栋分组的命中数量。",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "compact"
+      }
+    }
+  },
   "utilitiesSection": "实用功能",
   "academicSection": "学业",
   "moreFeaturesTitle": "更多功能",

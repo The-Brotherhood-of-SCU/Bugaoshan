@@ -409,6 +409,12 @@ abstract class AppLocalizations {
   /// **'Failed to load this building. Tap to retry'**
   String get classroomSearchGroupFailed;
 
+  /// Number of matching classrooms shown in a search group header.
+  ///
+  /// In en, this message translates to:
+  /// **'{count,plural, =1{1 match} other{{count} matches}}'**
+  String classroomSearchGroupCount(int count);
+
   /// No description provided for @utilitiesSection.
   ///
   /// In en, this message translates to:

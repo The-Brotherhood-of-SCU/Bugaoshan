@@ -164,6 +164,187 @@ void main() {
     },
   );
 
+  test('ClassroomProvider only searches meaningful room tokens', () async {
+    expect(ClassroomProvider.isSearchableInput('1'), isFalse);
+    expect(ClassroomProvider.isSearchableInput('12'), isFalse);
+    expect(ClassroomProvider.isSearchableInput('101'), isTrue);
+    expect(ClassroomProvider.isSearchableInput('A1'), isTrue);
+    expect(ClassroomProvider.isSearchableInput('5-101'), isTrue);
+    expect(ClassroomProvider.isSearchableInput('一教'), isTrue);
+
+    final api = _SearchFakeApi();
+    final provider = ClassroomProvider(api);
+    await provider.ensureIndex();
+    await provider.searchClassrooms('12', _campus, '2026-01-01');
+
+    expect(api.queries, isEmpty);
+    expect(provider.searchState, ClassroomLoadState.loaded);
+  });
+
+  test('ClassroomProvider stops stale fetches once invalidated', () async {
+    final buildings = _fillerBuildings(12);
+    final api = _SearchFakeApi(
+      gated: true,
+      buildings: buildings,
+      discoveryResults: {
+        'A101': _searchResult('2026-01-01', [
+          for (final building in buildings)
+            _room(building.teachingBuildingNumber, 'A101'),
+        ]),
+      },
+    );
+    final provider = ClassroomProvider(api);
+    await provider.ensureIndex();
+
+    unawaited(provider.searchClassrooms('A101', _campus, '2026-01-01'));
+    await pumpEventQueue();
+    // 发现 1 次 + 3 个并发槽位
+    expect(api.queries, hasLength(4));
+
+    provider.invalidateSearchTasks();
+    for (final query in api.queries.skip(1)) {
+      api.release(query.$1);
+    }
+    await pumpEventQueue();
+
+    // 作废后不再为其余楼栋发请求
+    expect(api.queries, hasLength(4));
+  });
+
+  test(
+    'ClassroomProvider drops a queued search task once invalidated',
+    () async {
+      final fillers = _fillerBuildings(3);
+      final api = _SearchFakeApi(
+        gated: true,
+        buildings: [...fillers, _buildings.first],
+      );
+      final provider = ClassroomProvider(api);
+      await provider.ensureIndex();
+
+      for (final building in fillers) {
+        unawaited(
+          provider.queryAvailability(
+            building: building,
+            searchDate: '2026-01-01',
+          ),
+        );
+      }
+      await pumpEventQueue();
+
+      unawaited(provider.searchClassrooms('一教A101', _campus, '2026-01-01'));
+      await pumpEventQueue();
+      expect(api.queries, hasLength(3)); // 301 在队列中，尚未发请求
+
+      provider.invalidateSearchTasks();
+      api.release('401'); // 队列头部被唤醒后才作废：不应发出 301 请求
+      await pumpEventQueue();
+      expect(api.queries, hasLength(3));
+
+      for (final number in ['402', '403']) {
+        api.release(number);
+      }
+      await pumpEventQueue();
+    },
+  );
+
+  test('ClassroomProvider lets a new search adopt a queued fetch', () async {
+    final fillers = _fillerBuildings(3);
+    final api = _SearchFakeApi(
+      gated: true,
+      buildings: [_buildings.first, ...fillers],
+      buildingResults: {
+        '301': _searchResult('2026-01-01', [_room('301', 'A101')]),
+      },
+    );
+    final provider = ClassroomProvider(api);
+    await provider.ensureIndex();
+
+    // 占满 3 个槽位，让搜索的楼栋抓取进入等待队列。
+    for (final building in fillers) {
+      unawaited(
+        provider.queryAvailability(
+          building: building,
+          searchDate: '2026-01-01',
+        ),
+      );
+    }
+    await pumpEventQueue();
+    expect(api.queries, hasLength(3));
+
+    final stale = provider.searchClassrooms('一教A101', _campus, '2026-01-01');
+    await pumpEventQueue();
+    final current = provider.searchClassrooms('一教A101', _campus, '2026-01-01');
+    await pumpEventQueue();
+    expect(api.queries, hasLength(3)); // 301 仍在排队，新搜索原地等待
+
+    api.release('401'); // 让出槽位：旧搜索的排队请求被新搜索接管
+    await pumpEventQueue();
+    expect(api.queries.where((query) => query.$1 == '301'), hasLength(1));
+
+    api.release('301');
+    await current;
+    await stale;
+    for (final number in ['402', '403']) {
+      api.release(number);
+    }
+    await pumpEventQueue();
+
+    // 旧搜索作废不能连坐新搜索：新搜索接管了同一个排队请求并拿到结果。
+    expect(
+      provider.searchGroups.single.rooms.map((room) => room.classroomName),
+      ['A101'],
+    );
+  });
+
+  test('ClassroomProvider serves an urgent query before queued ones', () async {
+    final fillers = _fillerBuildings(3);
+    final api = _SearchFakeApi(
+      gated: true,
+      buildings: [...fillers, ..._buildings],
+    );
+    final provider = ClassroomProvider(api);
+    await provider.ensureIndex();
+
+    for (final building in fillers) {
+      unawaited(
+        provider.queryAvailability(
+          building: building,
+          searchDate: '2026-01-01',
+        ),
+      );
+    }
+    await pumpEventQueue();
+    expect(api.queries, hasLength(3));
+
+    // 搜索请求先排队；随后用户主动查询房间，应插队到最前。
+    final search = provider.searchClassrooms('一教A101', _campus, '2026-01-01');
+    await pumpEventQueue();
+    unawaited(
+      provider.queryAvailability(
+        building: _buildings.last,
+        searchDate: '2026-01-01',
+      ),
+    );
+    await pumpEventQueue();
+    expect(api.queries, hasLength(3));
+
+    api.release('401');
+    await pumpEventQueue();
+    expect(api.queries.last.$1, '302');
+
+    api.release('302');
+    await pumpEventQueue();
+    expect(api.queries.last.$1, '301');
+
+    api.release('301');
+    await search;
+    for (final number in ['402', '403']) {
+      api.release(number);
+    }
+    await pumpEventQueue();
+  });
+
   testWidgets('教室查询页：搜索关键词后分组展示并进入详情', (tester) async {
     final api = _SearchFakeApi(
       buildingResults: {
@@ -185,6 +366,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
+        locale: const Locale('zh'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: const ClassroomPage(),
@@ -201,7 +383,15 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
 
-    expect(find.text('一教A座 (1)'), findsOneWidget);
+    expect(find.text('一教A座 命中 1 间'), findsOneWidget);
+    final today = DateTime.now();
+    expect(
+      find.text(
+        '${today.month.toString().padLeft(2, '0')}-'
+        '${today.day.toString().padLeft(2, '0')}',
+      ),
+      findsOneWidget,
+    );
 
     await tester.tap(find.text('A101'));
     await tester.pumpAndSettle();
@@ -472,6 +662,16 @@ final List<ClassroomBuilding> _buildings = [
   ),
 ];
 
+/// 从 401 起生成若干栋教学楼，用于占满并发槽位。
+List<ClassroomBuilding> _fillerBuildings(int count) => [
+  for (var i = 401; i < 401 + count; i++)
+    ClassroomBuilding(
+      campusNumber: '03',
+      teachingBuildingNumber: '$i',
+      teachingBuildingName: '教学楼$i',
+    ),
+];
+
 ClassroomInfo _room(String buildingNumber, String name) => ClassroomInfo(
   classroomName: name,
   classroomStatusCode: '',
@@ -504,16 +704,22 @@ class _SearchFakeApi implements ZhjwApiService {
     this.buildingResults = const {},
     this.discoveryResults = const {},
     Set<String>? failingBuildings,
-  }) : failingBuildings = failingBuildings ?? <String>{};
+    List<ClassroomBuilding>? buildings,
+    this.gated = false,
+  }) : failingBuildings = failingBuildings ?? <String>{},
+       buildings = buildings ?? _buildings;
 
   final Map<String, ClassroomQueryResult> buildingResults;
   final Map<String, ClassroomQueryResult> discoveryResults;
   final Set<String> failingBuildings;
+  final List<ClassroomBuilding> buildings;
+  final bool gated;
   final queries = <(String, String)>[];
+  final gates = <String, Completer<ClassroomQueryResult>>{};
 
   @override
   Future<({List<ClassroomCampus> campuses, List<ClassroomBuilding> buildings})>
-  fetchClassroomIndex() async => (campuses: [_campus], buildings: _buildings);
+  fetchClassroomIndex() async => (campuses: [_campus], buildings: buildings);
 
   @override
   Future<ClassroomQueryResult> fetchClassroomAvailability({
@@ -532,7 +738,19 @@ class _SearchFakeApi implements ZhjwApiService {
     if (failingBuildings.contains(buildingNumber)) {
       throw Exception('building $buildingNumber failed');
     }
+    if (gated) {
+      return gates
+          .putIfAbsent(buildingNumber, Completer<ClassroomQueryResult>.new)
+          .future;
+    }
     return buildingResults[buildingNumber] ?? _emptyResult(searchDate);
+  }
+
+  /// 放行被 [gated] 挂起的楼栋请求。
+  void release(String buildingNumber) {
+    gates[buildingNumber]!.complete(
+      _searchResult('2026-01-01', [_room(buildingNumber, 'A101')]),
+    );
   }
 
   @override
