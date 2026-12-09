@@ -765,6 +765,45 @@ class ScuAuth extends ChangeNotifier {
       return false;
     }
   }
+
+  // ─── 调试用：手动把登录态推到「过期」 ──────────────────────────────
+  //
+  // 入口位于开发者页面，供真机观察提示与补登行为，不参与任何业务逻辑。
+
+  /// 伪装「本地仍以为已登录、服务端却不认这张凭证」。
+  ///
+  /// 把内存 token 换成无效值并丢弃缓存的 client；本地时间戳保持不变，
+  /// 因此 [state] 仍是 ready、[isExpired] 仍为 false —— 与「隔夜后 token
+  /// 已失效、但 App 刚冷启动」的状态一致。下一次 [getClient] 会在
+  /// session/save 处被拒绝，从而走上静默补登。
+  ///
+  /// 返回 false 表示当前根本没有 token（未登录），无需伪造。
+  bool debugFakeExpiredToken() {
+    if (_accessToken == null) {
+      _log.w(_tag, 'debug: no token to fake (already logged out)');
+      return false;
+    }
+    _accessToken = 'debug-invalid-token';
+    invalidateCachedClient();
+    notifyListeners();
+    _log.w(_tag, 'debug: access token faked invalid');
+    return true;
+  }
+
+  /// 伪装「本地 TTL 已到期」，token 本身保持有效。
+  ///
+  /// 时间戳前移 [age]（默认 2 小时，大于 1 小时的会话时长）。下一次
+  /// [getClient] 会先重建 session；服务端仍接受旧 token 时不产生登录 ——
+  /// 用于对照「TTL 到期 ≠ 必须登录」。
+  Future<void> debugExpireLocalTtl({
+    Duration age = const Duration(hours: 2),
+  }) async {
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    _loginTimestamp = now - age.inSeconds - _sessionDurationSeconds;
+    await _prefs.setInt(kScuLoginTimestamp, _loginTimestamp!);
+    notifyListeners();
+    _log.w(_tag, 'debug: local TTL forced expired (age=${age.inMinutes}m)');
+  }
 }
 
 /// 验证码结果

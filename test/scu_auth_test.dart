@@ -318,6 +318,62 @@ void main() {
       expect(paths, isEmpty);
       expect(second.autoLoginCalls, 0);
     });
+
+    test('开发者页伪造失效凭证后，下一次 getClient 走静默补登', () async {
+      var sessionSaveCalls = 0;
+      final inner = MockClient((request) async {
+        if (request.url.path.endsWith('/session/save')) {
+          sessionSaveCalls++;
+          // 伪造凭证的首次校验与刷新各被拒一次，补登后放行
+          if (sessionSaveCalls <= 2) {
+            return http.Response(
+              '{"error":"invalid_token"}',
+              401,
+              request: request,
+            );
+          }
+        }
+        return http.Response('{"success":true}', 200, request: request);
+      });
+      final auth = _ScriptedScuAuth(
+        prefs,
+        logger: logger,
+        cookieClientFactory: () => CookieClient(inner: inner),
+      );
+      await auth.init();
+      expect(auth.isReady, isTrue);
+
+      expect(auth.debugFakeExpiredToken(), isTrue);
+      // 本地仍乐观认为已登录，只有服务端拒绝才会暴露过期
+      expect(auth.state, AuthState.ready);
+      expect(auth.isExpired, isFalse);
+
+      final client = await auth.getClient();
+
+      expect(client, isNotNull);
+      expect(auth.autoLoginCalls, 1);
+      expect(auth.state, AuthState.ready);
+    });
+
+    test('未登录时伪造凭证返回 false，不产生任何请求', () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      final paths = <String>[];
+      final auth = _ScriptedScuAuth(
+        prefs,
+        logger: logger,
+        cookieClientFactory: () => CookieClient(
+          inner: MockClient((request) async {
+            paths.add(request.url.path);
+            return http.Response('{}', 200, request: request);
+          }),
+        ),
+      );
+      await auth.init();
+
+      expect(auth.debugFakeExpiredToken(), isFalse);
+      expect(paths, isEmpty);
+      expect(auth.state, isNot(AuthState.ready));
+    });
   });
 
   group('extractTokenErrorMessage', () {
