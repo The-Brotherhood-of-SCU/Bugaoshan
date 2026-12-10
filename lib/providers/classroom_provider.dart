@@ -439,6 +439,7 @@ class ClassroomProvider extends ChangeNotifier {
     final date = _searchDate;
     if (date == null) return;
     final generation = _searchGeneration;
+    final roomKey = _searchRoomKey;
     ClassroomSearchGroup? group;
     for (final candidate in _searchGroups) {
       final current = candidate.building;
@@ -469,7 +470,7 @@ class ClassroomProvider extends ChangeNotifier {
       target.result = outcome.result;
       target.rooms = _filterRooms(
         outcome.result?.classrooms ?? const <ClassroomInfo>[],
-        _searchRoomKey,
+        roomKey,
       );
       target.state = ClassroomLoadState.loaded;
       target.error = null;
