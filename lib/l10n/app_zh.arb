@@ -55,6 +55,26 @@
   "campus": "校园",
   "classroomQuery": "教室查询",
   "classroomQueryDesc": "查询教室空闲、借用和上课信息",
+  "classroomSearchHint": "搜索教室，如 一教A101 或 A101",
+  "@classroomSearchHint": {
+    "description": "教室搜索输入框的占位提示。",
+    "type": "text"
+  },
+  "classroomSearchGroupFailed": "该楼栋加载失败，点此重试",
+  "@classroomSearchGroupFailed": {
+    "description": "教室搜索中某一楼栋分组加载失败时的提示。",
+    "type": "text"
+  },
+  "classroomSearchGroupCount": "命中 {count} 间",
+  "@classroomSearchGroupCount": {
+    "description": "教室搜索结果中每个楼栋分组的命中数量。",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "compact"
+      }
+    }
+  },
   "utilitiesSection": "实用功能",
   "academicSection": "学业",
   "moreFeaturesTitle": "更多功能",

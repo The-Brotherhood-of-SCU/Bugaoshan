@@ -171,6 +171,29 @@ class AppLocalizationsEn extends AppLocalizations {
       'Check classroom availability and borrowing status';
 
   @override
+  String get classroomSearchHint => 'Search classrooms, e.g. 一教A101 or A101';
+
+  @override
+  String get classroomSearchGroupFailed =>
+      'Failed to load this building. Tap to retry';
+
+  @override
+  String classroomSearchGroupCount(int count) {
+    final intl.NumberFormat countNumberFormat = intl.NumberFormat.compact(
+      locale: localeName,
+    );
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countString matches',
+      one: '1 match',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get utilitiesSection => 'Utilities';
 
   @override

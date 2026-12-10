@@ -5,6 +5,7 @@ import 'package:bugaoshan/injection/injector.dart';
 import 'package:bugaoshan/l10n/app_localizations.dart';
 import 'package:bugaoshan/models/course.dart';
 import 'package:bugaoshan/pages/campus/classroom/classroom_detail_page.dart';
+import 'package:bugaoshan/providers/app_config_provider.dart';
 import 'package:bugaoshan/scu_backend/zhjw/models/classroom_model.dart';
 import 'package:bugaoshan/providers/classroom_provider.dart';
 import 'package:bugaoshan/providers/course_provider.dart';
@@ -13,6 +14,7 @@ import 'package:bugaoshan/widgets/common/loading_widgets.dart';
 import 'package:bugaoshan/widgets/common/login_required_widget.dart';
 import 'package:bugaoshan/widgets/common/retryable_error_widget.dart';
 import 'package:bugaoshan/widgets/common/styled_card.dart';
+import 'package:bugaoshan/widgets/common/expandable_search_bar.dart';
 import 'package:bugaoshan/utils/system_insets.dart';
 
 enum _ViewMode { campus, building, room }
@@ -26,6 +28,7 @@ class ClassroomPage extends StatefulWidget {
 
 class _ClassroomPageState extends State<ClassroomPage> {
   late final ClassroomProvider _provider;
+  late final AppConfigProvider _appConfig = getIt<AppConfigProvider>();
   Timer? _clockTimer;
 
   ClassroomCampus? _selectedCampus;
@@ -35,6 +38,11 @@ class _ClassroomPageState extends State<ClassroomPage> {
   DateTime _selectedDate = DateTime.now();
   int? _filterPeriodStart; // 筛选起始节次 1-12, null=不过滤
   int? _filterPeriodEnd; // 筛选结束节次 1-12, null=不过滤
+  String? _search;
+  bool _searchExpanded = false;
+  final _searchTextController = TextEditingController();
+  final _searchFocusNode = FocusNode();
+  Timer? _debounce;
 
   @override
   void initState() {
@@ -58,6 +66,11 @@ class _ClassroomPageState extends State<ClassroomPage> {
   void dispose() {
     getIt<ScuAuthProvider>().removeListener(_onAuthChanged);
     _clockTimer?.cancel();
+    _debounce?.cancel();
+    // 页面销毁时作废后台搜索，避免继续占槽位。
+    _provider.clearSearch();
+    _searchTextController.dispose();
+    _searchFocusNode.dispose();
     super.dispose();
   }
 
@@ -67,7 +80,12 @@ class _ClassroomPageState extends State<ClassroomPage> {
   }
 
   Future<void> _queryBuilding(ClassroomBuilding building) async {
+    _debounce?.cancel();
+    _searchFocusNode.unfocus();
+    _searchTextController.clear();
     setState(() {
+      _search = null;
+      _searchExpanded = false;
       _selectedBuilding = building;
       _viewMode = _ViewMode.room;
     });
@@ -107,9 +125,7 @@ class _ClassroomPageState extends State<ClassroomPage> {
       setState(() {
         _selectedDate = picked;
       });
-      if (_selectedBuilding != null) {
-        unawaited(_queryBuilding(_selectedBuilding!));
-      }
+      _refreshAfterDateChange();
     }
   }
 
@@ -118,8 +134,15 @@ class _ClassroomPageState extends State<ClassroomPage> {
     setState(() {
       _selectedDate = today;
     });
-    if (_selectedBuilding != null) {
-      _queryBuilding(_selectedBuilding!);
+    _refreshAfterDateChange();
+  }
+
+  void _refreshAfterDateChange() {
+    if (_viewMode == _ViewMode.building &&
+        ClassroomProvider.isSearchableInput(_search ?? '')) {
+      _runSearch(_search, force: true);
+    } else if (_selectedBuilding != null) {
+      unawaited(_queryBuilding(_selectedBuilding!));
     }
   }
 
@@ -188,7 +211,56 @@ class _ClassroomPageState extends State<ClassroomPage> {
     }).toList();
   }
 
+  void _runSearch(String? v, {bool delay = false, bool force = false}) {
+    _debounce?.cancel();
+    // 输入一变化就作废旧任务的排队请求，不等防抖触发。
+    _provider.invalidateSearchTasks();
+    setState(() => _search = v);
+    if (!ClassroomProvider.isSearchableInput(v ?? '') ||
+        _selectedCampus == null) {
+      return _provider.clearSearch();
+    }
+    _debounce = Timer(Duration(milliseconds: delay ? 400 : 0), () {
+      _provider.searchClassrooms(
+        v!,
+        _selectedCampus!,
+        _apiDate(_selectedDate),
+        force: force,
+      );
+    });
+  }
+
+  void _startSearch() {
+    setState(() {
+      _searchExpanded = true;
+      _search ??= '';
+    });
+    _searchFocusNode.requestFocus();
+  }
+
+  void _stopSearch() {
+    _searchFocusNode.unfocus();
+    _debounce?.cancel();
+    setState(() {
+      _searchExpanded = false;
+      _search = null;
+      _searchTextController.clear();
+    });
+    _provider.clearSearch();
+  }
+
+  void _clearSearchInput() {
+    _searchTextController.clear();
+    setState(() => _search = '');
+    _provider.clearSearch();
+    _searchFocusNode.requestFocus();
+  }
+
   void _goBack() {
+    if (_viewMode == _ViewMode.building &&
+        (_searchExpanded || _search != null)) {
+      return _stopSearch();
+    }
     setState(() {
       switch (_viewMode) {
         case _ViewMode.room:
@@ -258,7 +330,7 @@ class _ClassroomPageState extends State<ClassroomPage> {
       case _ViewMode.campus:
         return _buildCampusView(l10n);
       case _ViewMode.building:
-        return _buildBuildingList(l10n);
+        return _buildBuildingView(l10n);
       case _ViewMode.room:
         return _buildRoomView(l10n);
     }
@@ -293,6 +365,7 @@ class _ClassroomPageState extends State<ClassroomPage> {
                   title: Text(l10n.campusSuffix(campus.campusName)),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () {
+                    _stopSearch();
                     setState(() {
                       _selectedCampus = campus;
                       _viewMode = _ViewMode.building;
@@ -304,6 +377,55 @@ class _ClassroomPageState extends State<ClassroomPage> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildBuildingView(AppLocalizations l10n) {
+    final searching = ClassroomProvider.isSearchableInput(_search ?? '');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          child: _buildSearchArea(l10n),
+        ),
+        if (searching)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+            child: Row(
+              children: [
+                _buildDateChip(),
+                const SizedBox(width: 6),
+                if (!_isToday) _buildTodayChip(l10n),
+              ],
+            ),
+          ),
+        Expanded(
+          child: searching
+              ? _buildSearchResults(l10n)
+              : _buildBuildingList(l10n),
+        ),
+      ],
+    );
+  }
+
+  /// 顶部搜索区：与「校园」页共用，仅收起态标题与未输入提示不同。
+  Widget _buildSearchArea(AppLocalizations l10n) {
+    return ExpandableSearchBar(
+      expanded: _searchExpanded,
+      hintText: l10n.classroomSearchHint,
+      leading: Text(
+        l10n.selectBuilding,
+        style: Theme.of(context).textTheme.labelLarge
+            ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+      ),
+      controller: _searchTextController,
+      focusNode: _searchFocusNode,
+      animationDuration: _appConfig.cardSizeAnimationDuration.value,
+      onStart: _startSearch,
+      onStop: _stopSearch,
+      onClear: _clearSearchInput,
+      onChanged: (value) => _runSearch(value, delay: true),
     );
   }
 
@@ -320,40 +442,24 @@ class _ClassroomPageState extends State<ClassroomPage> {
       );
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: Text(
-            l10n.selectBuilding,
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
+    return ListView.builder(
+      padding: withSystemBottomInset(
+        context,
+        EdgeInsets.fromLTRB(16, 0, 16, 16),
+      ),
+      itemCount: buildings.length,
+      itemBuilder: (context, index) {
+        final building = buildings[index];
+        return StyledCard(
+          margin: const EdgeInsets.only(bottom: 8),
+          child: ListTile(
+            leading: const Icon(Icons.apartment_outlined),
+            title: Text(building.teachingBuildingName),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _queryBuilding(building),
           ),
-        ),
-        Expanded(
-          child: ListView.builder(
-            padding: withSystemBottomInset(
-              context,
-              EdgeInsets.fromLTRB(16, 0, 16, 16),
-            ),
-            itemCount: buildings.length,
-            itemBuilder: (context, index) {
-              final building = buildings[index];
-              return StyledCard(
-                margin: const EdgeInsets.only(bottom: 8),
-                child: ListTile(
-                  leading: const Icon(Icons.apartment_outlined),
-                  title: Text(building.teachingBuildingName),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => _queryBuilding(building),
-                ),
-              );
-            },
-          ),
-        ),
-      ],
+        );
+      },
     );
   }
 
@@ -420,20 +526,12 @@ class _ClassroomPageState extends State<ClassroomPage> {
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                ActionChip(
-                  avatar: const Icon(Icons.calendar_today, size: 16),
-                  label: Text(_formatDate(_selectedDate)),
-                  onPressed: _pickDate,
-                  visualDensity: VisualDensity.compact,
-                ),
+                _buildDateChip(),
                 const SizedBox(width: 6),
-                if (!_isToday)
-                  ActionChip(
-                    label: Text(l10n.today),
-                    onPressed: _goToToday,
-                    visualDensity: VisualDensity.compact,
-                  ),
-                if (!_isToday) const SizedBox(width: 6),
+                if (!_isToday) ...[
+                  _buildTodayChip(l10n),
+                  const SizedBox(width: 6),
+                ],
                 if (_isToday)
                   FilterChip(
                     avatar: const Icon(Icons.access_time, size: 16),
@@ -502,8 +600,90 @@ class _ClassroomPageState extends State<ClassroomPage> {
     );
   }
 
-  Widget _buildRoomCard(ClassroomInfo room, AppLocalizations l10n) {
-    final queryResult = _provider.queryResult!;
+  Widget _buildDateChip() {
+    return ActionChip(
+      avatar: const Icon(Icons.calendar_today, size: 16),
+      label: Text(_formatDate(_selectedDate)),
+      onPressed: _pickDate,
+      visualDensity: VisualDensity.compact,
+    );
+  }
+
+  Widget _buildTodayChip(AppLocalizations l10n) {
+    return ActionChip(
+      label: Text(l10n.today),
+      onPressed: _goToToday,
+      visualDensity: VisualDensity.compact,
+    );
+  }
+
+  Widget _buildSearchResults(AppLocalizations l10n) {
+    final loading = _provider.searchState == ClassroomLoadState.loading;
+    // 分组逐组返回：已有分组就先渲染，只有一组都没回来时才整页转圈。
+    final groups = _provider.searchGroups;
+    if ((_debounce?.isActive ?? false) || (loading && groups.isEmpty)) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    final searchError = _provider.searchError;
+    if (searchError != null) {
+      return _buildErrorWidget(
+        searchError,
+        () => _runSearch(_search, force: true),
+      );
+    }
+    if (groups.isEmpty) {
+      return Center(
+        child: Text(
+          l10n.noData,
+          style: Theme.of(context).textTheme.bodyLarge
+              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+        ),
+      );
+    }
+    return ListView(
+      padding: withSystemBottomInset(context, const EdgeInsets.all(16)),
+      children: [
+        // 其余楼栋仍在抓取时给一条细进度，避免用户以为结果已经完整。
+        if (loading) const LinearProgressIndicator(minHeight: 2),
+        for (final group in groups) ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Text(
+              group.state == ClassroomLoadState.loaded
+                  ? '${group.building.teachingBuildingName} ${l10n.classroomSearchGroupCount(group.rooms.length)}'
+                  : group.building.teachingBuildingName,
+            ),
+          ),
+          if (group.state == ClassroomLoadState.error)
+            StyledCard(
+              margin: const EdgeInsets.only(bottom: 6),
+              onTap: () => _provider.retrySearchGroup(group.building),
+              child: ListTile(
+                leading: const Icon(Icons.error_outline),
+                title: Text(l10n.classroomSearchGroupFailed),
+                trailing: const Icon(Icons.refresh, size: 20),
+              ),
+            )
+          else
+            for (final room in group.rooms)
+              _buildRoomCard(
+                room,
+                l10n,
+                building: group.building,
+                result: group.result,
+              ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildRoomCard(
+    ClassroomInfo room,
+    AppLocalizations l10n, {
+    ClassroomBuilding? building,
+    ClassroomQueryResult? result,
+  }) {
+    final queryResult = result ?? _provider.queryResult!;
     final statusMap = queryResult.periodStatusMap(room.classroomNumber);
 
     return StyledCard(
@@ -514,7 +694,7 @@ class _ClassroomPageState extends State<ClassroomPage> {
           MaterialPageRoute(
             builder: (_) => ClassroomDetailPage(
               campus: _selectedCampus!,
-              building: _selectedBuilding!,
+              building: building ?? _selectedBuilding!,
               room: room,
               timeSlots: queryResult.slotsFor(room.classroomNumber),
               queryDate: queryResult.date,
