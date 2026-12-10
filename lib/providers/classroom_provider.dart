@@ -72,7 +72,15 @@ class ClassroomProvider extends ChangeNotifier {
 
   ClassroomLoadState get searchState => _searchState;
   LoadErrorType? get searchError => _searchError;
-  List<ClassroomSearchGroup> get searchGroups => _searchGroups;
+
+  /// 已产出结果的分组（有房间或失败）。加载中页面据此逐组渲染，
+  /// 不必等所有楼栋跑完；空结果分组自然不展示。
+  List<ClassroomSearchGroup> get searchGroups => _searchGroups
+      .where(
+        (group) =>
+            group.state == ClassroomLoadState.error || group.rooms.isNotEmpty,
+      )
+      .toList(growable: false);
 
   List<ClassroomBuilding> buildingsForCampus(String campusNumber) => _buildings
       .where((building) => building.campusNumber == campusNumber)
@@ -148,6 +156,10 @@ class ClassroomProvider extends ChangeNotifier {
       _ClassroomQueryResource.new,
     );
     _evictOldestQueryResources();
+    // 访问即挪到迭代序末尾（LRU），常用楼栋不会被全校区搜索挤掉。
+    _queryResources
+      ..remove(key)
+      ..[key] = resource;
 
     if (!forceRefresh && resource.result != null) {
       resource.state = ClassroomLoadState.loaded;
@@ -186,7 +198,7 @@ class ClassroomProvider extends ChangeNotifier {
     return track(completer.future);
   }
 
-  /// 按插入序淘汰最旧的查询缓存，但保留当前房间视图查询。
+  /// 按 LRU 访问序淘汰最久未使用的查询缓存，保留当前房间视图查询。
   void _evictOldestQueryResources() {
     if (_queryResources.length <= _maxQueryResources) return;
     final keys = _queryResources.keys.toList();
@@ -317,6 +329,10 @@ class ClassroomProvider extends ChangeNotifier {
   }
 
   /// 关键词搜索。所有楼栋查询都带 `jxlh`，保证服务端返回节次占用。
+  ///
+  /// 纯房号先做一次 `classroomName` 发现，再对命中楼栋逐栋抓取：请求量上限
+  /// 即该校区楼栋数（望江 49 / 江安 41，量级约 1.5 MB），并发受
+  /// [_searchConcurrency] 限制，总请求数不分页/不截断。
   Future<void> searchClassrooms(
     String raw,
     ClassroomCampus campus,
@@ -325,8 +341,9 @@ class ClassroomProvider extends ChangeNotifier {
   }) async {
     final generation = ++_searchGeneration;
     final plan = _planSearch(raw, campus);
+    final roomKey = _normalizeForQuery(plan.roomToken);
     _searchDate = date;
-    _searchRoomKey = _normalizeForQuery(plan.roomToken);
+    _searchRoomKey = roomKey;
     _searchError = null;
     _searchGroups = const [];
 
@@ -401,6 +418,7 @@ class ClassroomProvider extends ChangeNotifier {
           group.result = outcome.result;
           group.rooms = _filterRooms(
             outcome.result?.classrooms ?? const <ClassroomInfo>[],
+            roomKey,
           );
           group.state = ClassroomLoadState.loaded;
           group.error = null;
@@ -411,17 +429,12 @@ class ClassroomProvider extends ChangeNotifier {
 
     await Future.wait(List.generate(workerCount, (_) => worker()));
     if (generation != _searchGeneration) return;
-    _searchGroups = groups
-        .where(
-          (group) =>
-              group.state == ClassroomLoadState.error || group.rooms.isNotEmpty,
-        )
-        .toList(growable: false);
     _searchState = ClassroomLoadState.loaded;
     notifyListeners();
   }
 
   /// 单独重试某个楼栋分组，不影响其他分组。
+  /// 重试期间按「搜索中」反馈，避免整块结果闪成「暂无数据」。
   Future<void> retrySearchGroup(ClassroomBuilding building) async {
     final date = _searchDate;
     if (date == null) return;
@@ -440,6 +453,7 @@ class ClassroomProvider extends ChangeNotifier {
     final target = group;
     target.state = ClassroomLoadState.loading;
     target.error = null;
+    _searchState = ClassroomLoadState.loading;
     notifyListeners();
     final outcome = await _loadSearchGroup(
       building: target.building,
@@ -455,6 +469,7 @@ class ClassroomProvider extends ChangeNotifier {
       target.result = outcome.result;
       target.rooms = _filterRooms(
         outcome.result?.classrooms ?? const <ClassroomInfo>[],
+        _searchRoomKey,
       );
       target.state = ClassroomLoadState.loaded;
       target.error = null;
@@ -464,6 +479,7 @@ class ClassroomProvider extends ChangeNotifier {
             .toList(growable: false);
       }
     }
+    _searchState = ClassroomLoadState.loaded;
     notifyListeners();
   }
 
@@ -498,13 +514,13 @@ class ClassroomProvider extends ChangeNotifier {
     return (result: resource.result, error: resource.error);
   }
 
-  List<ClassroomInfo> _filterRooms(List<ClassroomInfo> rooms) {
-    if (_searchRoomKey.isEmpty) return rooms;
+  /// [roomKey] 由调用方传入自己那一代搜索的快照，避免跨代读 [_searchRoomKey]。
+  List<ClassroomInfo> _filterRooms(List<ClassroomInfo> rooms, String roomKey) {
+    if (roomKey.isEmpty) return rooms;
     // 连字符不折叠：5-101 与 5101 互不命中，按服务端原样写法过滤。
     return rooms
         .where(
-          (room) =>
-              _normalizeForQuery(room.classroomName).contains(_searchRoomKey),
+          (room) => _normalizeForQuery(room.classroomName).contains(roomKey),
         )
         .toList(growable: false);
   }

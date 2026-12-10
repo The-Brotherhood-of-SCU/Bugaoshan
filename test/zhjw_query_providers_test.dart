@@ -158,8 +158,11 @@ void main() {
       expect(failed.state, ClassroomLoadState.error);
 
       api.failingBuildings.clear();
-      await provider.retrySearchGroup(failed.building);
-
+      final retry = provider.retrySearchGroup(failed.building);
+      // 重试期间保持「搜索中」，结果区不会闪成「暂无数据」。
+      expect(provider.searchState, ClassroomLoadState.loading);
+      await retry;
+      expect(provider.searchState, ClassroomLoadState.loaded);
       expect(_group(provider, '302').state, ClassroomLoadState.loaded);
     },
   );
@@ -247,6 +250,46 @@ void main() {
       await pumpEventQueue();
     },
   );
+
+  test('ClassroomProvider renders groups as soon as they arrive', () async {
+    final api = _SearchFakeApi(gated: true);
+    final provider = ClassroomProvider(api);
+    await provider.ensureIndex();
+
+    final search = provider.searchClassrooms('一教101', _campus, '2026-01-01');
+    await pumpEventQueue();
+    expect(provider.searchGroups, isEmpty);
+
+    api.release('301');
+    await pumpEventQueue();
+    // 第一组回来即可展示，其余楼栋仍在抓取。
+    expect(provider.searchState, ClassroomLoadState.loading);
+    expect(provider.searchGroups.single.rooms.single.classroomName, 'A101');
+
+    api.release('302');
+    await search;
+    expect(provider.searchGroups, hasLength(2));
+  });
+
+  test('ClassroomProvider keeps recently used building caches', () async {
+    // 缓存上限 60（_maxQueryResources）：塞满 60 栋后用第 61 栋触发淘汰。
+    final buildings = _fillerBuildings(61);
+    final api = _SearchFakeApi(buildings: buildings);
+    final provider = ClassroomProvider(api);
+    Future<void> query(ClassroomBuilding building) => provider
+        .queryAvailability(building: building, searchDate: '2026-01-01');
+
+    for (final building in buildings.take(60)) {
+      await query(building);
+    }
+    await query(buildings.first); // 命中一次，挪到 LRU 队尾
+    await query(buildings.last); // 触发淘汰：出局的是第二栋，不是最近用过的第一栋
+
+    await query(buildings.first);
+    expect(api.queries, hasLength(61));
+    await query(buildings[1]); // 第二栋确实被淘汰，需要重新请求
+    expect(api.queries, hasLength(62));
+  });
 
   test('ClassroomProvider lets a new search adopt a queued fetch', () async {
     final fillers = _fillerBuildings(3);

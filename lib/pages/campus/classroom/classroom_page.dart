@@ -618,8 +618,10 @@ class _ClassroomPageState extends State<ClassroomPage> {
   }
 
   Widget _buildSearchResults(AppLocalizations l10n) {
-    if ((_debounce?.isActive ?? false) ||
-        _provider.searchState == ClassroomLoadState.loading) {
+    final loading = _provider.searchState == ClassroomLoadState.loading;
+    // 分组逐组返回：已有分组就先渲染，只有一组都没回来时才整页转圈。
+    final groups = _provider.searchGroups;
+    if ((_debounce?.isActive ?? false) || (loading && groups.isEmpty)) {
       return const Center(child: CircularProgressIndicator());
     }
     final searchError = _provider.searchError;
@@ -629,7 +631,6 @@ class _ClassroomPageState extends State<ClassroomPage> {
         () => _runSearch(_search, force: true),
       );
     }
-    final groups = _provider.searchGroups;
     if (groups.isEmpty) {
       return Center(
         child: Text(
@@ -642,6 +643,8 @@ class _ClassroomPageState extends State<ClassroomPage> {
     return ListView(
       padding: withSystemBottomInset(context, const EdgeInsets.all(16)),
       children: [
+        // 其余楼栋仍在抓取时给一条细进度，避免用户以为结果已经完整。
+        if (loading) const LinearProgressIndicator(minHeight: 2),
         for (final group in groups) ...[
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),
