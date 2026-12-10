@@ -29,6 +29,7 @@ const String dockIdZysc = 'zysc';
 const String dockIdLeave = 'leave';
 const String dockIdRepair = 'repair';
 const String dockIdReservation = 'reservation';
+const String dockIdEmail = 'email';
 
 // ── 研究生（gsapp）dock 项 ─────────────────────────────────────
 const String dockIdGraduateGrades = 'graduate_grades';

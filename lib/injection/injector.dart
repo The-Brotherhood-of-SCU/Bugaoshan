@@ -30,6 +30,7 @@ import 'package:bugaoshan/providers/reservation_provider.dart';
 import 'package:bugaoshan/providers/scu_auth_provider.dart';
 import 'package:bugaoshan/providers/service_applications_provider.dart';
 import 'package:bugaoshan/providers/update_provider.dart';
+import 'package:bugaoshan/services/email/email_service.dart';
 import 'package:bugaoshan/providers/zhhq_repair_provider.dart';
 import 'package:bugaoshan/scu_backend/ccyl/ccyl_api_service.dart';
 import 'package:bugaoshan/scu_backend/fitness/fitness_api_service.dart';
@@ -546,6 +547,9 @@ void _configureAsyncDependencies() {
     unawaited(coordinator.start());
     return coordinator;
   });
+
+  // 校园邮箱服务：页面与 Agent 共用同一连接状态。
+  getIt.registerLazySingleton<EmailService>(() => EmailService());
 
   // ── Logout cleanup listener ──────────────────────────────────────
   // 当 ScuAuth 状态变为 unknown（logout）时，清理下游 Provider 缓存。

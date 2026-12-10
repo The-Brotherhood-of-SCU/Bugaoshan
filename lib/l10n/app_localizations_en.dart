@@ -3997,4 +3997,155 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get cloudPrintPickFailed =>
       'Could not select files. Please try again.';
+
+  @override
+  String get campusEmail => 'Campus Mail';
+
+  @override
+  String get campusEmailDesc =>
+      'Read and send mail with your SCU student account';
+
+  @override
+  String get emailSetupTitle => 'Connect student mail';
+
+  @override
+  String get emailSetupHint =>
+      'Use your separate mail username and client authorization code. Server settings can be changed under Advanced Settings.';
+
+  @override
+  String get emailVerificationHint =>
+      'SCU student mail uses two-factor authentication by default. Generate a client-specific password under Mail Settings → Security Settings → Client-Specific Password in webmail and enter it here.';
+
+  @override
+  String get emailOpenWebmail => 'Open official student webmail';
+
+  @override
+  String get emailOpenWebmailFailed =>
+      'Could not open official student webmail';
+
+  @override
+  String get emailAddress => 'Mail username';
+
+  @override
+  String get emailAdvancedSettings => 'Server settings (advanced)';
+
+  @override
+  String get emailPassword => 'Mail authorization code';
+
+  @override
+  String get emailImapHost => 'Incoming server (IMAP)';
+
+  @override
+  String get emailImapPort => 'IMAP port';
+
+  @override
+  String get emailSmtpHost => 'Outgoing server (SMTP)';
+
+  @override
+  String get emailSmtpPort => 'SMTP port';
+
+  @override
+  String get emailConnect => 'Connect';
+
+  @override
+  String get emailInvalidAddress =>
+      'Enter the mail username without @stu.scu.edu.cn';
+
+  @override
+  String get emailInvalidPort => 'Enter a port from 1 to 65535';
+
+  @override
+  String get emailRequired => 'Required';
+
+  @override
+  String get emailConnectFailed =>
+      'Could not connect. Check the server, password or client authorization code.';
+
+  @override
+  String get emailImapConnectionFailed =>
+      'Could not connect to or sign in to the incoming server. Complete webmail verification and check your client-specific password.';
+
+  @override
+  String get emailInboxConnectionFailed =>
+      'Connected to the incoming server, but could not read the inbox. Check whether client mail access is enabled.';
+
+  @override
+  String get emailSmtpConnectionFailed =>
+      'The inbox loaded, but the outgoing server connection or sign-in failed. Check the outgoing settings and client-specific password.';
+
+  @override
+  String get emailLoadFailed => 'Could not load mail. Pull down to retry.';
+
+  @override
+  String get emailSendFailed =>
+      'Could not send mail. Check the outgoing server settings.';
+
+  @override
+  String get emailInboxEmpty => 'No messages in your inbox';
+
+  @override
+  String get emailInboxFolder => 'Inbox';
+
+  @override
+  String get emailJunkFolder => 'Junk';
+
+  @override
+  String get emailDraftsFolder => 'Drafts';
+
+  @override
+  String get emailSentFolder => 'Sent';
+
+  @override
+  String get emailTrashFolder => 'Trash';
+
+  @override
+  String get emailFolderLoadFailed =>
+      'Could not load this folder. Try again later.';
+
+  @override
+  String get emailCompose => 'Compose';
+
+  @override
+  String get emailRecipient => 'To';
+
+  @override
+  String get emailSubject => 'Subject';
+
+  @override
+  String get emailBody => 'Message';
+
+  @override
+  String get emailSend => 'Send';
+
+  @override
+  String get emailSent => 'Message sent';
+
+  @override
+  String get emailUnlink => 'Disconnect account';
+
+  @override
+  String get emailUnlinkConfirm =>
+      'Remove the saved mail account from this device?';
+
+  @override
+  String get emailAttachment => 'Attachment';
+
+  @override
+  String get emailAddAttachment => 'Add attachment';
+
+  @override
+  String get emailRemoveAttachment => 'Remove attachment';
+
+  @override
+  String get emailAttachmentFailed => 'Could not download the attachment';
+
+  @override
+  String get emailOpenFailed => 'Could not open the file';
+
+  @override
+  String get emailReadFailed => 'Could not load this message';
+
+  @override
+  String get emailWebUnsupported =>
+      'Campus mail is available in the Android, iOS and desktop apps.';
 }
