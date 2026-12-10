@@ -2455,6 +2455,24 @@ abstract class AppLocalizations {
   /// **'Too many requests, please try again later'**
   String get planCompletionRateLimited;
 
+  /// No description provided for @planCompletionSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search course name'**
+  String get planCompletionSearchHint;
+
+  /// No description provided for @planCompletionSearchTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a keyword to search courses in the training program. Tap a result to jump to its position in the program.'**
+  String get planCompletionSearchTip;
+
+  /// No description provided for @planCompletionSearchEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching courses'**
+  String get planCompletionSearchEmpty;
+
   /// No description provided for @ccylTitle.
   ///
   /// In en, this message translates to:

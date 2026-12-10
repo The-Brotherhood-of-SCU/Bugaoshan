@@ -641,7 +641,330 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   });
+  group('方案修读情况搜索定位', () {
+    testWidgets('1. 输入课程名关键词：命中课程并显示所属层级路径', (tester) async {
+      await _pumpPlanPage(tester, nodes: _nestedPlanNodes());
+
+      await tester.tap(find.byIcon(Icons.search));
+      await tester.pumpAndSettle();
+
+      // 未输入时给出引导文案
+      expect(find.text('输入课程名关键词查找课程，点击结果可直接定位到方案中的位置'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), '高等数学');
+      await tester.pumpAndSettle();
+
+      // 输入框里也有同样文本，这里只断言结果行
+      expect(find.widgetWithText(ListTile, '高等数学'), findsOneWidget);
+      // 层级路径正是「不确定课程属于哪个分类」时最需要的信息
+      expect(find.text('公共基础课 › 必修'), findsOneWidget);
+      expect(find.textContaining('304475020'), findsOneWidget);
+    });
+
+    testWidgets('2. 点击搜索结果：展开沿途模块并定位到方案中的课程行', (tester) async {
+      await _pumpPlanPage(tester, nodes: _nestedPlanNodes());
+
+      // 初始状态下课程被折叠的模块藏起来
+      expect(find.text('高等数学'), findsNothing);
+
+      await tester.tap(find.byIcon(Icons.search));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '高等数学');
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, '高等数学'));
+      // 退出搜索态的首帧 + 展开动画/定位延时（260ms）+ 滚动动画（300ms）
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+
+      // 搜索态退出，回到方案树
+      expect(find.byType(TextField), findsNothing);
+      expect(find.text('公共基础课 › 必修'), findsNothing);
+      // 祖先模块被展开，课程行出现在方案树中（课程代码只存在于树行）
+      expect(find.text('高等数学'), findsOneWidget);
+      expect(find.text('304475020'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('3. 无匹配时显示空态文案', (tester) async {
+      await _pumpPlanPage(tester, nodes: _nestedPlanNodes());
+
+      await tester.tap(find.byIcon(Icons.search));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '不存在的课程');
+      await tester.pumpAndSettle();
+
+      expect(find.text('未找到匹配的课程'), findsOneWidget);
+    });
+
+    testWidgets('4. 目标课程在视口之外时自动滚动到可见位置', (tester) async {
+      // 20 个根模块把目标课程挤到首屏之外
+      final nodes = <PlanCompletionNode>[];
+      for (var i = 0; i < 20; i++) {
+        nodes.add(
+          PlanCompletionNode.fromJson(
+            _categoryNodeJson(id: 'm$i', pId: '-1', name: '模块$i'),
+          ),
+        );
+        nodes.add(
+          PlanCompletionNode.fromJson(
+            _categoryNodeJson(id: 's$i', pId: 'm$i', name: '必修'),
+          ),
+        );
+        nodes.add(
+          PlanCompletionNode.fromJson(
+            _courseNodeJson(
+              id: 'c$i',
+              pId: 's$i',
+              code: '3000000$i',
+              name: '课程$i',
+              credits: '2',
+              term: '2023-2024学年秋',
+            ),
+          ),
+        );
+      }
+      nodes.add(
+        PlanCompletionNode.fromJson(
+          _categoryNodeJson(id: 'mLast', pId: '-1', name: '特殊模块'),
+        ),
+      );
+      nodes.add(
+        PlanCompletionNode.fromJson(
+          _courseNodeJson(
+            id: 'cLast',
+            pId: 'mLast',
+            code: '999999999',
+            name: '目标课程',
+            credits: '2',
+            term: '2023-2024学年秋',
+          ),
+        ),
+      );
+
+      await _pumpPlanPage(tester, nodes: nodes);
+
+      await tester.tap(find.byIcon(Icons.search));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '目标课程');
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, '目标课程'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+
+      // 视口高 600，定位后目标行必须落在可视区内
+      final dy = tester.getCenter(find.text('目标课程')).dy;
+      expect(dy, inInclusiveRange(0, 600));
+      // 首屏第一个模块已被滚出视口，证明确实发生了滚动而非恰好可见
+      expect(tester.getCenter(find.text('模块0')).dy, lessThan(0));
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('5. 搜索态下按系统返回键只退出搜索，不退出页面', (tester) async {
+      await _pumpPlanPage(tester, nodes: _nestedPlanNodes());
+
+      await tester.tap(find.byIcon(Icons.search));
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      expect(find.byType(TextField), findsNothing);
+      // 仍在方案修读情况页面上
+      expect(find.text('公共基础课'), findsOneWidget);
+    });
+
+    testWidgets('6. 多方案下进入搜索再关闭，保持当前方案页', (tester) async {
+      await _pumpPlanPage(
+        tester,
+        plans: [
+          PlanCompletionPlan(
+            id: 'p1',
+            name: '主修培养方案',
+            nodes: [PlanCompletionNode.fromJson(_rootNodeJson('主修公共课'))],
+          ),
+          PlanCompletionPlan(
+            id: 'p2',
+            name: '辅修培养方案',
+            nodes: [PlanCompletionNode.fromJson(_rootNodeJson('辅修公共课'))],
+          ),
+        ],
+      );
+
+      await tester.fling(find.byType(PageView), const Offset(-400, 0), 1000);
+      await tester.pumpAndSettle();
+      expect(find.text('2/2'), findsOneWidget);
+      expect(find.text('辅修公共课'), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.search));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pumpAndSettle();
+
+      expect(find.text('2/2'), findsOneWidget);
+      expect(find.text('辅修公共课'), findsOneWidget);
+      expect(find.text('主修公共课'), findsNothing);
+    });
+
+    testWidgets('8. 高亮结束只淡出颜色，不重建课程行', (tester) async {
+      await _pumpPlanPage(tester, nodes: _nestedPlanNodes());
+
+      await tester.tap(find.byIcon(Icons.search));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '高等数学');
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, '高等数学'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+
+      final before = tester.element(find.widgetWithText(ListTile, '高等数学'));
+      // 高亮 2 秒后清除，再走完 250ms 颜色动画
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      // 锚点 key 若随高亮状态增删，子树会被判为不同 element 而整体重建
+      expect(
+        identical(
+          before,
+          tester.element(find.widgetWithText(ListTile, '高等数学')),
+        ),
+        isTrue,
+      );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('7. 跨方案搜索：点击另一方案的结果会切换方案并定位', (tester) async {
+      await _pumpPlanPage(
+        tester,
+        plans: [
+          PlanCompletionPlan(
+            id: 'p1',
+            name: '主修培养方案',
+            nodes: [
+              PlanCompletionNode.fromJson(
+                _categoryNodeJson(id: 'm1', pId: '-1', name: '公共基础课'),
+              ),
+              PlanCompletionNode.fromJson(
+                _categoryNodeJson(id: 'm2', pId: 'm1', name: '必修'),
+              ),
+              PlanCompletionNode.fromJson(
+                _courseNodeJson(
+                  id: 'c1',
+                  pId: 'm2',
+                  code: '304475020',
+                  name: '高等数学',
+                  credits: '4',
+                  term: '2023-2024学年秋',
+                ),
+              ),
+            ],
+          ),
+          PlanCompletionPlan(
+            id: 'p2',
+            name: '辅修培养方案',
+            nodes: [
+              PlanCompletionNode.fromJson(
+                _categoryNodeJson(id: 'n1', pId: '-1', name: '辅修专业课'),
+              ),
+              PlanCompletionNode.fromJson(
+                _courseNodeJson(
+                  id: 'c9',
+                  pId: 'n1',
+                  code: '402000010',
+                  name: '概率论',
+                  credits: '3',
+                  term: '2024-2025学年春',
+                ),
+              ),
+            ],
+          ),
+        ],
+      );
+
+      expect(find.text('1/2'), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.search));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '概率论');
+      await tester.pumpAndSettle();
+      // 多方案时结果带方案名，避免同名课程难以区分
+      expect(find.textContaining('辅修培养方案'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(ListTile, '概率论'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+
+      expect(find.text('2/2'), findsOneWidget);
+      expect(find.widgetWithText(ListTile, '概率论'), findsOneWidget);
+      expect(find.text('402000010'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+  });
 }
+
+List<PlanCompletionNode> _nestedPlanNodes() => [
+  PlanCompletionNode.fromJson(
+    _categoryNodeJson(id: 'm1', pId: '-1', name: '公共基础课(最低修读学分:25)'),
+  ),
+  PlanCompletionNode.fromJson(
+    _categoryNodeJson(id: 'm2', pId: 'm1', name: '必修'),
+  ),
+  PlanCompletionNode.fromJson(
+    _courseNodeJson(
+      id: 'c1',
+      pId: 'm2',
+      code: '304475020',
+      name: '高等数学',
+      credits: '4',
+      term: '2023-2024学年秋',
+      gradeInfo: '(必修,90.0(20240107))',
+    ),
+  ),
+  PlanCompletionNode.fromJson(
+    _categoryNodeJson(id: 'm3', pId: '-1', name: '学科基础课'),
+  ),
+  PlanCompletionNode.fromJson(
+    _courseNodeJson(
+      id: 'c2',
+      pId: 'm3',
+      code: '201010010',
+      name: '大学物理',
+      credits: '3',
+      term: '2023-2024学年秋',
+    ),
+  ),
+];
+
+Map<String, dynamic> _categoryNodeJson({
+  required String id,
+  required String pId,
+  required String name,
+}) => {
+  'id': id,
+  'pId': pId,
+  'flagId': id,
+  'flagType': '001',
+  'name': name,
+  'sfwc': '否',
+  'yxxf': '0',
+  'zsxf': '10',
+};
 
 Map<String, dynamic> _rootNodeJson(String name) => {
   'id': 'root-1',

@@ -1278,6 +1278,16 @@ class AppLocalizationsEn extends AppLocalizations {
       'Too many requests, please try again later';
 
   @override
+  String get planCompletionSearchHint => 'Search course name';
+
+  @override
+  String get planCompletionSearchTip =>
+      'Enter a keyword to search courses in the training program. Tap a result to jump to its position in the program.';
+
+  @override
+  String get planCompletionSearchEmpty => 'No matching courses';
+
+  @override
   String get ccylTitle => 'Second Classroom';
 
   @override

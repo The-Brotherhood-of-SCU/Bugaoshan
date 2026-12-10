@@ -1237,6 +1237,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get planCompletionRateLimited => '请勿频繁刷新，请稍后再试';
 
   @override
+  String get planCompletionSearchHint => '搜索课程名称';
+
+  @override
+  String get planCompletionSearchTip => '输入课程名关键词查找课程，点击结果可直接定位到方案中的位置';
+
+  @override
+  String get planCompletionSearchEmpty => '未找到匹配的课程';
+
+  @override
   String get ccylTitle => '第二课堂';
 
   @override
