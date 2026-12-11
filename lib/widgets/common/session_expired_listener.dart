@@ -46,10 +46,7 @@ class _SessionExpiredListenerState extends State<SessionExpiredListener> {
         if (!mounted || _snackBar != snackBar) return;
         final rootContext = navigatorKey.currentContext;
         if (rootContext == null || !rootContext.mounted) return;
-        ScaffoldMessenger.of(rootContext)
-          ..clearSnackBars()
-          ..removeCurrentSnackBar();
-        _showSnackBar(rootContext);
+        _replaceSnackBar(rootContext);
       });
     }
     _locale = locale;
@@ -93,17 +90,21 @@ class _SessionExpiredListenerState extends State<SessionExpiredListener> {
       _handling = false;
       return;
     }
-    ScaffoldMessenger.of(context).clearSnackBars();
-    _showSnackBar(context);
+    _replaceSnackBar(context);
 
     // 冷却期 5s，防止短时间内重复弹出
     _cooldownTimer = Timer(const Duration(seconds: 5), () => _handling = false);
   }
 
-  void _showSnackBar(BuildContext context) {
+  void _replaceSnackBar(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
 
-    final controller = ScaffoldMessenger.of(context).showSnackBar(
+    // clearSnackBars 会保留正在退场的队首。过期提示必须直接成为队首，
+    // 否则登录成功时 controller.close() 无法撤下排队中的提示。
+    final messenger = ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..removeCurrentSnackBar();
+    final controller = messenger.showSnackBar(
       SnackBar(
         content: Text(l10n.sessionExpired),
         action: SnackBarAction(

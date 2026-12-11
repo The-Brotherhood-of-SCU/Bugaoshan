@@ -180,6 +180,47 @@ void main() {
       );
     });
 
+    for (final failure in [
+      TimeoutException('request timed out'),
+      http.ClientException('connection failed'),
+    ]) {
+      test('TTL 到期后 ${failure.runtimeType} 保留登录态并允许重试', () async {
+        await prefs.setInt(
+          kScuLoginTimestamp,
+          DateTime.now().millisecondsSinceEpoch ~/ 1000 - 7200,
+        );
+        var online = false;
+        http.Client newClient() => MockClient((request) async {
+          if (!online) throw failure;
+          return http.Response('{"success":true}', 200, request: request);
+        });
+        final auth = _ScriptedScuAuth(
+          prefs,
+          logger: logger,
+          cookieClientFactory: () =>
+              CookieClient(inner: newClient(), innerFactory: newClient),
+        );
+        addTearDown(auth.dispose);
+        var expiredNotified = 0;
+        auth.onSessionExpired = () => expiredNotified++;
+        await auth.init();
+        expect(auth.isExpired, isTrue);
+        expect(auth.state, AuthState.ready);
+
+        await expectLater(auth.getClient(), throwsA(same(failure)));
+
+        expect(auth.state, AuthState.ready);
+        expect(auth.accessToken, 'stale-token');
+        expect(auth.autoLoginCalls, 0);
+        expect(expiredNotified, 0);
+
+        online = true;
+        await auth.getClient();
+        expect(auth.isExpired, isFalse);
+        expect(auth.autoLoginCalls, 0);
+      });
+    }
+
     test('session/save 401 且自动登录可用时静默补登，不提示', () async {
       var sessionSaveCalls = 0;
       final inner = MockClient((request) async {

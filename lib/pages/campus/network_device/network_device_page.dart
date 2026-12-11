@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:bugaoshan/injection/injector.dart';
 import 'package:bugaoshan/l10n/app_localizations.dart';
@@ -13,6 +11,7 @@ import 'package:bugaoshan/theme_shape.dart';
 import 'package:bugaoshan/widgets/common/info_row.dart';
 import 'package:bugaoshan/widgets/common/loading_widgets.dart';
 import 'package:bugaoshan/widgets/common/login_required_widget.dart';
+import 'package:bugaoshan/widgets/common/on_demand_scu_session.dart';
 import 'package:bugaoshan/widgets/common/retryable_error_widget.dart';
 import 'package:bugaoshan/widgets/common/styled_card.dart';
 import 'package:bugaoshan/widgets/route/router_utils.dart';
@@ -25,15 +24,16 @@ class NetworkDevicePage extends StatefulWidget {
   State<NetworkDevicePage> createState() => _NetworkDevicePageState();
 }
 
-class _NetworkDevicePageState extends State<NetworkDevicePage> {
+class _NetworkDevicePageState extends State<NetworkDevicePage>
+    with OnDemandScuSession<NetworkDevicePage> {
   bool _privacyHidden = true;
 
   @override
-  void initState() {
-    super.initState();
-    // 进入页面才建立微服务会话并取数：启动阶段不再预热。
-    unawaited(getIt<NetworkDeviceProvider>().ensureSession());
-    unawaited(getIt<UserInfoProvider>().ensureLoaded());
+  Future<void> ensureOnDemandSession() async {
+    await Future.wait<void>([
+      getIt<NetworkDeviceProvider>().ensureSession(),
+      getIt<UserInfoProvider>().ensureLoaded(),
+    ]);
   }
 
   @override

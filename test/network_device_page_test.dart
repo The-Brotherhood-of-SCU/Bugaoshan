@@ -1,8 +1,11 @@
 import 'package:bugaoshan/injection/injector.dart';
 import 'package:bugaoshan/l10n/app_localizations.dart';
+import 'package:bugaoshan/models/passpoint.dart';
 import 'package:bugaoshan/pages/campus/network_device/network_device_page.dart';
+import 'package:bugaoshan/pages/campus/passpoint/passpoint_page.dart';
 import 'package:bugaoshan/providers/app_config_provider.dart';
 import 'package:bugaoshan/providers/network_device_provider.dart';
+import 'package:bugaoshan/providers/passpoint_provider.dart';
 import 'package:bugaoshan/providers/scu_auth_provider.dart';
 import 'package:bugaoshan/providers/user_info_provider.dart';
 import 'package:bugaoshan/widgets/common/info_row.dart';
@@ -23,6 +26,8 @@ void main() {
   const studentId = '202012345678';
   const email = 'zhang@example.com';
   const phone = '13812345678';
+  late _FakeNetworkDeviceProvider devices;
+  late _FakeUserInfoProvider userInfo;
 
   setUp(() async {
     await getIt.reset();
@@ -31,10 +36,10 @@ void main() {
     final appConfig = AppConfigProvider(prefs);
     await appConfig.init();
     getIt.registerSingleton<AppConfigProvider>(appConfig);
-    getIt.registerSingleton<UserInfoProvider>(_FakeUserInfoProvider());
-    getIt.registerSingleton<NetworkDeviceProvider>(
-      _FakeNetworkDeviceProvider(),
-    );
+    userInfo = _FakeUserInfoProvider();
+    devices = _FakeNetworkDeviceProvider();
+    getIt.registerSingleton<UserInfoProvider>(userInfo);
+    getIt.registerSingleton<NetworkDeviceProvider>(devices);
   });
 
   tearDown(() async {
@@ -42,19 +47,23 @@ void main() {
   });
 
   /// 登录态属于各用例的前置条件，必须在挂载页面前注册。
-  Future<void> pumpPage(WidgetTester tester, {bool loggedIn = true}) async {
-    getIt.registerSingleton<ScuAuthProvider>(
-      _FakeScuAuthProvider(loggedIn: loggedIn),
-    );
+  Future<_FakeScuAuthProvider> pumpPage(
+    WidgetTester tester, {
+    bool loggedIn = true,
+    Widget page = const NetworkDevicePage(),
+  }) async {
+    final auth = _FakeScuAuthProvider(loggedIn);
+    getIt.registerSingleton<ScuAuthProvider>(auth);
     await tester.pumpWidget(
       MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         locale: const Locale('zh'),
-        home: const NetworkDevicePage(),
+        home: page,
       ),
     );
     await tester.pumpAndSettle();
+    return auth;
   }
 
   testWidgets('隐私开关只有一处，且位于姓名行行尾', (tester) async {
@@ -118,15 +127,66 @@ void main() {
     expect(find.byIcon(Icons.visibility_outlined), findsNothing);
     expect(find.byIcon(Icons.refresh), findsOneWidget);
   });
+
+  testWidgets('已打开的设备页在登录后补认证，卸载后不再取数', (tester) async {
+    final auth = await pumpPage(tester, loggedIn: false);
+    final deviceCallsBeforeLogin = devices.ensureSessionCalls;
+    final infoCallsBeforeLogin = userInfo.ensureLoadedCalls;
+    final pageState = tester.state(find.byType(NetworkDevicePage));
+
+    auth.loggedIn = true;
+    await tester.pumpAndSettle();
+    expect(tester.state(find.byType(NetworkDevicePage)), same(pageState));
+    expect(devices.ensureSessionCalls, deviceCallsBeforeLogin + 1);
+    expect(userInfo.ensureLoadedCalls, infoCallsBeforeLogin + 1);
+    expect(deviceCallsBeforeLogin, 0);
+    expect(infoCallsBeforeLogin, 0);
+
+    // 登录收尾也会再通知一次，但 ready → ready 不重复取数。
+    auth.loggedIn = true;
+    await tester.pumpAndSettle();
+    expect(devices.ensureSessionCalls, 1);
+    expect(userInfo.ensureLoadedCalls, 1);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    auth.loggedIn = false;
+    auth.loggedIn = true;
+    await tester.pump();
+    expect(devices.ensureSessionCalls, 1);
+    expect(userInfo.ensureLoadedCalls, 1);
+  });
+
+  testWidgets('已打开的无感认证页在登录后只补本页会话', (tester) async {
+    final passpoint = _FakePasspointProvider();
+    getIt.registerSingleton<PasspointProvider>(passpoint);
+    final auth = await pumpPage(
+      tester,
+      loggedIn: false,
+      page: const PasspointPage(),
+    );
+    final callsBeforeLogin = passpoint.ensureSessionCalls;
+
+    auth.loggedIn = true;
+    await tester.pumpAndSettle();
+    expect(passpoint.ensureSessionCalls, callsBeforeLogin + 1);
+    expect(callsBeforeLogin, 0);
+    expect(devices.ensureSessionCalls, 0);
+    expect(userInfo.ensureLoadedCalls, 0);
+  });
 }
 
 class _FakeScuAuthProvider extends ChangeNotifier implements ScuAuthProvider {
-  _FakeScuAuthProvider({this.loggedIn = true});
+  _FakeScuAuthProvider(this._loggedIn);
 
-  final bool loggedIn;
+  bool _loggedIn;
+
+  set loggedIn(bool value) {
+    _loggedIn = value;
+    notifyListeners();
+  }
 
   @override
-  bool get isLoggedIn => loggedIn;
+  bool get isLoggedIn => _loggedIn;
 
   @override
   bool get isAutoLoggingIn => false;
@@ -136,6 +196,8 @@ class _FakeScuAuthProvider extends ChangeNotifier implements ScuAuthProvider {
 }
 
 class _FakeUserInfoProvider extends ChangeNotifier implements UserInfoProvider {
+  int ensureLoadedCalls = 0;
+
   @override
   Map<String, dynamic>? get profile => {
     'realname': '张三',
@@ -147,7 +209,9 @@ class _FakeUserInfoProvider extends ChangeNotifier implements UserInfoProvider {
   };
 
   @override
-  Future<void> ensureLoaded() async {}
+  Future<void> ensureLoaded() async {
+    ensureLoadedCalls++;
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -155,6 +219,8 @@ class _FakeUserInfoProvider extends ChangeNotifier implements UserInfoProvider {
 
 class _FakeNetworkDeviceProvider extends ChangeNotifier
     implements NetworkDeviceProvider {
+  int ensureSessionCalls = 0;
+
   @override
   List<Map<String, dynamic>> get devices => const [];
 
@@ -171,7 +237,37 @@ class _FakeNetworkDeviceProvider extends ChangeNotifier
   Future<void> ensureDevices() async {}
 
   @override
-  Future<void> ensureSession() async {}
+  Future<void> ensureSession() async {
+    ensureSessionCalls++;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakePasspointProvider extends ChangeNotifier
+    implements PasspointProvider {
+  int ensureSessionCalls = 0;
+
+  @override
+  List<PasspointDevice> get devices => const [];
+
+  @override
+  PasspointUserInfo? get userInfo => null;
+
+  @override
+  PasspointLoadState get state => PasspointLoadState.loaded;
+
+  @override
+  bool get isAdding => false;
+
+  @override
+  Future<void> refresh() async {}
+
+  @override
+  Future<void> ensureSession() async {
+    ensureSessionCalls++;
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

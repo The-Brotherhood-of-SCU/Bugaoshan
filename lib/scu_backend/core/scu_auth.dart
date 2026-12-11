@@ -534,7 +534,12 @@ class ScuAuth extends ChangeNotifier {
       // 已登出时不覆盖状态，避免登出被飞行中的刷新撤销；
       // 网络类失败也不覆盖——它不是鉴权失败，保持 ready 让页面按「网络错误 + 重试」处理，
       // 而不是把一次超时显示成「请重新登录」。
-      if (_authEpoch == epoch && e is! ServiceException) {
+      // CookieClient 的超时和 HTTP 客户端异常会原样上抛。
+      final isNetworkFailure =
+          e is ServiceException ||
+          e is TimeoutException ||
+          e is http.ClientException;
+      if (_authEpoch == epoch && !isNetworkFailure) {
         state = AuthState.error;
       }
 
