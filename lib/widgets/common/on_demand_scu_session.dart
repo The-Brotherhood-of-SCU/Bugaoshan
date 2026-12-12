@@ -2,12 +2,14 @@ import 'dart:async';
 
 import 'package:bugaoshan/injection/injector.dart';
 import 'package:bugaoshan/providers/scu_auth_provider.dart';
+import 'package:bugaoshan/widgets/route/popup_context.dart';
 import 'package:flutter/widgets.dart';
 
-/// 只为已打开的页面加载会话：进入时已登录，或停留期间登录成功。
+/// 每次登录后，页面首次位于前台时加载会话。被其他路由覆盖时等返回再加载。
 mixin OnDemandScuSession<T extends StatefulWidget> on State<T> {
   late final _scuAuth = getIt<ScuAuthProvider>();
-  late bool _wasLoggedIn;
+  bool _isCurrent = false;
+  bool _requestedForLogin = false;
   bool _loadScheduled = false;
 
   Future<void> ensureOnDemandSession();
@@ -15,31 +17,37 @@ mixin OnDemandScuSession<T extends StatefulWidget> on State<T> {
   @override
   void initState() {
     super.initState();
-    _wasLoggedIn = _scuAuth.isLoggedIn;
-    _scuAuth.addListener(_onScuLoginChanged);
-    if (_wasLoggedIn) _scheduleSessionLoad();
+    _scuAuth.addListener(_maybeLoadSession);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 宽屏下功能页在弹窗的嵌套导航器中，登录页则由根导航器打开。
+    _isCurrent =
+        ModalRoute.isCurrentOf(context) != false &&
+        PopupContext.of(context)?.isCurrent != false;
+    _maybeLoadSession();
   }
 
   @override
   void dispose() {
-    _scuAuth.removeListener(_onScuLoginChanged);
+    _scuAuth.removeListener(_maybeLoadSession);
     super.dispose();
   }
 
-  void _onScuLoginChanged() {
-    final loggedIn = _scuAuth.isLoggedIn;
-    final becameLoggedIn = loggedIn && !_wasLoggedIn;
-    _wasLoggedIn = loggedIn;
-    if (becameLoggedIn) _scheduleSessionLoad();
-  }
-
-  void _scheduleSessionLoad() {
-    if (_loadScheduled) return;
+  void _maybeLoadSession() {
+    if (!_scuAuth.isLoggedIn) {
+      _requestedForLogin = false;
+      return;
+    }
+    if (!_isCurrent || _requestedForLogin || _loadScheduled) return;
     _loadScheduled = true;
     // 等本帧的认证边界重建完成，避免在 build 中通知共享 Provider 的监听者。
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadScheduled = false;
-      if (!mounted || !_scuAuth.isLoggedIn) return;
+      if (!mounted || !_isCurrent || !_scuAuth.isLoggedIn) return;
+      _requestedForLogin = true;
       unawaited(ensureOnDemandSession());
     });
   }

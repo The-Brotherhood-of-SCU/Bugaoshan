@@ -31,7 +31,7 @@ class _NetworkDevicePageState extends State<NetworkDevicePage>
   @override
   Future<void> ensureOnDemandSession() async {
     await Future.wait<void>([
-      getIt<NetworkDeviceProvider>().ensureSession(),
+      getIt<NetworkDeviceProvider>().ensureLoaded(),
       getIt<UserInfoProvider>().ensureLoaded(),
     ]);
   }

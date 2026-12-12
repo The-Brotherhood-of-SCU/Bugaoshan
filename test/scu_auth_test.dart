@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show HandshakeException;
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -183,6 +184,7 @@ void main() {
     for (final failure in [
       TimeoutException('request timed out'),
       http.ClientException('connection failed'),
+      const HandshakeException('TLS handshake failed'),
     ]) {
       test('TTL 到期后 ${failure.runtimeType} 保留登录态并允许重试', () async {
         await prefs.setInt(

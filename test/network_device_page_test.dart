@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bugaoshan/injection/injector.dart';
 import 'package:bugaoshan/l10n/app_localizations.dart';
 import 'package:bugaoshan/models/passpoint.dart';
@@ -9,6 +11,7 @@ import 'package:bugaoshan/providers/passpoint_provider.dart';
 import 'package:bugaoshan/providers/scu_auth_provider.dart';
 import 'package:bugaoshan/providers/user_info_provider.dart';
 import 'package:bugaoshan/widgets/common/info_row.dart';
+import 'package:bugaoshan/widgets/route/router_utils.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -56,6 +59,7 @@ void main() {
     getIt.registerSingleton<ScuAuthProvider>(auth);
     await tester.pumpWidget(
       MaterialApp(
+        navigatorKey: navigatorKey,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         locale: const Locale('zh'),
@@ -130,14 +134,14 @@ void main() {
 
   testWidgets('已打开的设备页在登录后补认证，卸载后不再取数', (tester) async {
     final auth = await pumpPage(tester, loggedIn: false);
-    final deviceCallsBeforeLogin = devices.ensureSessionCalls;
+    final deviceCallsBeforeLogin = devices.ensureLoadedCalls;
     final infoCallsBeforeLogin = userInfo.ensureLoadedCalls;
     final pageState = tester.state(find.byType(NetworkDevicePage));
 
     auth.loggedIn = true;
     await tester.pumpAndSettle();
     expect(tester.state(find.byType(NetworkDevicePage)), same(pageState));
-    expect(devices.ensureSessionCalls, deviceCallsBeforeLogin + 1);
+    expect(devices.ensureLoadedCalls, deviceCallsBeforeLogin + 1);
     expect(userInfo.ensureLoadedCalls, infoCallsBeforeLogin + 1);
     expect(deviceCallsBeforeLogin, 0);
     expect(infoCallsBeforeLogin, 0);
@@ -145,14 +149,14 @@ void main() {
     // 登录收尾也会再通知一次，但 ready → ready 不重复取数。
     auth.loggedIn = true;
     await tester.pumpAndSettle();
-    expect(devices.ensureSessionCalls, 1);
+    expect(devices.ensureLoadedCalls, 1);
     expect(userInfo.ensureLoadedCalls, 1);
 
     await tester.pumpWidget(const SizedBox.shrink());
     auth.loggedIn = false;
     auth.loggedIn = true;
     await tester.pump();
-    expect(devices.ensureSessionCalls, 1);
+    expect(devices.ensureLoadedCalls, 1);
     expect(userInfo.ensureLoadedCalls, 1);
   });
 
@@ -170,9 +174,56 @@ void main() {
     await tester.pumpAndSettle();
     expect(passpoint.ensureSessionCalls, callsBeforeLogin + 1);
     expect(callsBeforeLogin, 0);
-    expect(devices.ensureSessionCalls, 0);
+    expect(devices.ensureLoadedCalls, 0);
     expect(userInfo.ensureLoadedCalls, 0);
   });
+
+  for (final size in [const Size(400, 850), const Size(1280, 900)]) {
+    testWidgets('设备页进入无感认证后登录，返回才加载下层页面（$size）', (tester) async {
+      await tester.binding.setSurfaceSize(size);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final passpoint = _FakePasspointProvider();
+      getIt.registerSingleton<PasspointProvider>(passpoint);
+      final auth = await pumpPage(tester, loggedIn: false);
+
+      await tester.tap(find.byIcon(Icons.wifi_password_outlined));
+      await tester.pumpAndSettle();
+      expect(find.byType(PasspointPage), findsOneWidget);
+      // 登录页在根导航器上。宽屏下无感认证页位于弹窗自己的导航器中。
+      final root = navigatorKey.currentState!;
+      unawaited(
+        root.push<void>(MaterialPageRoute(builder: (_) => const Scaffold())),
+      );
+      await tester.pumpAndSettle();
+      auth.loggedIn = true;
+      await tester.pumpAndSettle();
+      expect(passpoint.ensureSessionCalls, 0);
+      expect(devices.ensureLoadedCalls, 0);
+      expect(userInfo.ensureLoadedCalls, 0);
+
+      root.pop();
+      await tester.pumpAndSettle();
+      expect(passpoint.ensureSessionCalls, 1);
+      expect(devices.ensureLoadedCalls, 0);
+      expect(userInfo.ensureLoadedCalls, 0);
+
+      root.pop();
+      await tester.pumpAndSettle();
+      expect(devices.ensureLoadedCalls, 1);
+      expect(userInfo.ensureLoadedCalls, 1);
+      expect(passpoint.ensureSessionCalls, 1);
+
+      // 同一登录期间再次覆盖、返回，不重复发起加载。
+      unawaited(
+        root.push<void>(MaterialPageRoute(builder: (_) => const Scaffold())),
+      );
+      await tester.pumpAndSettle();
+      root.pop();
+      await tester.pumpAndSettle();
+      expect(devices.ensureLoadedCalls, 1);
+      expect(userInfo.ensureLoadedCalls, 1);
+    });
+  }
 }
 
 class _FakeScuAuthProvider extends ChangeNotifier implements ScuAuthProvider {
@@ -219,7 +270,7 @@ class _FakeUserInfoProvider extends ChangeNotifier implements UserInfoProvider {
 
 class _FakeNetworkDeviceProvider extends ChangeNotifier
     implements NetworkDeviceProvider {
-  int ensureSessionCalls = 0;
+  int ensureLoadedCalls = 0;
 
   @override
   List<Map<String, dynamic>> get devices => const [];
@@ -234,11 +285,8 @@ class _FakeNetworkDeviceProvider extends ChangeNotifier
   Future<void> refresh() async {}
 
   @override
-  Future<void> ensureDevices() async {}
-
-  @override
-  Future<void> ensureSession() async {
-    ensureSessionCalls++;
+  Future<void> ensureLoaded() async {
+    ensureLoadedCalls++;
   }
 
   @override
