@@ -162,6 +162,47 @@ void main() {
     provider.dispose();
   });
 
+  test('ensureSession 在线上服务未就绪时先认证再加载', () async {
+    final api = _ControllablePasspointApi();
+    final newServiceAuth = _FakeNewServiceAuth(false);
+    final provider = PasspointProvider(
+      api,
+      newServiceAuth,
+      _FakeScuAuth(AuthState.ready),
+    );
+
+    final request = provider.ensureSession();
+    await Future<void>.delayed(Duration.zero);
+
+    expect(newServiceAuth.ensureCalls, 1);
+    expect(api.deviceRequests, hasLength(1));
+
+    api.completeDevices(const []);
+    await request;
+    expect(provider.state, PasspointLoadState.loaded);
+    provider.dispose();
+  });
+
+  test('ensureSession 认证被拒时落 sessionExpired，不发业务请求', () async {
+    final api = _ControllablePasspointApi();
+    final newServiceAuth = _FakeNewServiceAuth(
+      false,
+      ensureError: const UnauthenticatedException(),
+    );
+    final provider = PasspointProvider(
+      api,
+      newServiceAuth,
+      _FakeScuAuth(AuthState.ready),
+    );
+
+    await provider.ensureSession();
+
+    expect(api.deviceRequests, isEmpty);
+    expect(provider.state, PasspointLoadState.error);
+    expect(provider.error, LoadErrorType.sessionExpired);
+    provider.dispose();
+  });
+
   test(
     'does not fetch until both SCU and newservice sessions are ready',
     () async {
@@ -206,6 +247,31 @@ void main() {
     provider.dispose();
   });
 
+  test('refresh 在会话未就绪时先补认证，不会静默回到 idle', () async {
+    final api = _ControllablePasspointApi();
+    final newServiceAuth = _FakeNewServiceAuth(
+      false,
+      ensureError: TimeoutException('连接超时'),
+    );
+    final provider = PasspointProvider(
+      api,
+      newServiceAuth,
+      _FakeScuAuth(AuthState.ready),
+    );
+
+    await provider.refresh();
+
+    expect(newServiceAuth.ensureCalls, 1);
+    expect(api.deviceRequests, isEmpty);
+    expect(provider.state, PasspointLoadState.error);
+    expect(
+      provider.error,
+      campusNetworkErrorType(LoadErrorType.networkError),
+      reason: '夜间口径会把网络错误改写为「需校园网」，不能断言原始枚举',
+    );
+    provider.dispose();
+  });
+
   test('logout clears devices and ignores an in-flight result', () async {
     final api = _ControllablePasspointApi();
     final scuAuth = _FakeScuAuth(AuthState.ready);
@@ -230,12 +296,24 @@ void main() {
 }
 
 class _FakeNewServiceAuth extends ChangeNotifier implements NewServiceAuth {
-  _FakeNewServiceAuth(this._ready);
+  _FakeNewServiceAuth(this._ready, {this.ensureError});
 
   bool _ready;
 
+  /// 非空时 [ensureAuthenticated] 抛出该异常。
+  Object? ensureError;
+  int ensureCalls = 0;
+
   @override
   bool get isReady => _ready;
+
+  @override
+  Future<void> ensureAuthenticated() async {
+    ensureCalls++;
+    final error = ensureError;
+    if (error != null) throw error;
+    setReady(true);
+  }
 
   void setReady(bool ready) {
     _ready = ready;

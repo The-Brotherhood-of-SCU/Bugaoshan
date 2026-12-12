@@ -11,6 +11,7 @@ import 'package:bugaoshan/theme_shape.dart';
 import 'package:bugaoshan/widgets/common/info_row.dart';
 import 'package:bugaoshan/widgets/common/loading_widgets.dart';
 import 'package:bugaoshan/widgets/common/login_required_widget.dart';
+import 'package:bugaoshan/widgets/common/on_demand_scu_session.dart';
 import 'package:bugaoshan/widgets/common/retryable_error_widget.dart';
 import 'package:bugaoshan/widgets/common/styled_card.dart';
 import 'package:bugaoshan/widgets/route/router_utils.dart';
@@ -28,8 +29,13 @@ class PasspointPage extends StatefulWidget {
   State<PasspointPage> createState() => _PasspointPageState();
 }
 
-class _PasspointPageState extends State<PasspointPage> {
+class _PasspointPageState extends State<PasspointPage>
+    with OnDemandScuSession<PasspointPage> {
   bool _privacyHidden = true;
+
+  @override
+  Future<void> ensureOnDemandSession() =>
+      getIt<PasspointProvider>().ensureSession();
 
   @override
   Widget build(BuildContext context) {

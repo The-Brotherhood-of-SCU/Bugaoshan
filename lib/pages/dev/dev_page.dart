@@ -12,6 +12,7 @@ import 'package:bugaoshan/pages/dev/changelog/changelog_tile.dart';
 import 'package:bugaoshan/pages/dev/environment_info_tile.dart';
 import 'package:bugaoshan/pages/dev/probe_tile.dart';
 import 'package:bugaoshan/pages/dev/log_stress_tile.dart';
+import 'package:bugaoshan/pages/dev/auth_expiry_tile.dart';
 import 'package:bugaoshan/pages/dev/update_card.dart';
 import 'package:bugaoshan/pages/dev/wizard_reset_tile.dart';
 import 'package:bugaoshan/providers/app_config_provider.dart';
@@ -148,6 +149,7 @@ class _DevPageState extends State<DevPage> {
       const LogTile(),
       const LogPersistenceTile(),
       if (kDebugMode) const LogStressTile(),
+      const AuthExpiryTile(),
       const ProbeTile(),
       const UiTile(),
       const ChangelogTile(),

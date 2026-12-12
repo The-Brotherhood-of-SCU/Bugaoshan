@@ -97,11 +97,71 @@ class PasspointProvider extends ChangeNotifier {
 
   bool get _canLoad => _scuAuth.isReady && _auth.isReady;
 
+  /// 进入页面时调用：确保线上服务会话后就绪并加载。
+  ///
+  /// 启动阶段不再预热子系统，因此本方法承担首次认证职责；
+  /// 已就绪时等价于 [ensureLoaded]（幂等）。
+  Future<void> ensureSession() async {
+    if (_canLoad) {
+      await ensureLoaded();
+      return;
+    }
+    if (!_scuAuth.isReady) {
+      _state = PasspointLoadState.error;
+      _error = LoadErrorType.sessionExpired;
+      notifyListeners();
+      return;
+    }
+
+    _state = PasspointLoadState.loading;
+    _error = null;
+    notifyListeners();
+
+    try {
+      await _auth.ensureAuthenticated();
+    } on UnauthenticatedException catch (logError, logStackTrace) {
+      AppLog.e(
+        _tag,
+        'ensureSession 失败',
+        error: logError,
+        stackTrace: logStackTrace,
+      );
+      _state = PasspointLoadState.error;
+      _error = LoadErrorType.sessionExpired;
+      notifyListeners();
+      return;
+    } catch (logError, logStackTrace) {
+      AppLog.e(
+        _tag,
+        'ensureSession 失败',
+        error: logError,
+        stackTrace: logStackTrace,
+      );
+      _state = PasspointLoadState.error;
+      _error = campusNetworkErrorType(LoadErrorType.networkError);
+      notifyListeners();
+      return;
+    }
+
+    await _load(force: false);
+  }
+
   /// 若当前会话已有数据则复用；显式下拉刷新请使用 [refresh]。
   Future<void> ensureLoaded() => _load(force: false);
 
   /// 重新请求设备列表与账户信息。并发刷新合并为同一个请求。
-  Future<void> refresh() => _load(force: true);
+  /// 重新请求设备列表。并发刷新合并为同一个请求。
+  ///
+  /// 会话未就绪时必须先补认证：[_load] 在 `_canLoad == false` 分支只清空状态
+  /// 并立即返回，页面会停在 loading 且没有任何错误出口——断网时用户点重试
+  /// 就永远转圈。
+  Future<void> refresh() async {
+    if (!_canLoad) {
+      await ensureSession();
+      return;
+    }
+    await _load(force: true);
+  }
 
   Future<void> _load({required bool force}) {
     if (!_canLoad) {

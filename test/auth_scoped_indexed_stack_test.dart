@@ -73,6 +73,38 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('content-page-1'), findsOneWidget);
   });
+  testWidgets('只构建当前页与切换中的上一页，未访问的页不初始化', (tester) async {
+    final selectedIndex = ValueNotifier<int>(0);
+    final built = <String>[];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ValueListenableBuilder<int>(
+          valueListenable: selectedIndex,
+          builder: (context, index, _) {
+            return AuthScopedIndexedStack(
+              authListenable: ValueNotifier<bool>(true),
+              isAuthenticated: () => true,
+              visibleIds: const ['page-1', 'page-2', 'page-3'],
+              selectedIndex: index,
+              pageBuilder: (id) {
+                built.add(id);
+                return Text('content-$id');
+              },
+            );
+          },
+        ),
+      ),
+    );
+
+    expect(built, ['page-1']);
+
+    selectedIndex.value = 1;
+    await tester.pumpAndSettle();
+
+    expect(built, ['page-1', 'page-2']);
+    expect(built, isNot(contains('page-3')));
+  });
 }
 
 class _LifecycleProbe extends StatefulWidget {

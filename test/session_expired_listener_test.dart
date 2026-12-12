@@ -2,9 +2,11 @@ import 'package:bugaoshan/injection/injector.dart';
 import 'package:bugaoshan/l10n/app_localizations.dart';
 import 'package:bugaoshan/scu_backend/core/scu_auth.dart';
 import 'package:bugaoshan/utils/app_logger.dart';
+import 'package:bugaoshan/utils/storage_keys.dart';
 import 'package:bugaoshan/widgets/common/session_expired_listener.dart';
 import 'package:bugaoshan/widgets/route/router_utils.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -83,7 +85,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('尚在队列中的过期提示也使用切换后的语言', (tester) async {
+  testWidgets('替换其他提示后的过期提示也使用切换后的语言', (tester) async {
     await tester.pumpWidget(buildApp());
     final messenger = ScaffoldMessenger.of(navigatorKey.currentContext!);
     messenger.showSnackBar(const SnackBar(content: Text('previous notice')));
@@ -116,6 +118,47 @@ void main() {
     expect(find.text('Session expired'), findsNothing);
     expect(find.text('登录会话已过期'), findsNothing);
 
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('登录成功（未经提示按钮）后立即撤下过期提示', (tester) async {
+    await tester.pumpWidget(buildApp());
+    auth.onSessionExpired!();
+    await tester.pumpAndSettle();
+    expect(find.text('登录会话已过期'), findsOneWidget);
+
+    // 用户从「我的」页面或后台静默补登完成登录，而非点击提示上的按钮。
+    FlutterSecureStorage.setMockInitialValues({
+      kScuAccessToken: 'restored-token',
+    });
+    await auth.init();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SnackBar), findsNothing);
+    expect(find.text('登录会话已过期'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('其他提示退场前登录也能撤下过期提示，保留后续通知', (tester) async {
+    await tester.pumpWidget(buildApp());
+    final messenger = ScaffoldMessenger.of(navigatorKey.currentContext!);
+    messenger.showSnackBar(const SnackBar(content: Text('previous notice')));
+    await tester.pumpAndSettle();
+    expect(find.text('previous notice'), findsOneWidget);
+
+    auth.onSessionExpired!();
+    messenger.showSnackBar(const SnackBar(content: Text('another notice')));
+    // 不推进动画：登录完成时旧版的过期提示还排在 previous notice 后面。
+    FlutterSecureStorage.setMockInitialValues({
+      kScuAccessToken: 'restored-token',
+    });
+    await auth.init();
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('登录会话已过期'), findsNothing);
+    expect(find.text('another notice'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
