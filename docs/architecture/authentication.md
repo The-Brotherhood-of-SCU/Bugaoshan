@@ -245,7 +245,7 @@ flowchart TD
     R --> RB[清根 client，尝试用现有 token 重新 bindSession]
     RB -->|成功| READY[更新时间并进入 ready，登录 0 次]
     RB -->|401 / invalid_token| AUTO[保存的凭据 + OCR 自动登录]
-    RB -->|超时 / 5xx / 网关| NETERR[原样抛 ServiceException]
+    RB -->|超时 / 连接异常 / 5xx| NETERR[保留登录态，原样抛错]
     AUTO -->|成功| READY
     AUTO -->|失败或开关关闭| EXPIRED[进入 expired]
     EXPIRED --> NOTICE[onSessionExpired]
@@ -257,7 +257,7 @@ flowchart TD
 失败必须分类，这是「无谓登录」的主要来源：
 
 - **401 / `invalid_token`**：服务端明确拒绝 —— 允许静默补登。
-- **超时 / 5xx / 网关错误**：网络问题 —— 不登录（登录同样会失败），不置 `expired`，原样抛 `ServiceException` 让页面显示「网络错误 + 重试」。`_synchronizedRefresh` 在这类异常下也不把状态降级为 `error`，避免一次超时被 UI 显示成「请重新登录」。
+- **超时 / 连接异常 / 5xx** 时保留根登录态，原样抛出 `TimeoutException`、`http.ClientException`、`TlsException`（含 `HandshakeException`）或 `ServiceException`，由页面提示网络错误并提供重试。TLS 握手失败仍会中止请求，不触发静默补登。
 
 当前只有刷新链会发起自动登录：`ScuAuth.autoLogin()`，由 `_doRefresh` 在服务端明确拒绝凭证时调用，门槛统一在 `ScuAuth.isAutoLoginEnabled()`（自动登录开关 + 已保存凭据）。
 
@@ -423,7 +423,11 @@ token + userId + scuPrincipal
 
 `UserInfoProvider` 用 request generation 丢弃退出登录或新一轮请求之前产生的旧结果，并串行持久化用户信息。它在 `wfw` 的 unknown→ready 边沿仍会取数，用于「会话静默失效后重建」的补拉；但首次加载不再依赖启动预热。
 
-`NetworkDeviceProvider`、`PasspointProvider`、`ZhhqRepairProvider` 采用同一形态：页面 `initState` 调用 `ensureSession()`，内部先 `ensureAuthenticated()` 再加载，失败区分 `sessionExpired` 与 `networkError`。它们保留 ready 边沿监听，用于会话重建后的自动补拉。
+校园网设备页和无感认证页通过 `OnDemandScuSession` 监听登录态和路由变化。每次登录后，页面首次处于前台时才触发加载。宽屏下还要检查外层弹窗是否位于前台。从设备页进入无感认证再登录时，先调用 `PasspointProvider.ensureSession()`，返回设备页后再加载设备和个人资料。
+
+`NetworkDeviceProvider.ensureLoaded()` 在微服务会话就绪且列表已加载时复用缓存，`refresh()` 主动重新查询。两个入口共用同一个加载任务，按需完成微服务认证和设备查询。重连失败时页面可重试，成功时只查询一次。Provider 只监听根登录态，失效或登出时清空缓存并忽略旧请求的结果。其他功能建立微服务会话不会触发设备查询。
+
+报修页仍在进入时触发认证，由 API 层在取数时补建缺失的后勤会话。设备页、无感认证页和报修页的 Provider 均区分登录失效（`sessionExpired`）与网络错误（`networkError`），供页面选择登录引导或重试提示。
 
 `ZhjwAuth` 目前没有独立 ready 属性，教务功能主要由用户操作触发并在请求时认证。`PayAppAuth`、`FitnessAuth` 暴露 `isReady`，但业务请求仍须经 `getClient()`。
 
