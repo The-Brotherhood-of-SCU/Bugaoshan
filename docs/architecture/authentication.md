@@ -22,7 +22,7 @@
 设计目标：
 
 1. 根认证与子系统认证职责分离。
-2. 无依赖子系统并发预热，单个后端故障不阻塞登录和其他功能。
+2. 子系统按需认证：无依赖的模块可并发批量认证（手动触发），单个后端故障不阻塞登录和其他功能。
 3. 子系统会话按需自愈，每个认证恢复边界最多自动重放一次。
 4. 并发请求共享同一次根刷新或子系统登录，避免认证风暴。
 5. 切换账号或退出登录后，旧异步任务不能恢复旧会话或写回敏感数据。
@@ -46,7 +46,7 @@ flowchart TB
     end
 
     subgraph L2["L2 子系统认证"]
-        AC["AuthCoordinator<br/>依赖调度与后台预热"]
+        AC["AuthCoordinator<br/>依赖调度与批量认证"]
         ZA[ZhjwAuth]
         WA[WfwAuth]
         PA[PayAppAuth]
@@ -95,7 +95,7 @@ flowchart TB
 | L1 | Provider | 有状态 | 管理 UI 数据、加载和错误状态；在需要时监听 L2 就绪状态 |
 | L1 | API Service | 无认证状态 | 执行业务 HTTP、解析响应、识别会话过期、调用对应 L2 Auth 并有限重试 |
 | L2 | `SubsystemAuth` 实现 | 有状态 | 建立和缓存本子系统 session/token，声明真实的 L2 前置依赖 |
-| L2 | `AuthCoordinator` | 单轮任务状态 | 并发预热 L2 模块、等待各自依赖、隔离失败、检测依赖环 |
+| L2 | `AuthCoordinator` | 单轮任务状态 | 显式批量认证 L2 模块、等待各自依赖、隔离失败、检测依赖环 |
 | L3 | `ScuAuth` | 有状态 | SCU 密码登录、根 token、当前账号、统一认证 session、TTL 与自动续期 |
 
 依赖方向固定为：
@@ -167,7 +167,7 @@ WFW 首页也不能用来预热：它匿名访问直接返回 200 并下发匿�
 
 ## 4. AuthCoordinator 调度
 
-[`AuthCoordinator`](../../lib/scu_backend/core/auth_coordinator.dart) 在统一认证成功后进行尽力而为的后台预热：
+[`AuthCoordinator`](../../lib/scu_backend/core/auth_coordinator.dart) 是**显式的批量认证工具，不参与启动链路**。启动阶段不预热任何子系统：用户进入某个功能时，该功能自己调用对应 Auth 的 `ensureAuthenticated()`。
 
 ```text
 zhjw + wfw + fitness + ccyl   concurrently
@@ -180,17 +180,12 @@ zhjw + wfw + fitness + ccyl   concurrently
 调度规则：
 
 1. `warmUpAll()` 自身是 single-flight；同一轮并发调用共享 `_warmUpFuture`。
-2. 某模块失败时记录日志并返回失败结果，不向 `warmUpAll()` 调用方抛出。
+2. 某模块失败时记录日志并返回失败结果，不向 `warmUpAll()` 调用方抛出，也**不做定时补热**——重试由使用点的 `ensureAuthenticated()` 决定。
 3. 只有依赖该模块的下游会跳过，其他分支继续运行。
 4. 递归路径中发现同一模块时视为依赖环，该分支失败并记录日志。
-5. `invalidateAll()` 清除预热 Future，并调用每个模块的 `invalidate()`。
+5. `invalidateAll()` 清除预热 Future，并调用每个模块的 `invalidate()`；登出时由 `ScuAuthProvider.logout()` 调用，覆盖全部注册模块（包括从不预热的模块），避免旧账号会话残留。
 
-预热入口有两个：
-
-- [`ScuAuthProvider.login()`](../../lib/providers/scu_auth_provider.dart)：用户登录成功后通过 `unawaited` 启动，登录页不等待慢模块。
-- [`HomePage._attemptAutoLogin()`](../../lib/pages/home_page.dart)：冷启动恢复到有效根登录态时启动。
-
-预热不是可用性的唯一入口。用户直接进入某功能时，API Service 或页面仍会调用对应 Auth 的 `getClient()` / `ensureAuthenticated()` 按需认证。因此一次预热失败不会让模块永久停留在不可用状态。
+`warmUpAll()` 仅保留给开发者页的手动重连。登录成功与冷启动都不再调用它：一次登录不应换来 9 条 SSO 链，而多数模块当次根本不会被访问。
 
 ## 5. 根认证 ScuAuth
 
@@ -211,9 +206,10 @@ zhjw + wfw + fitness + ccyl   concurrently
 
 应用启动时 `ScuAuth.init()` 从安全存储恢复 token 与 principal binding，从 `SharedPreferences` 恢复登录时间：
 
-- token 存在且本地 TTL 未过期：进入 `ready`。
-- token 缺失：保持 `unknown`。
-- token 存在但 TTL 已过期：暂不宣告可用，首次 `getClient()` 时尝试刷新。
+- token 存在：**乐观**进入 `ready`。是否仍被服务端接受由首次业务请求裁决。
+- token 缺失：保持 `unknown`，**启动阶段不发起任何登录**。无 token 只可能来自首次安装、主动退出登录或清除数据，这三种场景都不应由启动路径代为登录。未登录是合法状态：课表等本地功能照常可用，需要登录态的功能在进入时按需认证，失败后由页面引导登录。
+
+本地 1 小时 TTL 不是「是否已登录」的判据，它只决定首次 `getClient()` 时是否需要提前重建 session。按 TTL 把用户判为未登录，会让每次冷启动都无谓地走一次密码 + 验证码登录；而账号密码登录是本应用唯一会失败、会触发风控的动作。
 
 密码登录成功后会同时提交 token、principal、token fingerprint 和登录时间，再进入 `ready`。
 
@@ -247,20 +243,25 @@ flowchart TD
     C -->|成功| OK[返回 CookieClient]
     C -->|token 被拒绝或 session/save 错误| R
     R --> RB[清根 client，尝试用现有 token 重新 bindSession]
-    RB -->|成功| READY[更新时间并进入 ready]
-    RB -->|失败| AUTO[保存的凭据 + OCR 自动登录]
+    RB -->|成功| READY[更新时间并进入 ready，登录 0 次]
+    RB -->|401 / invalid_token| AUTO[保存的凭据 + OCR 自动登录]
+    RB -->|超时 / 连接异常 / 5xx| NETERR[保留登录态，原样抛错]
     AUTO -->|成功| READY
-    AUTO -->|失败| EXPIRED[进入 expired]
+    AUTO -->|失败或开关关闭| EXPIRED[进入 expired]
     EXPIRED --> NOTICE[onSessionExpired]
     NOTICE --> ERR[抛 UnauthenticatedException]
 ```
 
 `_synchronizedRefresh()` 用一个 `Completer<bool>` 合并并发刷新：N 个同时发现过期的请求只执行一次 `_doRefresh()`，其余调用等待同一结果。
 
-自动登录存在两个入口，重试策略不同：
+失败必须分类，这是「无谓登录」的主要来源：
 
-- `ScuAuth.autoLogin()`：刷新内部使用，执行一次验证码 OCR 登录。
-- `ScuAuthProvider.autoLogin()`：冷启动 UI 使用，服务端返回 `invalid_captcha` 时最多尝试 5 次。
+- **401 / `invalid_token`**：服务端明确拒绝 —— 允许静默补登。
+- **超时 / 连接异常 / 5xx** 时保留根登录态，原样抛出 `TimeoutException`、`http.ClientException`、`TlsException`（含 `HandshakeException`）或 `ServiceException`，由页面提示网络错误并提供重试。TLS 握手失败仍会中止请求，不触发静默补登。
+
+当前只有刷新链会发起自动登录：`ScuAuth.autoLogin()`，由 `_doRefresh` 在服务端明确拒绝凭证时调用，门槛统一在 `ScuAuth.isAutoLoginEnabled()`（自动登录开关 + 已保存凭据）。
+
+`ScuAuthProvider.autoLogin()` 是 UI 层版本，对 `invalid_captcha` 最多重试 5 次，当前**不在启动路径调用**。保留该方法供显式触发（如用户主动要求恢复会话），但启动不再需要它：无 token 时自动登录只会空转（首次安装无凭据）或撤销用户的退出选择。
 
 ### 5.4 状态机
 
@@ -269,22 +270,22 @@ flowchart TD
 ```mermaid
 stateDiagram-v2
     [*] --> unknown
-    unknown --> ready: init 恢复有效 token
+    unknown --> ready: init 恢复 token（乐观，不校验）
     unknown --> ready: login / autoLogin 成功
-    unknown --> error: refresh 抛出未处理异常
+    unknown --> error: refresh 抛出非网络异常
     ready --> ready: refresh 成功
     ready --> expired: refresh 返回 false
     unknown --> expired: 无 token 的 getClient 尝试刷新
-    ready --> error: refresh 抛出未处理异常
+    ready --> error: refresh 抛出非网络异常
     expired --> ready: login / refresh 成功
-    expired --> error: refresh 抛出未处理异常
+    expired --> error: refresh 抛出非网络异常
     error --> ready: login / refresh 成功
     ready --> unknown: logout
     expired --> unknown: logout
     error --> unknown: logout
 ```
 
-TTL 到期本身不会先把状态切换为 `expired`。系统会直接尝试刷新；只有刷新最终返回失败才进入 `expired`。
+TTL 到期本身不会先把状态切换为 `expired`。系统会直接尝试刷新；只有刷新最终返回失败（凭证被拒且无法补登）才进入 `expired`。网络类失败不改变状态。
 
 ## 6. 会话一致性与并发安全
 
@@ -408,21 +409,27 @@ token + userId + scuPrincipal
 
 ### 10.1 响应式模式
 
-适合认证完成后应自动加载的数据：
+适合「进入页面才需要」的数据，认证时机由页面驱动：
 
 ```text
-ScuAuth login / restore
-  -> AuthCoordinator.warmUpAll
-  -> WfwAuth warm-up succeeds
+用户进入个人页
+  -> UserInfoCard.initState -> UserInfoProvider.ensureLoaded
+  -> WfwAuth.ensureAuthenticated（首次访问才发生）
   -> WfwAuth.isReady = true + notifyListeners
   -> UserInfoProvider schedules fetch
   -> WfwApiService fetches profile + labels
   -> Provider updates UI state
 ```
 
-`UserInfoProvider` 用 request generation 丢弃退出登录或新一轮请求之前产生的旧结果，并串行持久化用户信息。
+`UserInfoProvider` 用 request generation 丢弃退出登录或新一轮请求之前产生的旧结果，并串行持久化用户信息。它在 `wfw` 的 unknown→ready 边沿仍会取数，用于「会话静默失效后重建」的补拉；但首次加载不再依赖启动预热。
 
-`PayAppAuth`、`FitnessAuth` 也暴露 `isReady`，供现有页面或 Provider 感知 SSO 完成。`ZhjwAuth` 目前没有独立 ready 属性，教务功能主要由用户操作触发并在请求时认证。
+校园网设备页和无感认证页通过 `OnDemandScuSession` 监听登录态和路由变化。每次登录后，页面首次处于前台时才触发加载。宽屏下还要检查外层弹窗是否位于前台。从设备页进入无感认证再登录时，先调用 `PasspointProvider.ensureSession()`，返回设备页后再加载设备和个人资料。
+
+`NetworkDeviceProvider.ensureLoaded()` 在微服务会话就绪且列表已加载时复用缓存，`refresh()` 主动重新查询。两个入口共用同一个加载任务，按需完成微服务认证和设备查询。重连失败时页面可重试，成功时只查询一次。Provider 只监听根登录态，失效或登出时清空缓存并忽略旧请求的结果。其他功能建立微服务会话不会触发设备查询。
+
+报修页仍在进入时触发认证，由 API 层在取数时补建缺失的后勤会话。设备页、无感认证页和报修页的 Provider 均区分登录失效（`sessionExpired`）与网络错误（`networkError`），供页面选择登录引导或重试提示。
+
+`ZhjwAuth` 目前没有独立 ready 属性，教务功能主要由用户操作触发并在请求时认证。`PayAppAuth`、`FitnessAuth` 暴露 `isReady`，但业务请求仍须经 `getClient()`。
 
 ### 10.2 按需模式
 
@@ -556,7 +563,7 @@ flowchart TD
 ```text
 lib/
 ├── providers/
-│   ├── scu_auth_provider.dart       # 登录 UI 控制器、预热和登出编排
+│   ├── scu_auth_provider.dart       # 登录 UI 控制器、登出编排（不预热子系统）
 │   ├── user_info_provider.dart      # 监听 WfwAuth，自动加载用户信息
 │   ├── grades_provider.dart         # 教务业务状态和按账号缓存
 │   ├── train_program_provider.dart
@@ -616,7 +623,7 @@ lib/
 1. `ScuAuth` 是根 token、principal 和统一认证 session 的单一事实来源。
 2. L2 模块之间只通过显式 `dependencies` 建立依赖。
 3. 一个 L2 模块失败不能阻塞无关模块。
-4. 预热失败后，功能入口仍可按需重新认证。
+4. 任何模块的预热失败或缺失，都必须能被功能入口的按需认证兜住 —— 启动阶段不保证任何子系统就绪。
 5. 同一认证操作的并发调用必须合并。
 6. 新根 client 不能复用旧根 client 上的子系统 session cache；业务请求不能只信任 `isReady`，必须调用 `getClient()`。
 7. 退出登录或切换账号后，旧异步结果不得恢复会话或覆盖新账号数据。

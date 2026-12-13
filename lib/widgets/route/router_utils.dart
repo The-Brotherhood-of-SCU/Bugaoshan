@@ -35,9 +35,10 @@ Future popupContent(
     context: context0,
     barrierDismissible: true,
     useRootNavigator: false,
-    builder: (builder) {
+    builder: (dialogContext) {
       return PopupContext(
         isInPopup: true,
+        isCurrent: ModalRoute.isCurrentOf(dialogContext) ?? true,
         child: Dialog(
           backgroundColor: Colors.transparent,
           shape: RoundedRectangleBorder(

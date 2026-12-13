@@ -36,20 +36,13 @@ class _FakeModule implements SubsystemAuth {
   }
 }
 
-AuthCoordinator _coordinator(
-  List<SubsystemAuth> modules, {
-  Duration retryDelay = const Duration(milliseconds: 10),
-}) {
-  return AuthCoordinator(
-    modules,
-    logger: AppLogger(),
-    failedRetryDelay: retryDelay,
-  );
+AuthCoordinator _coordinator(List<SubsystemAuth> modules) {
+  return AuthCoordinator(modules, logger: AppLogger());
 }
 
 void main() {
   group('AuthCoordinator.warmUpAll', () {
-    test('全部模块一次成功时不安排补热', () async {
+    test('全部模块一轮成功', () async {
       final a = _FakeModule('a');
       final b = _FakeModule('b');
       await _coordinator([a, b]).warmUpAll();
@@ -57,33 +50,33 @@ void main() {
       expect(b.ensureCount, 1);
     });
 
-    test('失败模块与被连带跳过的下游在退避后补热恢复', () async {
+    test('依赖失败的模块跳过下游，且不做定时补热', () async {
       final wfw = _FakeModule('wfw', failures: {1});
       final payapp = _FakeModule('payapp', dependencies: [wfw]);
       await _coordinator([wfw, payapp]).warmUpAll();
 
-      // 首轮 wfw 失败、payapp 被跳过；补热轮 wfw 重试成功后 payapp 恢复
-      expect(wfw.ensureCount, 2);
-      expect(payapp.ensureCount, 1);
-    });
-
-    test('补热仅进行一轮，仍失败则放弃', () async {
-      final wfw = _FakeModule('wfw', failures: {1, 2});
-      await _coordinator([wfw]).warmUpAll();
-      expect(wfw.ensureCount, 2);
-    });
-
-    test('退避期间 invalidateAll 会取消过期补热', () async {
-      final wfw = _FakeModule('wfw', failures: {1});
-      final coordinator = _coordinator([
-        wfw,
-      ], retryDelay: const Duration(milliseconds: 200));
-      final future = coordinator.warmUpAll();
-      coordinator.invalidateAll();
-      await future;
-
+      // 失败只记日志，重试交给使用点的 ensureAuthenticated()
       expect(wfw.ensureCount, 1);
-      expect(wfw.invalidateCount, 1);
+      expect(payapp.ensureCount, 0);
+    });
+
+    test('并发调用只跑一轮', () async {
+      final a = _FakeModule('a');
+      final coordinator = _coordinator([a]);
+      await Future.wait([coordinator.warmUpAll(), coordinator.warmUpAll()]);
+      expect(a.ensureCount, 1);
+    });
+
+    test('invalidateAll 覆盖全部注册模块，并允许发起新一轮', () async {
+      final a = _FakeModule('a');
+      final coordinator = _coordinator([a]);
+      await coordinator.warmUpAll();
+      coordinator.invalidateAll();
+      await Future<void>.delayed(Duration.zero);
+      await coordinator.warmUpAll();
+
+      expect(a.invalidateCount, 1);
+      expect(a.ensureCount, 2);
     });
   });
 }

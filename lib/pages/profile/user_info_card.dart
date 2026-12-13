@@ -1,11 +1,25 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:bugaoshan/injection/injector.dart';
 import 'package:bugaoshan/l10n/app_localizations.dart';
 import 'package:bugaoshan/providers/user_info_provider.dart';
 import 'package:bugaoshan/widgets/common/styled_card.dart';
 
-class UserInfoCard extends StatelessWidget {
+class UserInfoCard extends StatefulWidget {
   const UserInfoCard({super.key});
+
+  @override
+  State<UserInfoCard> createState() => _UserInfoCardState();
+}
+
+class _UserInfoCardState extends State<UserInfoCard> {
+  @override
+  void initState() {
+    super.initState();
+    // 进入个人页才建立微服务会话并取数：启动阶段不再预热。
+    unawaited(getIt<UserInfoProvider>().ensureLoaded());
+  }
 
   @override
   Widget build(BuildContext context) {

@@ -568,9 +568,6 @@ void _configureAsyncDependencies() {
         if (getIt.isRegistered<FitnessTestProvider>()) {
           getIt<FitnessTestProvider>().clear();
         }
-        if (getIt.isRegistered<NetworkDeviceProvider>()) {
-          getIt<NetworkDeviceProvider>().clear();
-        }
         if (getIt.isRegistered<ZhhqRepairProvider>()) {
           getIt<ZhhqRepairProvider>().clear();
         }

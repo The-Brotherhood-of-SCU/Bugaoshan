@@ -9,6 +9,7 @@ import 'package:bugaoshan/scu_backend/core/scu_auth.dart';
 import 'package:bugaoshan/scu_backend/core/scu_exceptions.dart';
 import 'package:bugaoshan/scu_backend/zhhq/zhhq_auth.dart';
 import 'package:bugaoshan/utils/app_logger.dart';
+import 'package:bugaoshan/widgets/common/retryable_error_widget.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -20,6 +21,47 @@ void main() {
 
   tearDown(() async {
     await getIt.reset();
+  });
+
+  test('ensureSession 在后勤会话未就绪时先认证再加载', () async {
+    final api = _ControllableZhhqApi();
+    final auth = _FakeZhhqAuth(false);
+    final provider = ZhhqRepairProvider(
+      api,
+      auth,
+      _FakeScuAuth(AuthState.ready),
+    );
+
+    final request = provider.ensureSession();
+    await Future<void>.delayed(Duration.zero);
+
+    expect(auth.ensureCalls, 1);
+    expect(api.addressRequests, hasLength(1));
+
+    api.completeAddresses(const []);
+    await request;
+    expect(provider.state, RepairLoadState.loaded);
+    provider.dispose();
+  });
+
+  test('ensureSession 认证被拒时落 sessionExpired，不发业务请求', () async {
+    final api = _ControllableZhhqApi();
+    final auth = _FakeZhhqAuth(
+      false,
+      ensureError: const UnauthenticatedException(),
+    );
+    final provider = ZhhqRepairProvider(
+      api,
+      auth,
+      _FakeScuAuth(AuthState.ready),
+    );
+
+    await provider.ensureSession();
+
+    expect(api.addressRequests, isEmpty);
+    expect(provider.state, RepairLoadState.error);
+    expect(provider.error, LoadErrorType.sessionExpired);
+    provider.dispose();
   });
 
   test('loads addresses when sessions ready', () async {
@@ -366,12 +408,24 @@ void main() {
 }
 
 class _FakeZhhqAuth extends ChangeNotifier implements ZhhqAuth {
-  _FakeZhhqAuth(this._ready);
+  _FakeZhhqAuth(this._ready, {this.ensureError});
 
   bool _ready;
 
+  /// 非空时 [ensureAuthenticated] 抛出该异常。
+  Object? ensureError;
+  int ensureCalls = 0;
+
   @override
   bool get isReady => _ready;
+
+  @override
+  Future<void> ensureAuthenticated() async {
+    ensureCalls++;
+    final error = ensureError;
+    if (error != null) throw error;
+    setReady(true);
+  }
 
   void setReady(bool ready) {
     _ready = ready;

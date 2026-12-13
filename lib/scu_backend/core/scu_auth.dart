@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show TlsException;
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -140,11 +141,12 @@ class ScuAuth extends ChangeNotifier {
       _principal = await _restorePrincipal(_accessToken);
       _loginTimestamp = _prefs.getInt(kScuLoginTimestamp);
 
-      if (_accessToken != null && !isExpired) {
-        _log.i(_tag, 'init: token restored, ts=$_loginTimestamp');
+      // 乐观恢复：有 token 即视为已登录，是否仍被服务端接受由首次业务请求裁决。
+      // 本地 TTL（[isExpired]）只用于判断「是否值得提前重建 session」，不再作为登录判据
+      // ——按 TTL 把用户判为未登录，会让冷启动无谓地走一次密码 + 验证码登录。
+      if (_accessToken != null) {
+        _log.i(_tag, 'init: token restored (unverified), ts=$_loginTimestamp');
         state = AuthState.ready;
-      } else if (_accessToken != null) {
-        _log.w(_tag, 'init: token restored but expired');
       } else {
         _log.d(_tag, 'init: no saved token');
       }
@@ -433,6 +435,14 @@ class ScuAuth extends ChangeNotifier {
   /// 3. 刷新成功 → 返回 client
   /// 4. 刷新失败 → 调用 [onSessionExpired] → 抛 [UnauthenticatedException]
   Future<CookieClient> getClient() async {
+    // 从未登录：既没有 token 可续期，也不存在「会话过期」这回事。
+    // 必须挡在 [isExpired] 之前——无 token 时 isExpired 恒为 true，若任其
+    // 进入续期分支，_doRefresh 会因缺 token 直接失败并回调 onSessionExpired，
+    // 把「未登录」误报成「登录会话已过期」，在未登录页面上反复弹出提示。
+    if (_accessToken == null) {
+      throw const UnauthenticatedException('未登录');
+    }
+
     if (isExpired) {
       _log.w(_tag, 'getClient: token expired, refreshing');
       final refreshed = await _synchronizedRefresh();
@@ -443,10 +453,6 @@ class ScuAuth extends ChangeNotifier {
       }
 
       return await bindSession();
-    }
-
-    if (_accessToken == null) {
-      throw const UnauthenticatedException('未登录');
     }
 
     try {
@@ -463,7 +469,9 @@ class ScuAuth extends ChangeNotifier {
       return await bindSession();
     } on ServiceException catch (logError, logStackTrace) {
       _log.e(_tag, 'getClient 失败', error: logError, stackTrace: logStackTrace);
-      // bindSession 非鉴权失败（如 session/save 服务端瞬时错误），触发一次刷新尝试自愈
+      // bindSession 非鉴权失败（如 session/save 服务端瞬时错误），触发一次刷新尝试自愈。
+      // 刷新若同样因网络失败，会原样抛出 ServiceException —— 不转换为「未登录」，
+      // 否则一次网络抖动就会显示成「会话已过期，请重新登录」。
       _log.w(_tag, 'getClient: bindSession service error, refreshing');
       final refreshed = await _synchronizedRefresh();
       if (!refreshed) {
@@ -479,6 +487,11 @@ class ScuAuth extends ChangeNotifier {
   ///
   /// 逻辑同 [getClient]，但只返回 token 字符串。
   Future<String> getAccessToken() async {
+    // 同 [getClient]：未登录不是「过期」，不能触发过期提示。
+    if (_accessToken == null) {
+      throw const UnauthenticatedException('未登录');
+    }
+
     if (isExpired) {
       _log.w(_tag, 'getAccessToken: token expired, refreshing');
       final refreshed = await _synchronizedRefresh();
@@ -487,10 +500,6 @@ class ScuAuth extends ChangeNotifier {
         onSessionExpired?.call();
         throw const UnauthenticatedException();
       }
-    }
-
-    if (_accessToken == null) {
-      throw const UnauthenticatedException('未登录');
     }
 
     return _accessToken!;
@@ -507,6 +516,9 @@ class ScuAuth extends ChangeNotifier {
     _log.i(_tag, 'refresh: starting (single-flight)');
     final completer = Completer<bool>();
     _refreshCompleter = completer;
+    // 并发等待者可能晚于本次刷新加入；先标记 future 已被监听，
+    // 避免刷新失败（异常路径）时产生未捕获的异步错误。
+    completer.future.ignore();
     final epoch = _authEpoch;
     try {
       final result = await _doRefresh();
@@ -520,8 +532,18 @@ class ScuAuth extends ChangeNotifier {
         error: e,
         stackTrace: logStackTrace,
       );
-      // 已登出时不覆盖状态，避免登出被飞行中的刷新撤销
-      if (_authEpoch == epoch) state = AuthState.error;
+      // 已登出时不覆盖状态，避免登出被飞行中的刷新撤销；
+      // 网络类失败也不覆盖——它不是鉴权失败，保持 ready 让页面按「网络错误 + 重试」处理，
+      // 而不是把一次超时显示成「请重新登录」。
+      // IOClient 会直接抛出 TLS 握手异常，不一定包装为 ClientException。
+      final isNetworkFailure =
+          e is ServiceException ||
+          e is TimeoutException ||
+          e is TlsException ||
+          e is http.ClientException;
+      if (_authEpoch == epoch && !isNetworkFailure) {
+        state = AuthState.error;
+      }
 
       if (!completer.isCompleted) completer.completeError(e);
       rethrow;
@@ -532,8 +554,9 @@ class ScuAuth extends ChangeNotifier {
 
   /// 实际续期逻辑：
   /// 1. 清除缓存 client → 尝试 bindSession（服务端 token 可能仍有效）
-  /// 2. 失败 → autoLogin（凭据 + OCR 验证码）
-  /// 3. 全部失败 → 返回 false
+  /// 2. token 被服务端拒绝（401 / `invalid_token`）→ autoLogin（凭据 + OCR 验证码）
+  /// 3. 网络 / 5xx / 网关错误 → 原样抛出，不降级为登录
+  /// 4. 全部失败 → 返回 false
   Future<bool> _doRefresh() async {
     if (_accessToken == null) {
       _log.w(_tag, '_doRefresh: no token, giving up');
@@ -560,11 +583,17 @@ class ScuAuth extends ChangeNotifier {
       await _prefs.setInt(kScuLoginTimestamp, _loginTimestamp!);
       state = AuthState.ready;
       return true;
-    } catch (e, logStackTrace) {
-      _log.e(_tag, '_doRefresh 失败', error: e, stackTrace: logStackTrace);
+    } on UnauthenticatedException catch (logError, logStackTrace) {
+      _log.w(_tag, '_doRefresh: token rejected, trying autoLogin');
+      _log.d(_tag, '  reason: $logError\n$logStackTrace');
+    } on ServiceException catch (logError, logStackTrace) {
+      // 网络超时 / 5xx，登录同样会失败：不能把网络问题升级为一次密码 + OCR 登录，
+      // 也不能宣称「会话已过期」。交给上层如实报网络错误。
+      _log.e(_tag, '_doRefresh 失败', error: logError, stackTrace: logStackTrace);
+      rethrow;
     }
 
-    // 3. 尝试自动登录
+    // 3. 服务端明确拒绝：静默补登（是否允许登录由 autoLogin 内部的开关门槛决定）
     try {
       final success = await autoLogin();
       if (success) {
@@ -679,8 +708,32 @@ class ScuAuth extends ChangeNotifier {
     });
   }
 
+  /// 「自动登录」开关是否开启。
+  ///
+  /// 登录门槛的唯一实现：业务路径的静默补登（[_doRefresh]）与启动路径
+  /// （[ScuAuthProvider.autoLogin]）都必须经过这里，避免两处判定漂移后
+  /// 出现「设置里关掉了，后台仍在登录」。
+  Future<bool> isAutoLoginEnabled() async {
+    try {
+      final value = await SecureStorageProvider.instance.read(
+        key: kScuAutoLogin,
+      );
+      return value == 'true';
+    } catch (e, logStackTrace) {
+      _log.e(_tag, '读取自动登录开关失败', error: e, stackTrace: logStackTrace);
+      // 安全存储读取失败（如 keystore 损坏）回退为未开启
+      return false;
+    }
+  }
+
   /// 自动登录（从安全存储恢复凭据 + OCR 验证码）。
+  ///
+  /// 门槛：自动登录开关开启 + 已保存凭据。缺一即返回 false，由调用方决定是否提示登录。
   Future<bool> autoLogin() async {
+    if (!await isAutoLoginEnabled()) {
+      _log.d(_tag, 'autoLogin: disabled by setting');
+      return false;
+    }
     final credentials = await getSavedCredentials();
     if (credentials == null) {
       _log.d(_tag, 'autoLogin: no saved credentials');
@@ -718,6 +771,45 @@ class ScuAuth extends ChangeNotifier {
 
       return false;
     }
+  }
+
+  // ─── 调试用：手动把登录态推到「过期」 ──────────────────────────────
+  //
+  // 入口位于开发者页面，供真机观察提示与补登行为，不参与任何业务逻辑。
+
+  /// 伪装「本地仍以为已登录、服务端却不认这张凭证」。
+  ///
+  /// 把内存 token 换成无效值并丢弃缓存的 client；本地时间戳保持不变，
+  /// 因此 [state] 仍是 ready、[isExpired] 仍为 false —— 与「隔夜后 token
+  /// 已失效、但 App 刚冷启动」的状态一致。下一次 [getClient] 会在
+  /// session/save 处被拒绝，从而走上静默补登。
+  ///
+  /// 返回 false 表示当前根本没有 token（未登录），无需伪造。
+  bool debugFakeExpiredToken() {
+    if (_accessToken == null) {
+      _log.w(_tag, 'debug: no token to fake (already logged out)');
+      return false;
+    }
+    _accessToken = 'debug-invalid-token';
+    invalidateCachedClient();
+    notifyListeners();
+    _log.w(_tag, 'debug: access token faked invalid');
+    return true;
+  }
+
+  /// 伪装「本地 TTL 已到期」，token 本身保持有效。
+  ///
+  /// 时间戳前移 [age]（默认 2 小时，大于 1 小时的会话时长）。下一次
+  /// [getClient] 会先重建 session；服务端仍接受旧 token 时不产生登录 ——
+  /// 用于对照「TTL 到期 ≠ 必须登录」。
+  Future<void> debugExpireLocalTtl({
+    Duration age = const Duration(hours: 2),
+  }) async {
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    _loginTimestamp = now - age.inSeconds - _sessionDurationSeconds;
+    await _prefs.setInt(kScuLoginTimestamp, _loginTimestamp!);
+    notifyListeners();
+    _log.w(_tag, 'debug: local TTL forced expired (age=${age.inMinutes}m)');
   }
 }
 

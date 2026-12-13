@@ -119,28 +119,74 @@ class ZhhqRepairProvider extends ChangeNotifier {
   /// 重新请求地址。并发刷新合并为同一个请求。
   Future<void> refresh() => _load(force: true);
 
-  /// 认证失败后重试：重新走 [ZhhqAuth] 认证，成功后加载地址。
+  /// 进入页面时调用：确保后勤会话后就绪并加载地址（幂等）。
+  ///
+  /// 启动阶段不再预热子系统，因此本方法承担首次认证职责。
+  Future<void> ensureSession() async {
+    if (_canLoad) {
+      await ensureLoaded();
+      return;
+    }
+    if (!await _ensureAuthReady()) return;
+    await _load(force: false);
+  }
+
+  /// 认证失败后重试：重新走 [ZhhqAuth] 认证，成功后强制刷新地址。
   Future<void> retryAuth() async {
+    if (!await _ensureAuthReady()) return;
+    await _load(force: true);
+  }
+
+  /// 确保 zhhq 会话就绪；失败时落错误态并返回 false。
+  Future<bool> _ensureAuthReady() async {
+    if (_canLoad) return true;
     // 真正登出才不可重试；SCU 会话过期可以（getClient 内部会 refresh）
-    if (_scuAuth.state == AuthState.unknown) return;
+    if (_scuAuth.state == AuthState.unknown) {
+      _state = RepairLoadState.error;
+      _error = LoadErrorType.sessionExpired;
+      notifyListeners();
+      return false;
+    }
+
+    _state = RepairLoadState.loading;
+    _error = null;
+    notifyListeners();
+
     try {
       await _auth.ensureAuthenticated();
-    } catch (e, logStackTrace) {
+    } on UnauthenticatedException catch (error, logStackTrace) {
       _log.e(
         _tag,
-        'retryAuth 失败',
-        error: e,
+        'ensureSession: 认证失败',
+        error: error,
         stackTrace: logStackTrace,
         category: LogCategory.business,
       );
+      _state = RepairLoadState.error;
+      _error = LoadErrorType.sessionExpired;
+      notifyListeners();
+      return false;
+    } catch (error, logStackTrace) {
+      _log.e(
+        _tag,
+        'ensureSession: 认证失败',
+        error: error,
+        stackTrace: logStackTrace,
+        category: LogCategory.business,
+      );
+      _state = RepairLoadState.error;
+      _error = LoadErrorType.networkError;
+      notifyListeners();
+      return false;
     }
+
     if (!_auth.isReady) {
       _state = RepairLoadState.error;
       _error = LoadErrorType.networkError;
       notifyListeners();
-      return;
+      return false;
     }
-    await _load(force: true);
+    return true;
   }
 
   Future<void> _load({required bool force}) {

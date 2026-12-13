@@ -27,6 +27,44 @@ void main() {
     await getIt.reset();
   });
 
+  test('ensureLoaded 在微服务未就绪时先认证再取数', () async {
+    final auth = _FakeWfwAuth(ready: false);
+    final api = _ControllableWfwApiService();
+    final provider = UserInfoProvider(auth, api);
+
+    expect(api.profileRequests, isEmpty);
+
+    final future = provider.ensureLoaded();
+    await Future<void>.delayed(Duration.zero);
+
+    expect(auth.ensureAuthenticatedCalls, 1);
+    expect(provider.loading, isTrue);
+    expect(api.profileRequests, hasLength(1));
+
+    api.complete(0, name: '张三', number: '202012345678');
+    await future;
+    await Future<void>.delayed(Duration.zero);
+
+    expect(provider.userRealname, '张三');
+    expect(provider.loading, isFalse);
+  });
+
+  test('ensureLoaded 认证被拒时保持卡片隐藏，不落 error', () async {
+    final auth = _FakeWfwAuth(
+      ready: false,
+      ensureError: const UnauthenticatedException(),
+    );
+    final api = _ControllableWfwApiService();
+    final provider = UserInfoProvider(auth, api);
+
+    await provider.ensureLoaded();
+
+    expect(api.profileRequests, isEmpty);
+    expect(provider.loading, isFalse);
+    expect(provider.error, isFalse);
+    expect(provider.hasData, isFalse);
+  });
+
   test('a response completed after logout cannot restore user data', () async {
     final auth = _FakeWfwAuth(ready: true);
     final api = _ControllableWfwApiService();
@@ -151,6 +189,50 @@ void main() {
     },
   );
 
+  test('retry 在会话未就绪时给出加载态，超时后落回错误态', () async {
+    final auth = _FakeWfwAuth(
+      ready: false,
+      ensureError: TimeoutException('连接超时'),
+    );
+    final api = _ControllableWfwApiService();
+    final provider = UserInfoProvider(auth, api);
+
+    expect(provider.loading, isFalse);
+
+    provider.retry();
+    // 认证串行超时需要十几秒，期间必须有可见的加载反馈；
+    // 只清 error 会让卡片进入「无数据 / 非加载 / 无错误」而整块消失。
+    expect(provider.loading, isTrue);
+
+    await Future<void>.delayed(Duration.zero);
+
+    expect(provider.loading, isFalse);
+    expect(provider.error, isTrue, reason: '超时是网络错误，应给出可重试的错误态');
+    expect(api.profileRequests, isEmpty);
+
+    provider.dispose();
+  });
+
+  test('网络超时不自动重试，避免等待时间翻倍', () async {
+    final auth = _FakeWfwAuth(ready: true);
+    final api = _ControllableWfwApiService();
+    final provider = UserInfoProvider(auth, api);
+    await Future<void>.delayed(Duration.zero);
+    expect(api.profileRequests, hasLength(1));
+
+    api.fail(0, TimeoutException('连接超时'));
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(const Duration(milliseconds: 1200));
+
+    expect(
+      api.profileRequests,
+      hasLength(1),
+      reason: '断网时第二次请求只会再等满一次超时，结果必然相同',
+    );
+    expect(provider.error, isTrue);
+    provider.dispose();
+  });
+
   test(
     'exposes the complete profile without exposing a mutable cache',
     () async {
@@ -196,10 +278,13 @@ class _ControllableUserInfoPersistence {
 }
 
 class _FakeWfwAuth extends ChangeNotifier implements WfwAuth {
-  _FakeWfwAuth({required this._ready});
+  _FakeWfwAuth({required this._ready, this.ensureError});
 
   bool _ready;
   int ensureAuthenticatedCalls = 0;
+
+  /// 非空时 [ensureAuthenticated] 抛出该异常。
+  Object? ensureError;
 
   @override
   bool get isReady => _ready;
@@ -220,6 +305,8 @@ class _FakeWfwAuth extends ChangeNotifier implements WfwAuth {
   @override
   Future<void> ensureAuthenticated() async {
     ensureAuthenticatedCalls++;
+    final error = ensureError;
+    if (error != null) throw error;
     setReady(true);
   }
 

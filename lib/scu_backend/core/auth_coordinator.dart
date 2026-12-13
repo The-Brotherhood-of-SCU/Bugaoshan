@@ -2,39 +2,38 @@ import 'package:bugaoshan/injection/injector.dart';
 import 'package:bugaoshan/scu_backend/core/subsystem_auth.dart';
 import 'package:bugaoshan/utils/app_logger.dart';
 
-/// Coordinates subsystem authentication after SCU unified auth is ready.
+/// 子系统认证的批量调度（显式触发，不参与启动链路）。
 ///
-/// Every module is scheduled immediately, but each one only waits for its own
-/// declared dependencies. If a dependency fails, only its downstream modules
-/// are skipped.
+/// 每个模块只等待自己声明的依赖；依赖失败则跳过其下游。
+/// 失败不做定时补热——使用点在进入功能时各自 `ensureAuthenticated()`，
+/// 由真实需要驱动重试，避免启动与后台无谓的重复 SSO。
 class AuthCoordinator {
   static const String _tag = 'AuthCoordinator';
-  static const Duration _defaultFailedRetryDelay = Duration(seconds: 10);
 
   final List<SubsystemAuth> _modules;
   final AppLogger _log;
 
-  /// 失败模块补热前的退避时长（测试可注入缩短）。
-  final Duration failedRetryDelay;
-
   Future<void>? _warmUpFuture;
 
-  /// 守卫延迟补热轮：warmUpAll 新一轮或 invalidateAll（登出）都会递增，
-  /// 过期的补热直接放弃。
-  int _epoch = 0;
+  AuthCoordinator(Iterable<SubsystemAuth> modules, {AppLogger? logger})
+    : _modules = List.unmodifiable(modules),
+      _log = logger ?? getIt<AppLogger>();
 
-  AuthCoordinator(
-    Iterable<SubsystemAuth> modules, {
-    AppLogger? logger,
-    this.failedRetryDelay = _defaultFailedRetryDelay,
-  }) : _modules = List.unmodifiable(modules),
-       _log = logger ?? getIt<AppLogger>();
-
+  /// 对全部模块跑一轮认证（幂等，重复调用复用同一轮）。
+  ///
+  /// 仅保留给开发者页的手动重连；启动链路不再调用。
   Future<void> warmUpAll() {
     if (_warmUpFuture != null) return _warmUpFuture!;
-    _epoch++;
     _log.i(_tag, 'warmUpAll: starting for ${_modules.length} modules');
-    final future = _warmUpAll(_epoch);
+    final future = _ensureRound(_modules).then((failed) {
+      if (failed.isNotEmpty) {
+        _log.w(
+          _tag,
+          'warmUpAll: ${failed.length} module(s) failed, '
+          'left to on-demand retry: ${failed.map((m) => m.moduleId).join(', ')}',
+        );
+      }
+    });
     _warmUpFuture = future;
     future.whenComplete(() {
       _log.i(_tag, 'warmUpAll: completed');
@@ -43,31 +42,6 @@ class AuthCoordinator {
       if (identical(_warmUpFuture, future)) _warmUpFuture = null;
     });
     return future;
-  }
-
-  Future<void> _warmUpAll(int epoch) async {
-    final failed = await _ensureRound(_modules);
-    if (failed.isEmpty) return;
-
-    _log.w(
-      _tag,
-      'warmUpAll: ${failed.length} module(s) failed, retrying in '
-      '${failedRetryDelay.inSeconds}s: '
-      '${failed.map((m) => m.moduleId).join(', ')}',
-    );
-    await Future<void>.delayed(failedRetryDelay);
-    if (epoch != _epoch) {
-      _log.d(_tag, 'warmUpAll: stale retry skipped (new round or invalidated)');
-      return;
-    }
-    final stillFailed = await _ensureRound(failed);
-    if (stillFailed.isNotEmpty) {
-      _log.w(
-        _tag,
-        'warmUpAll: retry still failed: '
-        '${stillFailed.map((m) => m.moduleId).join(', ')}',
-      );
-    }
   }
 
   /// 跑一轮 ensure（可传入上一轮失败的模块做定向补热），返回失败的模块。
@@ -124,7 +98,6 @@ class AuthCoordinator {
 
   void invalidateAll() {
     _warmUpFuture = null;
-    _epoch++;
     _log.d(_tag, 'invalidateAll');
     for (final module in _modules) {
       module.invalidate();
