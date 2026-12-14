@@ -55,6 +55,26 @@
   "campus": "Campus",
   "classroomQuery": "Classroom Query",
   "classroomQueryDesc": "Check classroom availability and borrowing status",
+  "classroomSearchHint": "Search classrooms, e.g. 一教A101 or A101",
+  "@classroomSearchHint": {
+    "description": "Placeholder of the classroom search field.",
+    "type": "text"
+  },
+  "classroomSearchGroupFailed": "Failed to load this building. Tap to retry",
+  "@classroomSearchGroupFailed": {
+    "description": "Shown inside one failed building group of a classroom search.",
+    "type": "text"
+  },
+  "classroomSearchGroupCount": "{count,plural, =1{1 match} other{{count} matches}}",
+  "@classroomSearchGroupCount": {
+    "description": "Number of matching classrooms shown in a search group header.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "compact"
+      }
+    }
+  },
   "utilitiesSection": "Utilities",
   "academicSection": "Academic",
   "moreFeaturesTitle": "More Features",

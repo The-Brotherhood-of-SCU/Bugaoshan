@@ -6,7 +6,7 @@ import 'package:bugaoshan/l10n/app_localizations.dart';
 import 'package:bugaoshan/models/campus_item_config.dart';
 import 'package:bugaoshan/providers/app_config_provider.dart';
 import 'package:bugaoshan/utils/constants.dart';
-import 'package:bugaoshan/widgets/common/styled_card.dart';
+import 'package:bugaoshan/widgets/common/expandable_search_bar.dart';
 import 'package:bugaoshan/widgets/route/router_utils.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -218,83 +218,17 @@ class _CampusPageState extends State<CampusPage>
 
   /// 顶部搜索区：收起时与第一个分区标题同行显示右侧圆形角标，点击后展开为搜索框。
   Widget _buildSearchArea(AppLocalizations l10n, List<CampusSection> sections) {
-    return AnimatedSize(
-      duration: _appConfig.cardSizeAnimationDuration.value,
-      curve: AppCurves.ease,
-      alignment: Alignment.topCenter,
-      child: _searchExpanded
-          ? _buildSearchField(l10n)
-          : _buildSearchBadgeRow(l10n, sections),
-    );
-  }
-
-  /// 角标与第一个分区标题同行：标题在左、角标在右，避免独占一行留白。
-  Widget _buildSearchBadgeRow(
-    AppLocalizations l10n,
-    List<CampusSection> sections,
-  ) {
-    return Row(
-      children: [
-        Expanded(child: CampusSectionHeader(title: sections.first.title(l10n))),
-        const SizedBox(width: 8),
-        _buildSearchBadge(l10n),
-      ],
-    );
-  }
-
-  Widget _buildSearchBadge(AppLocalizations l10n) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Tooltip(
-      message: l10n.campusSearchHint,
-      child: StyledCard(
-        onTap: _startSearch,
-        borderRadius: AppShapes.full,
-        child: SizedBox(
-          width: 44,
-          height: 44,
-          child: Icon(Icons.search, color: colorScheme.onSurfaceVariant),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSearchField(AppLocalizations l10n) {
-    return StyledCard(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: Row(
-          children: [
-            IconButton(
-              tooltip: l10n.close,
-              onPressed: _stopSearch,
-              icon: const Icon(Icons.arrow_back),
-            ),
-            Expanded(
-              child: TextField(
-                controller: _searchTextController,
-                focusNode: _searchFocusNode,
-                autofocus: true,
-                textInputAction: TextInputAction.search,
-                style: Theme.of(context).textTheme.bodyLarge,
-                decoration: InputDecoration(
-                  hintText: l10n.campusSearchHint,
-                  border: InputBorder.none,
-                  isDense: true,
-                ),
-                onChanged: (value) => setState(() => _searchQuery = value),
-                onSubmitted: (_) => _searchFocusNode.unfocus(),
-              ),
-            ),
-            if (_searchQuery.isNotEmpty)
-              IconButton(
-                tooltip: l10n.clear,
-                onPressed: _clearSearch,
-                icon: const Icon(Icons.close),
-              ),
-            TextButton(onPressed: _stopSearch, child: Text(l10n.cancel)),
-          ],
-        ),
-      ),
+    return ExpandableSearchBar(
+      expanded: _searchExpanded,
+      hintText: l10n.campusSearchHint,
+      leading: CampusSectionHeader(title: sections.first.title(l10n)),
+      controller: _searchTextController,
+      focusNode: _searchFocusNode,
+      animationDuration: _appConfig.cardSizeAnimationDuration.value,
+      onStart: _startSearch,
+      onStop: _stopSearch,
+      onClear: _clearSearch,
+      onChanged: (value) => setState(() => _searchQuery = value),
     );
   }
 
