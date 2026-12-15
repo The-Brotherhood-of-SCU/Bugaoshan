@@ -127,7 +127,9 @@ public struct CourseLiveActivity: Widget {
         .foregroundColor(.orange)
         .lineLimit(1)
         .minimumScaleFactor(0.8)
-        .frame(width: 44, alignment: .trailing)
+        // 48pt 可完整容纳 1:59:59（caption2 semibold 实测约 44pt），
+        // 更长的两位数小时也会随 minimumScaleFactor 缩放，避免截断。
+        .frame(width: 48, alignment: .trailing)
       } minimal: {
         // MARK: 灵动岛 - 最小化（多活动并存时的图标）
         Image(systemName: "book.closed.fill")
