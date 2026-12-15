@@ -18,6 +18,11 @@ import 'package:flutter/foundation.dart';
 
 part 'zhjw_html_parsers.dart';
 
+/// 考表页面明确要求先完成教务任务。
+class ExamPlanPrerequisiteException extends ServiceException {
+  const ExamPlanPrerequisiteException() : super('考表查询需要先完成教务任务');
+}
+
 /// 教务系统 API Service（第1层）
 ///
 /// zhjw.scu.edu.cn 的所有业务 API：课表、成绩、教室、培养方案、计划完成度。
@@ -615,7 +620,14 @@ class ZhjwApiService {
       );
       final body = resp.body.trim();
       _checkSessionExpiry(body, resp.statusCode);
-      return _parseExamCards(body);
+      if (resp.statusCode != 200) {
+        throw ServiceException('考表请求失败', statusCode: resp.statusCode);
+      }
+      final exams = _parseExamCards(body);
+      if (exams.isEmpty && _hasExamPlanPrerequisite(body)) {
+        throw const ExamPlanPrerequisiteException();
+      }
+      return exams;
     });
   }
 

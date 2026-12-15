@@ -4363,6 +4363,36 @@ abstract class AppLocalizations {
   /// **'No exam schedule available'**
   String get examPlanNoData;
 
+  /// No description provided for @examPlanEmptyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'If the university has already scheduled your exams, open the SCU Service Portal and go to Academic Affairs → Undergraduate Academic System. Check for required tasks such as a safety quiz, survey, or course evaluation, then return here and tap Retry.'**
+  String get examPlanEmptyHint;
+
+  /// No description provided for @examPlanPrerequisiteRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Complete the required academic tasks to view your exam schedule'**
+  String get examPlanPrerequisiteRequired;
+
+  /// No description provided for @examPlanPrerequisiteSteps.
+  ///
+  /// In en, this message translates to:
+  /// **'In the SCU Service Portal, go to Academic Affairs → Undergraduate Academic System. Complete the required tasks, then return here and tap Retry.'**
+  String get examPlanPrerequisiteSteps;
+
+  /// No description provided for @examPlanOpenPortal.
+  ///
+  /// In en, this message translates to:
+  /// **'Open SCU Service Portal'**
+  String get examPlanOpenPortal;
+
+  /// No description provided for @examPlanPortalOpenFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t open the browser. Visit my.scu.edu.cn in your browser.'**
+  String get examPlanPortalOpenFailed;
+
   /// No description provided for @campusGridView.
   ///
   /// In en, this message translates to:

@@ -41,6 +41,65 @@ void main() {
     expect(await helper.api.fetchCurrentWeek(), isNull);
   });
 
+  group('fetchExamPlan', () {
+    const prerequisite = '<p>请先完成<strong>安全知识测试</strong>后再查询考试安排</p>';
+
+    test(
+      'surfaces an explicit prerequisite when the list is missing',
+      () async {
+        final helper = _buildApi(prerequisite, prefs, logger);
+        addTearDown(helper.auth.dispose);
+        await expectLater(
+          helper.api.fetchExamPlan(),
+          throwsA(isA<ExamPlanPrerequisiteException>()),
+        );
+      },
+    );
+
+    test('ignores menu labels and inactive JavaScript messages', () async {
+      final helper = _buildApi(
+        '<a>学生评教</a><p>暂无考试安排</p><script>const hint = "$prerequisite";</script>',
+        prefs,
+        logger,
+      );
+      addTearDown(helper.auth.dispose);
+      expect(await helper.api.fetchExamPlan(), isEmpty);
+    });
+
+    test('exam cards take precedence over prerequisite text', () async {
+      final helper = _buildApi(
+        '''
+        $prerequisite
+        <div class="widget-box widget-color-blue">
+          <h5 class="widget-title smaller">高等数学</h5>
+        </div></div></div></div>
+        ''',
+        prefs,
+        logger,
+      );
+      addTearDown(helper.auth.dispose);
+      expect((await helper.api.fetchExamPlan()).single.courseName, '高等数学');
+    });
+
+    test(
+      'HTTP errors do not become empty schedules or prerequisites',
+      () async {
+        final helper = _buildApi(prerequisite, prefs, logger, statusCode: 503);
+        addTearDown(helper.auth.dispose);
+        await expectLater(
+          helper.api.fetchExamPlan(),
+          throwsA(
+            isA<ServiceException>().having(
+              (error) => error.statusCode,
+              'statusCode',
+              503,
+            ),
+          ),
+        );
+      },
+    );
+  });
+
   test(
     'fetchCurrentWeek throws when week is unavailable outside vacation',
     () async {
@@ -313,8 +372,9 @@ String _jsonEncodeNode(Map<String, dynamic> node) => jsonEncode(node);
 ({ZhjwApiService api, ZhjwAuth auth}) _buildApi(
   String homeBody,
   SharedPreferences prefs,
-  AppLogger logger,
-) {
+  AppLogger logger, {
+  int statusCode = 200,
+}) {
   var requests = 0;
   final client = CookieClient(
     inner: MockClient((request) async {
@@ -322,7 +382,7 @@ String _jsonEncodeNode(Map<String, dynamic> node) => jsonEncode(node);
       if (requests == 1) return http.Response('ok', 200, request: request);
       return http.Response.bytes(
         utf8.encode(homeBody),
-        200,
+        statusCode,
         headers: const {'content-type': 'text/html; charset=utf-8'},
         request: request,
       );

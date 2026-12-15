@@ -132,6 +132,24 @@ List<_PlanLink> _extractPlanLinks(String html) {
   return links;
 }
 
+/// 只识别明确把完成任务与查询考表关联起来的提示。
+bool _hasExamPlanPrerequisite(String body) {
+  final text = body
+      .replaceAll(
+        RegExp(
+          r'<!--.*?-->|<(script|style)\b[^>]*>.*?</\1\s*>',
+          caseSensitive: false,
+          dotAll: true,
+        ),
+        '',
+      )
+      .replaceAll(RegExp(r'<[^>]*>|&nbsp;|\s'), '');
+  return RegExp(
+    r'(?:先|未)完成[^。！？；]{0,24}(?:安全知识测试|答题|问卷|评教)'
+    r'[^。！？；]{0,24}(?:再|才可|才能|方可|无法|不能|不可)(?:查看|查询)(?:考表|考试安排)',
+  ).hasMatch(text);
+}
+
 /// 用正则从考表 HTML 中提取考试卡片信息。
 List<ExamInfo> _parseExamCards(String html) {
   final cards = <ExamInfo>[];

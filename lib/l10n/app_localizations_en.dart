@@ -2292,6 +2292,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get examPlanNoData => 'No exam schedule available';
 
   @override
+  String get examPlanEmptyHint =>
+      'If the university has already scheduled your exams, open the SCU Service Portal and go to Academic Affairs → Undergraduate Academic System. Check for required tasks such as a safety quiz, survey, or course evaluation, then return here and tap Retry.';
+
+  @override
+  String get examPlanPrerequisiteRequired =>
+      'Complete the required academic tasks to view your exam schedule';
+
+  @override
+  String get examPlanPrerequisiteSteps =>
+      'In the SCU Service Portal, go to Academic Affairs → Undergraduate Academic System. Complete the required tasks, then return here and tap Retry.';
+
+  @override
+  String get examPlanOpenPortal => 'Open SCU Service Portal';
+
+  @override
+  String get examPlanPortalOpenFailed =>
+      'Couldn\'t open the browser. Visit my.scu.edu.cn in your browser.';
+
+  @override
   String get campusGridView => 'Grid View';
 
   @override
