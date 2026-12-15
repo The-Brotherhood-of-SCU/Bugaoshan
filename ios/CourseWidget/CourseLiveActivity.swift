@@ -127,8 +127,8 @@ public struct CourseLiveActivity: Widget {
         .foregroundColor(.orange)
         .lineLimit(1)
         .minimumScaleFactor(0.8)
-        // 52pt 可完整容纳两位数小时上限 10:00:00（实测约 51pt）。
-        .frame(width: 52, alignment: .trailing)
+        // 48pt 可完整容纳常规课程倒计时（1:59:59 实测约 44pt）。
+        .frame(width: 48, alignment: .trailing)
       } minimal: {
         // MARK: 灵动岛 - 最小化（多活动并存时的图标）
         Image(systemName: "book.closed.fill")
