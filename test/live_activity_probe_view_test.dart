@@ -103,11 +103,46 @@ void main() {
     expect(startArgs['startAtMillis'], isA<int>());
     expect(startArgs['endAtMillis'], isA<int>());
 
-    // 示例会话时长固定 30 分钟，倒计时有可预期的终点。
+    // 默认示例会话时长为 30 分钟，倒计时有可预期的终点。
     final span =
         (startArgs['endAtMillis']! as int) -
         (startArgs['startAtMillis']! as int);
     expect(span, const Duration(minutes: 30).inMilliseconds);
+  });
+
+  testWidgets('可以自定义示例时长，超过 1 小时也能启动', (tester) async {
+    installChannel();
+
+    await asIos(() async {
+      await pumpView(tester);
+      await tester.enterText(find.byType(TextField), '90');
+      await tester.pump();
+      await tester.tap(find.text('立即触发示例'));
+      await tester.pumpAndSettle();
+    });
+
+    expect(relevantCalls(), ['end', 'start']);
+    final startArgs =
+        log.firstWhere((c) => c.method == 'start').arguments
+            as Map<Object?, Object?>;
+    final span =
+        (startArgs['endAtMillis']! as int) -
+        (startArgs['startAtMillis']! as int);
+    expect(span, const Duration(minutes: 90).inMilliseconds);
+  });
+
+  testWidgets('时长输入无效时禁用启动按钮', (tester) async {
+    installChannel();
+
+    await asIos(() async {
+      await pumpView(tester);
+      await tester.enterText(find.byType(TextField), '');
+      await tester.pumpAndSettle();
+
+      expect(find.text('请输入大于 0 的整数分钟。'), findsOneWidget);
+      final button = tester.widget<FilledButton>(find.byType(FilledButton));
+      expect(button.onPressed, isNull);
+    });
   });
 
   testWidgets('「立即结束」会调用 end 通道', (tester) async {

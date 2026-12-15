@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'package:bugaoshan/l10n/app_localizations.dart';
 import 'package:bugaoshan/services/reminder/live_activity_service.dart';
@@ -27,21 +28,37 @@ class LiveActivityProbeView extends StatefulWidget {
 }
 
 class _LiveActivityProbeViewState extends State<LiveActivityProbeView> {
-  /// 示例会话时长。取值较短，便于快速走完「启动 → 倒计时 → 自动结束」全流程，
+  /// 默认示例时长。取值较短，便于快速走完「启动 → 倒计时 → 自动结束」全流程，
   /// 同时留出切至主屏、长按灵动岛的操作时间。
-  static const Duration _sampleDuration = Duration(minutes: 30);
+  static const int _defaultDurationMinutes = 30;
 
   late final LiveActivityService _service =
       widget.service ?? LiveActivityService();
+  final TextEditingController _durationController = TextEditingController(
+    text: '$_defaultDurationMinutes',
+  );
 
   bool _busy = false;
   bool? _supported;
   String? _error;
 
+  /// 当前输入的示例时长（分钟）；为空或非正整数时返回 null。
+  int? get _durationMinutes {
+    final minutes = int.tryParse(_durationController.text.trim());
+    if (minutes == null || minutes <= 0) return null;
+    return minutes;
+  }
+
   @override
   void initState() {
     super.initState();
     _refreshSupport();
+  }
+
+  @override
+  void dispose() {
+    _durationController.dispose();
+    super.dispose();
   }
 
   Future<void> _refreshSupport() async {
@@ -69,6 +86,8 @@ class _LiveActivityProbeViewState extends State<LiveActivityProbeView> {
   Future<void> _start() async {
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
+    final minutes = _durationMinutes;
+    if (minutes == null) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -78,7 +97,7 @@ class _LiveActivityProbeViewState extends State<LiveActivityProbeView> {
         courseName: l10n.liveActivityProbeSampleCourse,
         location: l10n.liveActivityProbeSampleLocation,
         nextCourseName: l10n.liveActivityProbeSampleNext,
-        duration: _sampleDuration,
+        duration: Duration(minutes: minutes),
       );
       messenger.showSnackBar(
         SnackBar(content: Text(l10n.liveActivityProbeStarted)),
@@ -134,6 +153,7 @@ class _LiveActivityProbeViewState extends State<LiveActivityProbeView> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
+    final minutes = _durationMinutes;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -141,10 +161,33 @@ class _LiveActivityProbeViewState extends State<LiveActivityProbeView> {
         _buildStatusRow(l10n, theme),
         const Divider(height: 24),
         ListTile(
+          leading: const Icon(Icons.timer_outlined),
+          title: Text(l10n.liveActivityProbeDurationLabel),
+          trailing: SizedBox(
+            width: 112,
+            child: TextField(
+              controller: _durationController,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              textAlign: TextAlign.center,
+              decoration: InputDecoration(
+                isDense: true,
+                suffixText: l10n.liveActivityProbeDurationUnit,
+                errorText: minutes == null
+                    ? l10n.liveActivityProbeDurationInvalid
+                    : null,
+                errorMaxLines: 2,
+                border: const OutlineInputBorder(),
+              ),
+              onChanged: (_) => setState(() => _error = null),
+            ),
+          ),
+        ),
+        ListTile(
           leading: const Icon(Icons.punch_clock_outlined),
           title: Text(l10n.liveActivityProbeTitle),
           subtitle: Text(
-            l10n.liveActivityProbeSubtitle(_sampleDuration.inMinutes),
+            l10n.liveActivityProbeSubtitle(minutes ?? 0),
             style: theme.textTheme.bodySmall,
           ),
           trailing: _busy
@@ -154,7 +197,9 @@ class _LiveActivityProbeViewState extends State<LiveActivityProbeView> {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               : FilledButton.tonal(
-                  onPressed: _supported == false ? null : _start,
+                  onPressed: _supported == false || minutes == null
+                      ? null
+                      : _start,
                   child: Text(l10n.liveActivityProbeAction),
                 ),
         ),

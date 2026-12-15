@@ -6577,6 +6577,24 @@ abstract class AppLocalizations {
   /// **'Starts a Live Activity for a sample course that ends {minutes} minutes from now. Live Activities can only be started while the app is in the foreground.'**
   String liveActivityProbeSubtitle(Object minutes);
 
+  /// No description provided for @liveActivityProbeDurationLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Sample duration'**
+  String get liveActivityProbeDurationLabel;
+
+  /// No description provided for @liveActivityProbeDurationUnit.
+  ///
+  /// In en, this message translates to:
+  /// **'min'**
+  String get liveActivityProbeDurationUnit;
+
+  /// No description provided for @liveActivityProbeDurationInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a whole number of minutes greater than 0.'**
+  String get liveActivityProbeDurationInvalid;
+
   /// No description provided for @liveActivityProbeRunning.
   ///
   /// In en, this message translates to:

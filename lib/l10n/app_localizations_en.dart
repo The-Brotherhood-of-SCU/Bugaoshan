@@ -3557,6 +3557,16 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get liveActivityProbeDurationLabel => 'Sample duration';
+
+  @override
+  String get liveActivityProbeDurationUnit => 'min';
+
+  @override
+  String get liveActivityProbeDurationInvalid =>
+      'Enter a whole number of minutes greater than 0.';
+
+  @override
   String get liveActivityProbeRunning => 'Starting…';
 
   @override
