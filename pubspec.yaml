@@ -8,7 +8,6 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  photo_view: ^0.15.0
   get_it: ^9.2.0
   injectable: any
   shared_preferences: any
@@ -16,7 +15,6 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   intl: any
-  flutter_colorpicker: any
   url_launcher: any
   package_info_plus: any
   async: any

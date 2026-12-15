@@ -3,12 +3,12 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import 'package:bugaoshan/injection/injector.dart';
 import 'package:bugaoshan/l10n/app_localizations.dart';
 import 'package:bugaoshan/models/course.dart';
 import 'package:bugaoshan/pages/course/widgets/week_selector_grid.dart';
 import 'package:bugaoshan/providers/course_provider.dart';
+import 'package:bugaoshan/widgets/common/block_color_picker.dart';
 import 'package:bugaoshan/widgets/dialog/dialog.dart';
 import 'package:bugaoshan/widgets/route/router_utils.dart';
 import 'package:bugaoshan/utils/system_insets.dart';
@@ -452,60 +452,37 @@ class _CourseEditPageState extends State<CourseEditPage> {
   }
 
   Widget _buildColorPicker(BuildContext context, AppLocalizations l10n) {
+    final isCustom = _presetColors.every(
+      (color) => color.toARGB32() != _selectedColor.toARGB32(),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(l10n.courseColor, style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            ..._presetColors.map((color) {
-              return GestureDetector(
-                onTap: () => setState(() => _selectedColor = color),
-                child: Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: color,
-                    shape: BoxShape.circle,
-                    border: _selectedColor.toARGB32() == color.toARGB32()
-                        ? Border.all(
-                            color: Theme.of(context).colorScheme.onSurface,
-                            width: 3,
-                          )
-                        : null,
-                  ),
+        BlockColorPicker(
+          colors: _presetColors,
+          itemSize: 36,
+          pickerColor: _selectedColor,
+          onColorChanged: (color) => setState(() => _selectedColor = color),
+          trailing: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: () => _pickCustomColor(context),
+            child: Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: isCustom ? _selectedColor : Colors.grey.shade300,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: Theme.of(context).colorScheme.outline,
                 ),
-              );
-            }),
-            GestureDetector(
-              onTap: () => _pickCustomColor(context),
-              child: Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color:
-                      _presetColors.every(
-                        (c) => c.toARGB32() != _selectedColor.toARGB32(),
-                      )
-                      ? _selectedColor
-                      : Colors.grey.shade300,
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: Theme.of(context).colorScheme.outline,
-                  ),
-                ),
-                child:
-                    _presetColors.every(
-                      (c) => c.toARGB32() != _selectedColor.toARGB32(),
-                    )
-                    ? null
-                    : const Icon(Icons.add, size: 18, color: Colors.grey),
               ),
+              child: isCustom
+                  ? null
+                  : const Icon(Icons.add, size: 18, color: Colors.grey),
             ),
-          ],
+          ),
         ),
       ],
     );
@@ -516,12 +493,16 @@ class _CourseEditPageState extends State<CourseEditPage> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(AppLocalizations.of(context)!.customColor),
-        content: BlockPicker(
-          pickerColor: _selectedColor,
-          onColorChanged: (color) {
-            setState(() => _selectedColor = color);
-            Navigator.pop(ctx);
-          },
+        scrollable: true,
+        content: SizedBox(
+          width: BlockColorPicker.paletteWidth,
+          child: BlockColorPicker(
+            pickerColor: _selectedColor,
+            onColorChanged: (color) {
+              setState(() => _selectedColor = color);
+              Navigator.pop(ctx);
+            },
+          ),
         ),
       ),
     );

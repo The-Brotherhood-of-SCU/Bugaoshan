@@ -1,11 +1,11 @@
-import 'package:bugaoshan/widgets/common/styled_card.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import 'package:bugaoshan/injection/injector.dart';
 import 'package:bugaoshan/l10n/app_localizations.dart';
 import 'package:bugaoshan/providers/app_config_provider.dart';
 import 'package:bugaoshan/providers/set_theme_color_provider.dart';
 import 'package:bugaoshan/utils/system_insets.dart';
+import 'package:bugaoshan/widgets/common/block_color_picker.dart';
+import 'package:bugaoshan/widgets/common/styled_card.dart';
 import 'package:system_theme/system_theme.dart';
 
 class SetThemeColorPage extends StatefulWidget {
@@ -188,9 +188,15 @@ class _SetThemeColorPageState extends State<SetThemeColorPage> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  MultiColorPicker(
-                    initColor: pickerColor,
-                    onColorChanged: changeColor,
+                  Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: SizedBox(
+                      width: BlockColorPicker.paletteWidth,
+                      child: BlockColorPicker(
+                        pickerColor: pickerColor,
+                        onColorChanged: changeColor,
+                      ),
+                    ),
                   ),
                   const SizedBox(height: 24),
                 ],
@@ -206,42 +212,5 @@ class _SetThemeColorPageState extends State<SetThemeColorPage> {
     appConfigService.themeColor.value = pickerColor;
     appConfigService.themeColorMode.value = _selectedMode;
     Navigator.of(context).pop();
-  }
-}
-
-class MultiColorPicker extends StatefulWidget {
-  final Color initColor;
-  final void Function(Color color) onColorChanged;
-
-  const MultiColorPicker({
-    super.key,
-    required this.onColorChanged,
-    required this.initColor,
-  });
-
-  @override
-  State<MultiColorPicker> createState() => _MultiColorPickerState();
-}
-
-class _MultiColorPickerState extends State<MultiColorPicker>
-    with TickerProviderStateMixin {
-  late TabController tabController;
-
-  @override
-  void initState() {
-    super.initState();
-    tabController = TabController(initialIndex: 0, length: 3, vsync: this);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(8.0),
-      child: BlockPicker(
-        useInShowDialog: false,
-        pickerColor: widget.initColor,
-        onColorChanged: widget.onColorChanged,
-      ),
-    );
   }
 }
