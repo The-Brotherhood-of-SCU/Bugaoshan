@@ -131,7 +131,7 @@ void main() {
     expect(span, const Duration(minutes: 90).inMilliseconds);
   });
 
-  testWidgets('时长输入无效时禁用启动按钮', (tester) async {
+  testWidgets('时长输入无效或超过上限时禁用启动按钮', (tester) async {
     installChannel();
 
     await asIos(() async {
@@ -139,8 +139,17 @@ void main() {
       await tester.enterText(find.byType(TextField), '');
       await tester.pumpAndSettle();
 
-      expect(find.text('请输入大于 0 的整数分钟。'), findsOneWidget);
-      final button = tester.widget<FilledButton>(find.byType(FilledButton));
+      expect(find.text('请输入 1 到 600 之间的整数分钟。'), findsOneWidget);
+      expect(find.textContaining('分钟后下课'), findsNothing);
+      var button = tester.widget<FilledButton>(find.byType(FilledButton));
+      expect(button.onPressed, isNull);
+
+      await tester.enterText(find.byType(TextField), '601');
+      await tester.pumpAndSettle();
+
+      expect(find.text('请输入 1 到 600 之间的整数分钟。'), findsOneWidget);
+      expect(find.textContaining('分钟后下课'), findsNothing);
+      button = tester.widget<FilledButton>(find.byType(FilledButton));
       expect(button.onPressed, isNull);
     });
   });

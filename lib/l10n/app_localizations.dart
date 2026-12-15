@@ -6592,7 +6592,7 @@ abstract class AppLocalizations {
   /// No description provided for @liveActivityProbeDurationInvalid.
   ///
   /// In en, this message translates to:
-  /// **'Enter a whole number of minutes greater than 0.'**
+  /// **'Enter a whole number of minutes between 1 and 600.'**
   String get liveActivityProbeDurationInvalid;
 
   /// No description provided for @liveActivityProbeRunning.

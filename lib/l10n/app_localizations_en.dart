@@ -3564,7 +3564,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get liveActivityProbeDurationInvalid =>
-      'Enter a whole number of minutes greater than 0.';
+      'Enter a whole number of minutes between 1 and 600.';
 
   @override
   String get liveActivityProbeRunning => 'Starting…';

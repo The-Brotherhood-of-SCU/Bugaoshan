@@ -3435,7 +3435,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get liveActivityProbeDurationUnit => '分钟';
 
   @override
-  String get liveActivityProbeDurationInvalid => '请输入大于 0 的整数分钟。';
+  String get liveActivityProbeDurationInvalid => '请输入 1 到 600 之间的整数分钟。';
 
   @override
   String get liveActivityProbeRunning => '启动中…';

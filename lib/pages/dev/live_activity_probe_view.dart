@@ -32,6 +32,10 @@ class _LiveActivityProbeViewState extends State<LiveActivityProbeView> {
   /// 同时留出切至主屏、长按灵动岛的操作时间。
   static const int _defaultDurationMinutes = 30;
 
+  /// 示例时长上限（10 小时）。正常课程不会这么长，这里主要用于避免
+  /// 极端输入导致倒计时溢出，同时保证紧凑态倒计时宽度可控。
+  static const int _maxDurationMinutes = 600;
+
   late final LiveActivityService _service =
       widget.service ?? LiveActivityService();
   final TextEditingController _durationController = TextEditingController(
@@ -45,7 +49,9 @@ class _LiveActivityProbeViewState extends State<LiveActivityProbeView> {
   /// 当前输入的示例时长（分钟）；为空或非正整数时返回 null。
   int? get _durationMinutes {
     final minutes = int.tryParse(_durationController.text.trim());
-    if (minutes == null || minutes <= 0) return null;
+    if (minutes == null || minutes <= 0 || minutes > _maxDurationMinutes) {
+      return null;
+    }
     return minutes;
   }
 
@@ -186,10 +192,12 @@ class _LiveActivityProbeViewState extends State<LiveActivityProbeView> {
         ListTile(
           leading: const Icon(Icons.punch_clock_outlined),
           title: Text(l10n.liveActivityProbeTitle),
-          subtitle: Text(
-            l10n.liveActivityProbeSubtitle(minutes ?? 0),
-            style: theme.textTheme.bodySmall,
-          ),
+          subtitle: minutes == null
+              ? null
+              : Text(
+                  l10n.liveActivityProbeSubtitle(minutes),
+                  style: theme.textTheme.bodySmall,
+                ),
           trailing: _busy
               ? const SizedBox(
                   width: 18,

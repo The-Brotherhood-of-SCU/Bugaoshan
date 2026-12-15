@@ -2084,7 +2084,7 @@
   "liveActivityProbeSubtitle": "为一条 {minutes} 分钟后下课的示例课程启动实时活动。实时活动只能在应用处于前台时启动。",
   "liveActivityProbeDurationLabel": "示例时长",
   "liveActivityProbeDurationUnit": "分钟",
-  "liveActivityProbeDurationInvalid": "请输入大于 0 的整数分钟。",
+  "liveActivityProbeDurationInvalid": "请输入 1 到 600 之间的整数分钟。",
   "liveActivityProbeRunning": "启动中…",
   "liveActivityProbeAction": "立即触发示例",
   "liveActivityProbeStarted": "已启动。按 Home 键回主屏，灵动岛应当出现。",
