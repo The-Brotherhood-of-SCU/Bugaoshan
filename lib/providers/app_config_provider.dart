@@ -8,8 +8,10 @@ import 'package:bugaoshan/models/date_display_format.dart';
 import 'package:bugaoshan/models/reminder_plan.dart';
 import 'package:bugaoshan/models/student_type.dart';
 import 'package:bugaoshan/models/widget_appearance.dart';
+import 'package:bugaoshan/utils/json_utils.dart';
 import 'package:bugaoshan/utils/locale_utils.dart';
 import 'package:bugaoshan/models/campus_item_config.dart';
+import 'package:bugaoshan/models/course.dart' show kMaxCourseWeeks;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:system_theme/system_theme.dart';
 
@@ -65,11 +67,18 @@ enum ThemeColorMode { system, backgroundImage, custom }
 class AppConfigProvider {
   final SharedPreferences _sharedPreferences;
 
+  // 课前提醒无须超出最长学期，防止异常整数造成日期溢出或超长排期循环。
+  static const _maxReminderDays = kMaxCourseWeeks * DateTime.daysPerWeek;
+
   AppConfigProvider(this._sharedPreferences);
 
-  /// 启动期与完整设置装配共用同一开关读取逻辑。
-  static bool readLogPersistenceEnabled(SharedPreferences preferences) =>
-      preferences.getBool(_keyLogPersistenceEnabled) ?? true;
+  /// 缺省时开启；类型损坏时返回 null，既不写入日志也不删除旧文件。
+  static bool? readLogPersistenceEnabled(SharedPreferences preferences) =>
+      switch (preferences.get(_keyLogPersistenceEnabled)) {
+        null => true,
+        bool enabled => enabled,
+        _ => null,
+      };
 
   Future<void> init() async {
     await _loadPreferences();
@@ -206,37 +215,67 @@ class AppConfigProvider {
   );
 
   Future<void> _loadPreferences() async {
-    final localeString = _sharedPreferences.getString(_keyLocale);
-    locale.value = parseLocale(localeString);
+    // 逐项校验缓存，避免一个类型不符的旧值中断整个启动流程。
+    T? read<T>(String key) {
+      final value = _sharedPreferences.get(key);
+      return value is T ? value : null;
+    }
+
+    List<String>? readStrings(String key) {
+      final values = read<List<Object?>>(key);
+      if (values == null || values.any((item) => item is! String)) return null;
+      return List<String>.from(values);
+    }
+
+    T? readEnum<T extends Enum>(String key, List<T> values) {
+      final index = read<int>(key);
+      if (index == null || index < 0 || index >= values.length) return null;
+      return values[index];
+    }
+
+    // OHOS 的 setDouble 以 number 存储，整值经平台通道返回时可能是 int。
+    // 保持原写入类型，在读取时兼容数字字符串，并按设置页滑块范围校验。
+    double? readStyle(String key, {required double min, required double max}) {
+      final value = safeDouble(
+        _sharedPreferences.get(key),
+        fallback: double.nan,
+      );
+      return value.isFinite && value >= min && value <= max ? value : null;
+    }
+
+    final localeString = read<String>(_keyLocale);
+    locale.value = localeString != null && !localeString.split('-').contains('')
+        ? parseLocale(localeString)
+        : null;
+    final duration = read<int>(_keyCardSizeAnimationDuration);
     cardSizeAnimationDuration.value = Duration(
-      milliseconds:
-          _sharedPreferences.getInt(_keyCardSizeAnimationDuration) ?? 200,
+      milliseconds: duration != null && duration >= 0 && duration <= 1000
+          ? duration
+          : 200,
     );
     themeColor.value = Color(
-      _sharedPreferences.getInt(_keyThemeColor) ?? Colors.blueAccent.toARGB32(),
+      read<int>(_keyThemeColor) ?? Colors.blueAccent.toARGB32(),
     );
-    colorOpacity.value = _sharedPreferences.getDouble(_keyColorOpacity) ?? 0.85;
+    colorOpacity.value = readStyle(_keyColorOpacity, min: 0.3, max: 1) ?? 0.85;
     courseCardFontSize.value =
-        _sharedPreferences.getDouble(_keyCourseCardFontSize) ?? 14.0;
-    showCourseGrid.value =
-        _sharedPreferences.getBool(_keyShowCourseGrid) ?? true;
+        readStyle(_keyCourseCardFontSize, min: 8, max: 20) ?? 14.0;
+    showCourseGrid.value = read<bool>(_keyShowCourseGrid) ?? true;
     courseRowHeight.value =
-        _sharedPreferences.getDouble(_keyCourseRowHeight) ?? 72.0;
+        readStyle(_keyCourseRowHeight, min: 48, max: 120) ?? 72.0;
     backgroundImageOpacity.value =
-        _sharedPreferences.getDouble(_keyBackgroundImageOpacity) ?? 0.3;
+        readStyle(_keyBackgroundImageOpacity, min: 0.05, max: 0.8) ?? 0.3;
     // Load the saved path immediately to allow early image loading.
     // Existence will be checked later in the Settings UI when needed.
-    final savedPath = _sharedPreferences.getString(_keyBackgroundImagePath);
+    final savedPath = read<String>(_keyBackgroundImagePath);
     backgroundImagePath.value = savedPath;
     backgroundImageCrop.value = BackgroundCropParams.tryDecode(
-      _sharedPreferences.getString(_keyBackgroundImageCrop),
+      read<String>(_keyBackgroundImageCrop),
     );
     firstLaunchWizardCompleted.value =
-        _sharedPreferences.getBool(_keyFirstLaunchWizardCompleted) ??
-        kDebugMode;
+        read<bool>(_keyFirstLaunchWizardCompleted) ?? kDebugMode;
     hasUpdateNotification.value =
-        _sharedPreferences.getBool(_keyHasUpdateNotification) ?? false;
-    final savedDockIds = _sharedPreferences.getStringList(_keyVisibleDockIds);
+        read<bool>(_keyHasUpdateNotification) ?? false;
+    final savedDockIds = readStrings(_keyVisibleDockIds);
     visibleDockIds.value = savedDockIds == null
         ? List<String>.from(defaultVisibleDockIds)
         : [
@@ -244,81 +283,59 @@ class AppConfigProvider {
               if (campusItemIdExists(id)) id,
           ];
     acceptedEulaVersion.value =
-        _sharedPreferences.getInt(_keyAcceptedEulaVersion) ??
+        read<int>(_keyAcceptedEulaVersion) ??
         (kDebugMode ? 114514 : 0); //debug mode default 114514, skip eula check
-    final themeColorIndex = _sharedPreferences.getInt(_keyThemeColorMode) ?? 0;
-    themeColorMode.value = themeColorIndex < ThemeColorMode.values.length
-        ? ThemeColorMode.values[themeColorIndex]
-        : ThemeColorMode.custom;
-    final themeModeIndex = _sharedPreferences.getInt(_keyThemeMode) ?? 0;
-    themeMode.value = themeModeIndex < ThemeMode.values.length
-        ? ThemeMode.values[themeModeIndex]
-        : ThemeMode.system;
-    widgetShowTomorrow.value =
-        _sharedPreferences.getBool(_keyWidgetShowTomorrow) ?? false;
-    final widgetColorStyleIndex =
-        _sharedPreferences.getInt(_keyWidgetColorStyle) ?? 0;
+    themeColorMode.value =
+        readEnum(_keyThemeColorMode, ThemeColorMode.values) ??
+        ThemeColorMode.system;
+    themeMode.value =
+        readEnum(_keyThemeMode, ThemeMode.values) ?? ThemeMode.system;
+    widgetShowTomorrow.value = read<bool>(_keyWidgetShowTomorrow) ?? false;
     widgetColorStyle.value =
-        widgetColorStyleIndex < WidgetColorStyle.values.length
-        ? WidgetColorStyle.values[widgetColorStyleIndex]
-        : WidgetColorStyle.colorful;
-    final widgetDensityIndex =
-        _sharedPreferences.getInt(_keyWidgetDensity) ?? 0;
-    widgetDensity.value = widgetDensityIndex < WidgetDensity.values.length
-        ? WidgetDensity.values[widgetDensityIndex]
-        : WidgetDensity.standard;
+        readEnum(_keyWidgetColorStyle, WidgetColorStyle.values) ??
+        WidgetColorStyle.colorful;
+    widgetDensity.value =
+        readEnum(_keyWidgetDensity, WidgetDensity.values) ??
+        WidgetDensity.standard;
     usePreviewUpdateSource.value =
-        _sharedPreferences.getBool(_keyUsePreviewUpdateSource) ?? false;
-    useGithubProxy.value =
-        _sharedPreferences.getBool(_keyUseGithubProxy) ?? true;
-    useGoogleFonts.value =
-        _sharedPreferences.getBool(_keyUseGoogleFonts) ?? true;
-    showTeacherName.value =
-        _sharedPreferences.getBool(_keyShowTeacherName) ?? true;
-    showLocation.value = _sharedPreferences.getBool(_keyShowLocation) ?? true;
-    showCourseWeeks.value =
-        _sharedPreferences.getBool(_keyShowCourseWeeks) ?? true;
-    showWeekend.value = _sharedPreferences.getBool(_keyShowWeekend) ?? false;
+        read<bool>(_keyUsePreviewUpdateSource) ?? false;
+    useGithubProxy.value = read<bool>(_keyUseGithubProxy) ?? true;
+    useGoogleFonts.value = read<bool>(_keyUseGoogleFonts) ?? true;
+    showTeacherName.value = read<bool>(_keyShowTeacherName) ?? true;
+    showLocation.value = read<bool>(_keyShowLocation) ?? true;
+    showCourseWeeks.value = read<bool>(_keyShowCourseWeeks) ?? true;
+    showWeekend.value = read<bool>(_keyShowWeekend) ?? false;
     showNonCurrentWeekCourses.value =
-        _sharedPreferences.getBool(_keyShowNonCurrentWeekCourses) ?? true;
-    campusGridView.value =
-        _sharedPreferences.getBool(_keyCampusGridView) ?? false;
+        read<bool>(_keyShowNonCurrentWeekCourses) ?? true;
+    campusGridView.value = read<bool>(_keyCampusGridView) ?? false;
     autoSampleBalanceOnLogin.value =
-        _sharedPreferences.getBool(_keyAutoSampleBalanceOnLogin) ?? false;
+        read<bool>(_keyAutoSampleBalanceOnLogin) ?? false;
     forceCaptchaForDownload.value =
-        _sharedPreferences.getBool(_keyForceCaptchaForDownload) ?? false;
+        read<bool>(_keyForceCaptchaForDownload) ?? false;
     enableDockSwitchAnimation.value =
-        _sharedPreferences.getBool(_keyEnablePageTransitionAnimation) ?? true;
-    final savedDateFormat = _sharedPreferences.getInt(_keyDateDisplayFormat);
-    dateDisplayFormat.value =
-        savedDateFormat != null &&
-            savedDateFormat >= 0 &&
-            savedDateFormat < DateDisplayFormat.values.length
-        ? DateDisplayFormat.values[savedDateFormat]
-        : null;
-    final studentTypeIndex =
-        _sharedPreferences.getInt(_keyStudentType) ??
-        StudentType.undergraduate.index;
-    studentType.value = studentTypeIndex < StudentType.values.length
-        ? StudentType.values[studentTypeIndex]
-        : StudentType.undergraduate;
+        read<bool>(_keyEnablePageTransitionAnimation) ?? true;
+    dateDisplayFormat.value = readEnum(
+      _keyDateDisplayFormat,
+      DateDisplayFormat.values,
+    );
+    studentType.value =
+        readEnum(_keyStudentType, StudentType.values) ??
+        StudentType.undergraduate;
 
-    reminderEnabled.value =
-        _sharedPreferences.getBool(_keyReminderEnabled) ?? false;
-    logPersistenceEnabled.value = readLogPersistenceEnabled(_sharedPreferences);
+    reminderEnabled.value = read<bool>(_keyReminderEnabled) ?? false;
+    logPersistenceEnabled.value =
+        readLogPersistenceEnabled(_sharedPreferences) ?? false;
     reminderLeadMinutes.value =
-        _decodeLeadMinutes(
-          _sharedPreferences.getStringList(_keyReminderLeadMinutes),
-        ) ??
-        const [15];
+        _decodeLeadMinutes(readStrings(_keyReminderLeadMinutes)) ?? const [15];
     reminderQuietStart.value = _decodeTimeOfDay(
-      _sharedPreferences.getInt(_keyReminderQuietStart),
+      read<int>(_keyReminderQuietStart),
     );
-    reminderQuietEnd.value = _decodeTimeOfDay(
-      _sharedPreferences.getInt(_keyReminderQuietEnd),
-    );
-    final savedWindowDays = _sharedPreferences.getInt(_keyReminderWindowDays);
-    reminderWindowDays.value = savedWindowDays != null && savedWindowDays > 0
+    reminderQuietEnd.value = _decodeTimeOfDay(read<int>(_keyReminderQuietEnd));
+    final savedWindowDays = read<int>(_keyReminderWindowDays);
+    reminderWindowDays.value =
+        savedWindowDays != null &&
+            savedWindowDays > 0 &&
+            savedWindowDays <= _maxReminderDays
         ? savedWindowDays
         : ReminderSettings.defaultWindowDays;
   }
@@ -336,7 +353,14 @@ class AppConfigProvider {
   /// 解析不出任何有效值时返回 null，由调用方回退默认。
   static List<int>? _decodeLeadMinutes(List<String>? raw) {
     if (raw == null) return null;
-    final values = raw.map(int.tryParse).whereType<int>().toList();
+    final values = raw
+        .map(int.tryParse)
+        .whereType<int>()
+        .where(
+          (value) =>
+              value > 0 && value <= _maxReminderDays * Duration.minutesPerDay,
+        )
+        .toList();
     return values.isEmpty ? null : values;
   }
 

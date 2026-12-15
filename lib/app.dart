@@ -71,7 +71,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
 
     _logPersistenceListener = () => apply(notifier.value);
     notifier.addListener(_logPersistenceListener);
-    apply(notifier.value);
+    // 启动时 initializeLogPersistence 已处理用户显式关闭的清理。
+    // 读取失败也会显示为关闭，此时不能误删原有日志。
+    if (notifier.value) apply(true);
   }
 
   @override
