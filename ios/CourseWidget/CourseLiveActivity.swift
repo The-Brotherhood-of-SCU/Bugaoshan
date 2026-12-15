@@ -111,16 +111,10 @@ public struct CourseLiveActivity: Widget {
           }
         }
       } compactLeading: {
-        // MARK: 灵动岛 - 紧凑左侧（书本图标 + 课程简称）
-        HStack(spacing: 4) {
-          Image(systemName: "book.closed.fill")
-            .foregroundColor(.cyan)
-            .font(.caption2)
-          Text(context.state.courseName)
-            .font(.caption2.weight(.medium))
-            .lineLimit(1)
-            .frame(maxWidth: 56)
-        }
+        // MARK: 灵动岛 - 紧凑左侧（仅书本图标，课程名过长会被截断，展开态再显示）
+        Image(systemName: "book.closed.fill")
+          .foregroundColor(.cyan)
+          .font(.caption2)
       } compactTrailing: {
         // MARK: 灵动岛 - 紧凑右侧（自更新倒计时）
         Text(
