@@ -117,6 +117,7 @@ public struct CourseLiveActivity: Widget {
           .font(.caption2)
       } compactTrailing: {
         // MARK: 灵动岛 - 紧凑右侧（自更新倒计时）
+        // 注意：Text(timerInterval:) 自身会撑满可用宽度，若不固定宽度会把整个紧凑态灵动岛拉长。
         Text(
           timerInterval: safeTimerInterval(from: context.state.startAt, to: context.state.endAt),
           countsDown: true
@@ -124,7 +125,9 @@ public struct CourseLiveActivity: Widget {
         .monospacedDigit()
         .font(.caption2.weight(.semibold))
         .foregroundColor(.orange)
-        .frame(minWidth: 32)
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .frame(width: 44, alignment: .trailing)
       } minimal: {
         // MARK: 灵动岛 - 最小化（多活动并存时的图标）
         Image(systemName: "book.closed.fill")
