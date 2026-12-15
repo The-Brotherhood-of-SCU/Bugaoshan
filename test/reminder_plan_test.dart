@@ -1,3 +1,4 @@
+import 'package:bugaoshan/models/cet_exam.dart';
 import 'package:bugaoshan/models/course.dart';
 import 'package:bugaoshan/models/reminder_plan.dart';
 import 'package:bugaoshan/services/reminder/reminder_plan_builder.dart';
@@ -71,6 +72,80 @@ void main() {
     courseReminderEnabled: true,
     leadMinutes: [15],
   );
+
+  group('四六级笔试', () {
+    final cet = CetExam(
+      level: CetLevel.four,
+      date: at(2026, 12, 12),
+      notify: true,
+    );
+
+    ReminderPlan examOnly(
+      DateTime now, {
+      ReminderSettings settings = const ReminderSettings(),
+    }) => ReminderPlanBuilder.build(
+      courses: const [],
+      config: null,
+      settings: settings,
+      now: now.toLocal(),
+      cetExam: cet,
+    );
+
+    test('无课表时也排入远期考试，时间固定为北京时间且可序列化', () {
+      final plan = examOnly(DateTime.utc(2026, 9, 1));
+      final restored = ReminderPlan.fromJson(plan.toJson())!;
+      expect(restored.reminders.map((r) => r.fireAt.toUtc()), [
+        DateTime.utc(2026, 12, 11, 1),
+        DateTime.utc(2026, 12, 12),
+      ]);
+      expect(plan.windowEnd.isBefore(plan.reminders.last.fireAt), isFalse);
+      expect(plan.reminders.first.body, '2026-12-12 · 09:00–11:20 (UTC+8)');
+      expect(
+        cet.copyWith(level: CetLevel.six).startUtc,
+        DateTime.utc(2026, 12, 12, 7),
+      );
+    });
+
+    test('跳过已过时间和设备本地免打扰时段', () {
+      final now = DateTime.utc(2026, 12, 11, 1);
+      final last = examOnly(now).reminders.single.fireAt;
+      expect(examOnly(last).isEmpty, isTrue);
+      expect(
+        examOnly(
+          now,
+          settings: ReminderSettings(
+            quietStart: TimeOfDay.fromDateTime(last),
+            quietEnd: TimeOfDay.fromDateTime(
+              last.add(const Duration(minutes: 10)),
+            ),
+          ),
+        ).isEmpty,
+        isTrue,
+      );
+    });
+
+    test('课程和考试共用系统配额，先排序再截断', () {
+      final plan = ReminderPlanBuilder.build(
+        courses: [course()],
+        config: config(),
+        settings: enabled,
+        now: at(2026, 9, 1),
+        cetExam: cet,
+        maxReminders: 2,
+      );
+      expect(plan.reminders.map((item) => item.kind), [
+        ReminderKind.courseStart,
+        ReminderKind.cetExam,
+      ]);
+      expect(plan.droppedCount, 1);
+    });
+
+    test('无效存储数据不启用考试提醒', () {
+      expect(CetExam.fromPrefs('invalid'), isNull);
+      expect(CetExam.fromPrefs(['CET-4', '2026-02-30', 'true']), isNull);
+      expect(CetExam.fromPrefs(['CET-5', '2026-12-12', 'true']), isNull);
+    });
+  });
 
   group('基本展开', () {
     test('周二第 1 节的课在 08:45 提醒', () {

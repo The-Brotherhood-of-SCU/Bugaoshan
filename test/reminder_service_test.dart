@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:bugaoshan/models/cet_exam.dart';
 import 'package:bugaoshan/models/course.dart';
 import 'package:bugaoshan/models/reminder_plan.dart';
 import 'package:bugaoshan/providers/app_config_provider.dart';
@@ -207,6 +208,57 @@ void main() {
 
   tearDown(() {
     service.dispose();
+  });
+
+  test('关闭课前提醒保留独立笔试排期，清除考试后撤销通知并删除本地记录', () async {
+    await setUpService();
+    appConfig.cetExam.value = CetExam(
+      level: CetLevel.six,
+      date: DateTime.now().add(const Duration(days: 30)),
+      notify: true,
+    );
+    await service.start();
+    expect(transport.synced.last.reminders, hasLength(3));
+
+    appConfig.reminderEnabled.value = false;
+    await service.reschedule(force: true);
+    expect(transport.cancelAllCount, 0);
+    final exams = transport.synced.last.reminders;
+    expect(exams, hasLength(2));
+    expect(exams.every((item) => item.kind == ReminderKind.cetExam), isTrue);
+
+    final prefs = await SharedPreferences.getInstance();
+    final restored = AppConfigProvider(prefs);
+    await restored.init();
+    expect(
+      restored.cetExam.value!.toPrefs(),
+      appConfig.cetExam.value!.toPrefs(),
+    );
+    appConfig.cetExam.value = null;
+    await service.reschedule(force: true);
+    expect(transport.cancelAllCount, 1);
+    expect(prefs.containsKey('cet_exam'), isFalse);
+  });
+
+  test('追加笔试提醒失败后撤销考试，仍重新下发原有课前提醒', () async {
+    await setUpService();
+    await service.start();
+    final original = transport.synced.single;
+    transport.failWith = StateError('sync failed after cancel');
+    appConfig.cetExam.value = CetExam(
+      level: CetLevel.four,
+      date: DateTime.now().add(const Duration(days: 30)),
+      notify: true,
+    );
+    await service.reschedule(force: true);
+    expect(service.lastError.value, isNotNull);
+
+    transport.failWith = null;
+    appConfig.cetExam.value = null;
+    await service.reschedule(force: true);
+    expect(transport.synced, hasLength(2));
+    expect(transport.synced.last.planId, original.planId);
+    expect(service.lastError.value, isNull);
   });
 
   group('通知授权', () {

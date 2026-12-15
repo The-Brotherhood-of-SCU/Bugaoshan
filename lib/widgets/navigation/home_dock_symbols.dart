@@ -35,6 +35,7 @@ import 'package:bugaoshan/utils/constants.dart';
     selected: 'books.vertical.fill',
   ),
   dockIdExamPlan => (normal: 'doc.text', selected: 'doc.text.fill'),
+  dockIdCet => (normal: 'headphones', selected: 'headphones'),
   dockIdZysc => (normal: 'heart', selected: 'heart.fill'),
   dockIdLeave => (normal: 'checklist', selected: 'checklist'),
   dockIdReservation => (

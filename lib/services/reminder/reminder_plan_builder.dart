@@ -1,3 +1,4 @@
+import 'package:bugaoshan/models/cet_exam.dart';
 import 'package:bugaoshan/models/course.dart';
 import 'package:bugaoshan/models/reminder_plan.dart';
 import 'package:bugaoshan/utils/semester_week.dart';
@@ -72,12 +73,13 @@ class ReminderPlanBuilder {
   /// - [maxReminders]：非空时按触发时间升序保留最近项，超出上限被截断的数量记录于
   ///   [ReminderPlan.droppedCount]。iOS 平台需传入
   ///   [ReminderSettings.iosPendingNotificationLimit]。
-  /// - [config] 为 null（未配置课表）时返回空排期计划，不抛出异常。
+  /// - [config] 为 null 时仍可单独安排 [cetExam]。
   static ReminderPlan build({
     required List<Course> courses,
     required ScheduleConfig? config,
     required ReminderSettings settings,
     required DateTime now,
+    CetExam? cetExam,
     ReminderNarrator narrator = const DefaultReminderNarrator(),
     String channel = defaultChannel,
     int? maxReminders,
@@ -86,14 +88,23 @@ class ReminderPlanBuilder {
     final firstDay = DateTime(now.year, now.month, now.day);
     final windowEnd = firstDay.add(Duration(days: settings.windowDays));
 
-    if (config == null || !settings.courseReminderEnabled || courses.isEmpty) {
+    // 一次性考试不受课表滚动窗口限制。先合并再排序、截断，原生只接收一份完整计划。
+    ReminderPlan finish(Iterable<ReminderItem> courses) {
+      final exams = _cetReminders(cetExam, settings, now).toList();
       return compose(
-        reminders: const [],
+        reminders: [...courses, ...exams],
         generatedAt: generatedAt,
         windowStart: firstDay,
-        windowEnd: windowEnd,
+        windowEnd: exams.isNotEmpty && exams.last.fireAt.isAfter(windowEnd)
+            ? exams.last.fireAt
+            : windowEnd,
         channel: channel,
+        maxReminders: maxReminders,
       );
+    }
+
+    if (config == null || !settings.courseReminderEnabled || courses.isEmpty) {
+      return finish(const []);
     }
 
     final leads = settings.normalizedLeadMinutes;
@@ -158,14 +169,31 @@ class ReminderPlanBuilder {
       }
     }
 
-    return compose(
-      reminders: byId.values,
-      generatedAt: generatedAt,
-      windowStart: firstDay,
-      windowEnd: windowEnd,
-      channel: channel,
-      maxReminders: maxReminders,
-    );
+    return finish(byId.values);
+  }
+
+  static Iterable<ReminderItem> _cetReminders(
+    CetExam? exam,
+    ReminderSettings settings,
+    DateTime now,
+  ) sync* {
+    if (exam == null || !exam.notify) return;
+    final key = 'cet:${exam.level.label}:${exam.dateLabel}';
+    for (final hours in CetExam.reminderHours) {
+      final fireAt = exam.startUtc.subtract(Duration(hours: hours)).toLocal();
+      if (!fireAt.isAfter(now) ||
+          settings.isQuiet(TimeOfDay.fromDateTime(fireAt))) {
+        continue;
+      }
+      yield ReminderItem(
+        id: '$key:$hours',
+        kind: ReminderKind.cetExam,
+        fireAt: fireAt,
+        title: exam.level.label,
+        body: '${exam.dateLabel} · ${exam.level.timeRange} (UTC+8)',
+        collapseKey: key,
+      );
+    }
   }
 
   /// 基于指定的提醒集合组装排期计划。[build] 与本方法共享相同的

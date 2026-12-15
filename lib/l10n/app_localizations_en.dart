@@ -3455,14 +3455,68 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get cetTitle => 'CET';
+
+  @override
+  String get cetDesc =>
+      'CET-4 and CET-6 registration, written exam times and reminders';
+
+  @override
+  String get cetSchedule => 'My written exam · Beijing time';
+
+  @override
+  String get cetScheduleHint =>
+      'Check these typical times against your admission ticket. Choose one exam and enter the date from the current notice. Turn reminders back on if you change your exam or date.';
+
+  @override
+  String get cetPickDate => 'Choose exam date';
+
+  @override
+  String get cetClear => 'Clear date and reminders';
+
+  @override
+  String get cetRemind => 'Exam reminders';
+
+  @override
+  String get cetRemindHint =>
+      '24 hours and 1 hour before the exam. Past times and quiet hours are skipped.';
+
+  @override
+  String get cetTooLate => 'Both reminder times have passed';
+
+  @override
+  String get cetPending => 'Scheduled (Beijing time)';
+
+  @override
+  String get cetNotScheduled =>
+      'No reminders scheduled. Check quiet hours and the notification limit.';
+
+  @override
+  String get cetAnnouncements => 'Official exam notices';
+
+  @override
+  String get cetRegister => 'Register or print your admission ticket';
+
+  @override
+  String get cetGuideTitle => 'How to register';
+
+  @override
+  String get cetGuide =>
+      '1. Check your school’s registration dates. Sign in to the registration site or create an account.\n2. Verify your details, enrollment and eligibility. Contact your school if anything is incorrect.\n3. Select the written test, pay and check your status. Register and pay separately for the speaking test if needed.\n4. Download and print your admission ticket when available.';
+
+  @override
+  String get cetTips =>
+      'Check the campus, room and entry time. Bring your admission ticket and matching ID. Follow your test center’s instructions for listening equipment and stationery.';
+
+  @override
   String get reminderSettingsTitle => 'Notifications & Reminders';
 
   @override
-  String get reminderMasterSwitch => 'Reminders';
+  String get reminderMasterSwitch => 'Class notifications';
 
   @override
   String get reminderMasterSwitchHint =>
-      'Turn off to cancel every scheduled reminder';
+      'Manage CET reminders separately in Campus → CET';
 
   @override
   String get reminderCourseSection => 'Class reminders';

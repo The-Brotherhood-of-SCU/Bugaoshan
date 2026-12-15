@@ -6,7 +6,8 @@ import 'package:flutter/material.dart';
 /// 提醒业务类型。新增类型时须在 [ReminderKind.fromWire] 注册映射，原生宿主仅负责透传。
 enum ReminderKind {
   /// 课前提醒：基于课程周次、星期与节次换算的时间展开生成。
-  courseStart('course_start');
+  courseStart('course_start'),
+  cetExam('cet_exam');
 
   const ReminderKind(this.wire);
 

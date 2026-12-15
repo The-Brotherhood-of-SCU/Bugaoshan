@@ -45,6 +45,16 @@ function rejects(action: () => void): boolean {
 
 export default function courseNotificationsTest() {
   describe('CourseNotificationPayloads', () => {
+    it('accepts CET reminders alongside classes but rejects unknown kinds', 0, () => {
+      const now = Date.now();
+      const exam = reminder('cet', now + 120000);
+      exam.set('kind', 'cet_exam');
+      const args = plan([reminder('course', now + 60000), exam], now);
+      expect(parseCourseReminderPlan(args, now).length).assertEqual(2);
+      exam.set('kind', 'unknown');
+      expect(rejects(() => { parseCourseReminderPlan(args, now); })).assertTrue();
+    });
+
     it('keeps Dart ordering and text while excluding expired reminders', 0, () => {
       const now = Date.now();
       const items = parseCourseReminderPlan(plan([

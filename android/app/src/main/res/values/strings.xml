@@ -19,12 +19,12 @@
     <string name="download_notification_channel_name">Bugaoshan downloads</string>
     <string name="download_notification_channel_desc">App update download progress</string>
     <string name="download_notification_cancel">Cancel</string>
-    <!-- 课程提醒通知 -->
-    <string name="reminder_notification_channel_name">Course Reminders</string>
-    <string name="reminder_notification_channel_desc">Reminders before class starts</string>
+    <!-- 课程与考试提醒通知 -->
+    <string name="reminder_notification_channel_name">Class and Exam Reminders</string>
+    <string name="reminder_notification_channel_desc">Reminders before classes and exams</string>
     <plurals name="reminder_notification_group_summary">
-        <item quantity="one">%1$d course reminder</item>
-        <item quantity="other">%1$d course reminders</item>
+        <item quantity="one">%1$d reminder</item>
+        <item quantity="other">%1$d reminders</item>
     </plurals>
     <!-- 实时活动与状态栏胶囊通知 -->
     <string name="live_activity_channel_name">Live Activities</string>

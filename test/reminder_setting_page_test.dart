@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:bugaoshan/injection/injector.dart';
 import 'package:bugaoshan/l10n/app_localizations.dart';
+import 'package:bugaoshan/models/cet_exam.dart';
 import 'package:bugaoshan/models/course.dart';
 import 'package:bugaoshan/models/reminder_plan.dart';
+import 'package:bugaoshan/pages/campus/cet/cet_page.dart';
 import 'package:bugaoshan/pages/settings/reminder_setting_page.dart';
 import 'package:bugaoshan/providers/app_config_provider.dart';
 import 'package:bugaoshan/providers/course_provider.dart';
@@ -159,14 +161,57 @@ void main() {
     await getIt.reset();
   });
 
-  Widget buildTestApp() {
-    return const MaterialApp(
-      locale: Locale('zh', 'CN'),
+  Widget buildTestApp({Widget home = const ReminderSettingPage()}) {
+    return MaterialApp(
+      locale: const Locale('zh', 'CN'),
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
-      home: ReminderSettingPage(),
+      home: home,
     );
   }
+
+  testWidgets('四六级页面可独立设置和清除提醒，保留课前提醒', (tester) async {
+    await setUpDeps();
+    appConfig.cetExam.value = CetExam(
+      level: CetLevel.four,
+      date: DateTime.now().add(const Duration(days: 30)),
+    );
+    await tester.pumpWidget(buildTestApp(home: const CetPage()));
+    await tester.pumpAndSettle();
+    expect(find.text('CET-4 · 09:00–11:20'), findsOneWidget);
+    await tester.tap(find.text('笔试提醒'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('已排期（北京时间）'), findsOneWidget);
+    expect(transport.synced.last.reminders, hasLength(3));
+    await tester.ensureVisible(find.text('清除日期和提醒'));
+    await tester.tap(find.text('清除日期和提醒'));
+    await tester.pumpAndSettle();
+    expect(appConfig.cetExam.value, isNull);
+    expect(
+      transport.synced.last.reminders.single.kind,
+      ReminderKind.courseStart,
+    );
+  });
+
+  testWidgets('四六级页面未授权时引导用户打开设置，不暗中启用提醒', (tester) async {
+    await setUpDeps(denied: true);
+    appConfig.cetExam.value = CetExam(
+      level: CetLevel.six,
+      date: DateTime.now().add(const Duration(days: 30)),
+    );
+    await tester.pumpWidget(buildTestApp(home: const CetPage()));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('去系统设置'), findsOneWidget);
+    expect(
+      tester
+          .widget<AdaptiveGlassSwitchListTile>(
+            find.byType(AdaptiveGlassSwitchListTile),
+          )
+          .onChanged,
+      isNull,
+    );
+    expect(transport.synced, isEmpty);
+  });
 
   testWidgets('渲染已授权排期预览、提前时间多选保护与免打扰时段展开', (tester) async {
     await setUpDeps(denied: false);

@@ -7,6 +7,7 @@ import 'package:bugaoshan/utils/constants.dart';
 import 'package:bugaoshan/pages/campus/academic_calendar/academic_calendar_page.dart';
 import 'package:bugaoshan/pages/campus/balance_query/balance_query_page.dart';
 import 'package:bugaoshan/pages/campus/ccyl/ccyl_page.dart';
+import 'package:bugaoshan/pages/campus/cet/cet_page.dart';
 import 'package:bugaoshan/pages/campus/class_schedule_inquiry/class_schedule_inquiry_page.dart';
 import 'package:bugaoshan/pages/campus/classroom/classroom_page.dart';
 import 'package:bugaoshan/pages/campus/course_curriculum/course_curriculum_page.dart';
@@ -218,6 +219,16 @@ final campusItemAcademicCalendar = CampusItemConfig(
   page: () => const AcademicCalendarPage(),
 );
 
+final campusItemCet = CampusItemConfig(
+  id: dockIdCet,
+  icon: Icons.headphones_outlined,
+  selectedIcon: Icons.headphones,
+  dockLabel: (l10n) => l10n.cetTitle,
+  dockFullLabel: (l10n) => l10n.cetTitle,
+  desc: (l10n) => l10n.cetDesc,
+  page: () => const CetPage(),
+);
+
 final campusItemExamPlan = CampusItemConfig(
   id: dockIdExamPlan,
   icon: Icons.assignment_outlined,
@@ -340,6 +351,7 @@ final campusSections = [
       campusItemGraduateTrainPlan,
       campusItemFitnessTest,
       campusItemExamPlan,
+      campusItemCet,
     ],
   ),
   CampusSection(

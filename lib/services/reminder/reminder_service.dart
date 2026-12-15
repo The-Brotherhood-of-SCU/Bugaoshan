@@ -69,6 +69,7 @@ class ReminderService {
     _courseProvider.courses.addListener(_onSourceChanged);
     _courseProvider.scheduleConfig.addListener(_onSourceChanged);
     _appConfig.reminderEnabled.addListener(_onSourceChanged);
+    _appConfig.cetExam.addListener(_onSourceChanged);
     _appConfig.reminderLeadMinutes.addListener(_onSourceChanged);
     _appConfig.reminderQuietStart.addListener(_onSourceChanged);
     _appConfig.reminderQuietEnd.addListener(_onSourceChanged);
@@ -88,6 +89,7 @@ class ReminderService {
     _courseProvider.courses.removeListener(_onSourceChanged);
     _courseProvider.scheduleConfig.removeListener(_onSourceChanged);
     _appConfig.reminderEnabled.removeListener(_onSourceChanged);
+    _appConfig.cetExam.removeListener(_onSourceChanged);
     _appConfig.reminderLeadMinutes.removeListener(_onSourceChanged);
     _appConfig.reminderQuietStart.removeListener(_onSourceChanged);
     _appConfig.reminderQuietEnd.removeListener(_onSourceChanged);
@@ -141,10 +143,11 @@ class ReminderService {
   bool get _canWrite => !_disposed;
 
   Future<void> _pushOnce() async {
-    // 提醒开关关闭时撤销全部待投递通知，防止残留通知继续触发。
+    // 课前和考试提醒相互独立。两者均关闭时才清空整个原生计划。
     // 取消不依赖额度读取，原生能力查询失败也不能阻止用户关闭提醒。
-    if (!_appConfig.reminderEnabled.value) {
+    if (!_appConfig.remindersEnabledAt(DateTime.now())) {
       final plan = _buildPlan(now: DateTime.now());
+      _lastPushedPlanId = null;
       try {
         await _transport.cancelAll();
         if (!_canWrite) return;
@@ -175,7 +178,7 @@ class ReminderService {
       return;
     }
     if (!_canWrite) return;
-    if (!_appConfig.reminderEnabled.value) {
+    if (!_appConfig.remindersEnabledAt(DateTime.now())) {
       _needsRunAgain = true;
       return;
     }
@@ -186,6 +189,9 @@ class ReminderService {
       return;
     }
 
+    // 部分宿主先撤销旧计划再登记新提醒。如果中途失败，即使用户改回
+    // 原来的配置，也必须重新下发旧计划。
+    _lastPushedPlanId = null;
     try {
       await _transport.syncPlan(plan);
       if (!_canWrite) return;
@@ -200,8 +206,6 @@ class ReminderService {
         );
       }
     } catch (e, stack) {
-      // 同步失败时不更新 _lastPushedPlanId，确保后续触发能够重试当前计划。
-      //
       // 区分权限缺失、通道不可用与系统投递异常：前两者属于预期交互或平台降级状态，
       // 仅记录警告日志，避免将预期状态标记为 lastError。
       if (!_canWrite) return;
@@ -225,7 +229,7 @@ class ReminderService {
   ///
   /// [now]：基准时间注入参数，单元测试可指定时间，生产调用使用当前时钟。
   Future<ReminderPlan> buildPlan({required DateTime now}) async {
-    final limit = _appConfig.reminderEnabled.value
+    final limit = _appConfig.remindersEnabledAt(now)
         ? await _transport.getPendingLimit()
         : null;
     return _buildPlan(now: now, maxReminders: limit);
@@ -236,6 +240,7 @@ class ReminderService {
         courses: _courseProvider.courses.value,
         config: _courseProvider.scheduleConfig.value,
         settings: _appConfig.reminderSettings,
+        cetExam: _appConfig.cetExam.value,
         now: now,
         // 在计划构建阶段应用系统容量截断，避免由系统按未定义顺序丢弃通知，
         // 同时保证 droppedCount 精确反映截断数量。

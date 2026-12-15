@@ -3333,13 +3333,63 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get cetTitle => '四六级';
+
+  @override
+  String get cetDesc => '大学英语 CET 报名、笔试时间与提醒';
+
+  @override
+  String get cetSchedule => '我的笔试 · 北京时间';
+
+  @override
+  String get cetScheduleHint =>
+      '下方为常规笔试时段，请以准考证为准。点选一场，按本次公告填写日期。更换场次或日期后请重新开启提醒。';
+
+  @override
+  String get cetPickDate => '选择考试日期';
+
+  @override
+  String get cetClear => '清除日期和提醒';
+
+  @override
+  String get cetRemind => '笔试提醒';
+
+  @override
+  String get cetRemindHint => '考前 24 小时和 1 小时提醒，跳过已过时间及免打扰时段。';
+
+  @override
+  String get cetTooLate => '本场提醒时间已过';
+
+  @override
+  String get cetPending => '已排期（北京时间）';
+
+  @override
+  String get cetNotScheduled => '暂无排期，请检查免打扰时段和系统通知额度。';
+
+  @override
+  String get cetAnnouncements => '查看官方考试公告';
+
+  @override
+  String get cetRegister => '官方报名与准考证打印';
+
+  @override
+  String get cetGuideTitle => '报名步骤';
+
+  @override
+  String get cetGuide =>
+      '1. 查看学校报名通知，在规定时间登录报名网，首次使用请先注册。\n2. 核对个人信息、学籍和报考资格。如有错误，请联系学校。\n3. 选择笔试科目并缴费，确认报名状态。如需口试，再按提示报名缴费。\n4. 按公告时间下载并打印准考证。';
+
+  @override
+  String get cetTips => '提前确认校区、考场和入场时间，带好准考证和与准考证一致的身份证件。按考点要求准备听力设备和文具。';
+
+  @override
   String get reminderSettingsTitle => '通知与提醒';
 
   @override
-  String get reminderMasterSwitch => '提醒';
+  String get reminderMasterSwitch => '课程提醒';
 
   @override
-  String get reminderMasterSwitchHint => '关闭后将清空所有已排期的提醒';
+  String get reminderMasterSwitchHint => '四六级提醒在「校园 → 四六级」单独设置';
 
   @override
   String get reminderCourseSection => '课前提醒';
@@ -3372,7 +3422,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get reminderStatusEmpty => '尚未生成排期计划';
 
   @override
-  String get reminderStatusNoUpcoming => '当前窗口内没有待提醒的课程';
+  String get reminderStatusNoUpcoming => '当前窗口内没有待发送的提醒';
 
   @override
   String get reminderStatusRefresh => '立即重新排期';

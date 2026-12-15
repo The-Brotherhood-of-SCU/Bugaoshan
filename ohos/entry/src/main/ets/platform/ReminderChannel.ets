@@ -49,7 +49,8 @@ export class CourseReminder {
     this.fireAt = millis(args, 'fireAtMillis');
     this.title = text(args, 'title');
     this.body = text(args, 'body');
-    if (this.id.length === 0 || text(args, 'kind') !== 'course_start') throw invalid('Invalid reminder identity or kind');
+    const kind = text(args, 'kind');
+    if (this.id.length === 0 || (kind !== 'course_start' && kind !== 'cet_exam')) throw invalid('Invalid reminder identity or kind');
     text(args, 'collapseKey');
   }
 }

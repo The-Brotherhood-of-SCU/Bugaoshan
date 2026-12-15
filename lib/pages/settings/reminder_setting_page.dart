@@ -510,18 +510,21 @@ class _ReminderSettingPageState extends State<ReminderSettingPage>
   Widget _buildQuietSection(AppLocalizations l10n) {
     final theme = Theme.of(context);
 
-    return ValueListenableBuilder<bool>(
-      valueListenable: _appConfig.reminderEnabled,
-      builder: (context, masterEnabled, _) => Column(
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        _appConfig.reminderEnabled,
+        _appConfig.cetExam,
+      ]),
+      builder: (context, _) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SectionTitle(title: l10n.reminderQuietSection),
           AnimatedOpacity(
             duration: _animDuration,
             curve: appCurve,
-            opacity: masterEnabled ? 1.0 : 0.45,
+            opacity: _appConfig.remindersEnabledAt(DateTime.now()) ? 1.0 : 0.45,
             child: IgnorePointer(
-              ignoring: !masterEnabled,
+              ignoring: !_appConfig.remindersEnabledAt(DateTime.now()),
               child: StyledCard(
                 child: ValueListenableBuilder<TimeOfDay?>(
                   valueListenable: _appConfig.reminderQuietStart,

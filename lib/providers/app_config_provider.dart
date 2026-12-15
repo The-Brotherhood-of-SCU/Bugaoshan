@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart'
     show Colors, Curve, Curves, ThemeMode, TimeOfDay;
 import 'package:bugaoshan/models/background_crop.dart';
+import 'package:bugaoshan/models/cet_exam.dart';
 import 'package:bugaoshan/models/date_display_format.dart';
 import 'package:bugaoshan/models/reminder_plan.dart';
 import 'package:bugaoshan/models/student_type.dart';
@@ -50,6 +51,7 @@ const String _keyStudentType = 'studentType';
 const String _keyDateDisplayFormat = 'dateDisplayFormat';
 // ── 本地提醒（见 docs/decisions 与 issue #358）───────────────────────
 const String _keyReminderEnabled = 'reminder_enabled';
+const String _keyCetExam = 'cet_exam';
 const String _keyReminderLeadMinutes = 'reminder_lead_minutes';
 // 免打扰时段以「当日分钟数」存储（0..1439）；负值表示未启用。
 const String _keyReminderQuietStart = 'reminder_quiet_start';
@@ -161,6 +163,13 @@ class AppConfigProvider {
   // showTeacherName），这里只保存提醒自身的开关与时机。默认全部关闭：
   // 请求通知权限属于高打扰动作，不在用户未表达意愿时替他决定。
   final ValueNotifier<bool> reminderEnabled = ValueNotifier<bool>(false);
+  final ValueNotifier<CetExam?> cetExam = ValueNotifier(null);
+
+  bool remindersEnabledAt(DateTime now) {
+    final exam = cetExam.value;
+    return reminderEnabled.value ||
+        (exam != null && exam.notify && exam.canRemindAt(now));
+  }
 
   /// 是否把 warn/error 级日志落盘。**默认开启**。
   ///
@@ -321,6 +330,7 @@ class AppConfigProvider {
     reminderWindowDays.value = savedWindowDays != null && savedWindowDays > 0
         ? savedWindowDays
         : ReminderSettings.defaultWindowDays;
+    cetExam.value = CetExam.fromPrefs(_sharedPreferences.get(_keyCetExam));
   }
 
   /// 「当日分钟数」→ [TimeOfDay]；越界或负值一律视为未设置。
@@ -507,6 +517,14 @@ class AppConfigProvider {
     });
     reminderEnabled.addListener(() {
       _sharedPreferences.setBool(_keyReminderEnabled, reminderEnabled.value);
+    });
+    cetExam.addListener(() {
+      final exam = cetExam.value;
+      if (exam == null) {
+        _sharedPreferences.remove(_keyCetExam);
+      } else {
+        _sharedPreferences.setStringList(_keyCetExam, exam.toPrefs());
+      }
     });
     logPersistenceEnabled.addListener(() {
       _sharedPreferences.setBool(

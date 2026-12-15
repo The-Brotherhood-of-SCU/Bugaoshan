@@ -65,6 +65,8 @@ void main() {
     expect(find.byType(TextField), findsNothing);
     expect(find.byIcon(Icons.search), findsOneWidget);
     expect(find.text('Academic'), findsOneWidget);
+    // 新增四六级入口后，下一分区可能在 SliverList 的预加载范围外。
+    await tester.scrollUntilVisible(find.text('Utilities'), 200);
     expect(find.text('Utilities'), findsOneWidget);
   });
 

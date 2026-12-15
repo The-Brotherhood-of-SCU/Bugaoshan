@@ -6391,6 +6391,102 @@ abstract class AppLocalizations {
   /// **'{count} min'**
   String reminderLeadMinutes(Object count);
 
+  /// No description provided for @cetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'CET'**
+  String get cetTitle;
+
+  /// No description provided for @cetDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'CET-4 and CET-6 registration, written exam times and reminders'**
+  String get cetDesc;
+
+  /// No description provided for @cetSchedule.
+  ///
+  /// In en, this message translates to:
+  /// **'My written exam · Beijing time'**
+  String get cetSchedule;
+
+  /// No description provided for @cetScheduleHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Check these typical times against your admission ticket. Choose one exam and enter the date from the current notice. Turn reminders back on if you change your exam or date.'**
+  String get cetScheduleHint;
+
+  /// No description provided for @cetPickDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose exam date'**
+  String get cetPickDate;
+
+  /// No description provided for @cetClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear date and reminders'**
+  String get cetClear;
+
+  /// No description provided for @cetRemind.
+  ///
+  /// In en, this message translates to:
+  /// **'Exam reminders'**
+  String get cetRemind;
+
+  /// No description provided for @cetRemindHint.
+  ///
+  /// In en, this message translates to:
+  /// **'24 hours and 1 hour before the exam. Past times and quiet hours are skipped.'**
+  String get cetRemindHint;
+
+  /// No description provided for @cetTooLate.
+  ///
+  /// In en, this message translates to:
+  /// **'Both reminder times have passed'**
+  String get cetTooLate;
+
+  /// No description provided for @cetPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled (Beijing time)'**
+  String get cetPending;
+
+  /// No description provided for @cetNotScheduled.
+  ///
+  /// In en, this message translates to:
+  /// **'No reminders scheduled. Check quiet hours and the notification limit.'**
+  String get cetNotScheduled;
+
+  /// No description provided for @cetAnnouncements.
+  ///
+  /// In en, this message translates to:
+  /// **'Official exam notices'**
+  String get cetAnnouncements;
+
+  /// No description provided for @cetRegister.
+  ///
+  /// In en, this message translates to:
+  /// **'Register or print your admission ticket'**
+  String get cetRegister;
+
+  /// No description provided for @cetGuideTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'How to register'**
+  String get cetGuideTitle;
+
+  /// No description provided for @cetGuide.
+  ///
+  /// In en, this message translates to:
+  /// **'1. Check your school’s registration dates. Sign in to the registration site or create an account.\n2. Verify your details, enrollment and eligibility. Contact your school if anything is incorrect.\n3. Select the written test, pay and check your status. Register and pay separately for the speaking test if needed.\n4. Download and print your admission ticket when available.'**
+  String get cetGuide;
+
+  /// No description provided for @cetTips.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the campus, room and entry time. Bring your admission ticket and matching ID. Follow your test center’s instructions for listening equipment and stationery.'**
+  String get cetTips;
+
   /// No description provided for @reminderSettingsTitle.
   ///
   /// In en, this message translates to:
@@ -6400,13 +6496,13 @@ abstract class AppLocalizations {
   /// No description provided for @reminderMasterSwitch.
   ///
   /// In en, this message translates to:
-  /// **'Reminders'**
+  /// **'Class notifications'**
   String get reminderMasterSwitch;
 
   /// No description provided for @reminderMasterSwitchHint.
   ///
   /// In en, this message translates to:
-  /// **'Turn off to cancel every scheduled reminder'**
+  /// **'Manage CET reminders separately in Campus → CET'**
   String get reminderMasterSwitchHint;
 
   /// No description provided for @reminderCourseSection.
