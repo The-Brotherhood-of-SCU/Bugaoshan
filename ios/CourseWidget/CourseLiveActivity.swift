@@ -111,18 +111,13 @@ public struct CourseLiveActivity: Widget {
           }
         }
       } compactLeading: {
-        // MARK: 灵动岛 - 紧凑左侧（书本图标 + 课程简称）
-        HStack(spacing: 4) {
-          Image(systemName: "book.closed.fill")
-            .foregroundColor(.cyan)
-            .font(.caption2)
-          Text(context.state.courseName)
-            .font(.caption2.weight(.medium))
-            .lineLimit(1)
-            .frame(maxWidth: 56)
-        }
+        // MARK: 灵动岛 - 紧凑左侧（仅书本图标，课程名过长会被截断，展开态再显示）
+        Image(systemName: "book.closed.fill")
+          .foregroundColor(.cyan)
+          .font(.caption2)
       } compactTrailing: {
         // MARK: 灵动岛 - 紧凑右侧（自更新倒计时）
+        // 注意：Text(timerInterval:) 自身会撑满可用宽度，若不固定宽度会把整个紧凑态灵动岛拉长。
         Text(
           timerInterval: safeTimerInterval(from: context.state.startAt, to: context.state.endAt),
           countsDown: true
@@ -130,7 +125,10 @@ public struct CourseLiveActivity: Widget {
         .monospacedDigit()
         .font(.caption2.weight(.semibold))
         .foregroundColor(.orange)
-        .frame(minWidth: 32)
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        // 48pt 可完整容纳常规课程倒计时（1:59:59 实测约 44pt）。
+        .frame(width: 48, alignment: .trailing)
       } minimal: {
         // MARK: 灵动岛 - 最小化（多活动并存时的图标）
         Image(systemName: "book.closed.fill")
