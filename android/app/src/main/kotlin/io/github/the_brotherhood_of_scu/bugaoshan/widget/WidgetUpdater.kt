@@ -1,6 +1,8 @@
 package io.github.the_brotherhood_of_scu.bugaoshan.widget
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.state.updateAppWidgetState
@@ -22,6 +24,7 @@ import kotlinx.coroutines.launch
 object WidgetUpdater {
     private const val TAG = "WidgetUpdater"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     /** 立即刷新所有课表小组件。 */
     suspend fun updateAllWidgets(context: Context) {
@@ -43,10 +46,19 @@ object WidgetUpdater {
         }
     }
 
-    /** 供非挂起调用方（MethodChannel 回调等）使用的异步入口。 */
-    fun updateAllWidgetsAsync(context: Context) {
+    /**
+     * 供非挂起调用方（MethodChannel、动态图标等）使用的异步入口。
+     * [onComplete] 在本轮更新结束后于主线程回调。
+     */
+    fun updateAllWidgetsAsync(context: Context, onComplete: (() -> Unit)? = null) {
         scope.launch {
-            updateAllWidgets(context)
+            try {
+                updateAllWidgets(context)
+            } finally {
+                if (onComplete != null) {
+                    mainHandler.post(onComplete)
+                }
+            }
         }
     }
 

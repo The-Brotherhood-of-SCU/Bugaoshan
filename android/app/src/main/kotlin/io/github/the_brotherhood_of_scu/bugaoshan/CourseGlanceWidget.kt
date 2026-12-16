@@ -6,6 +6,7 @@ import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
 import android.util.Log
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
@@ -655,14 +656,18 @@ class CourseGlanceWidget : GlanceAppWidget() {
             // 会触发重组，并在重组时重新读库，避免停留在 session 首次加载的那一帧。
             val prefs = currentState<Preferences>()
             val refreshToken = prefs[WIDGET_REFRESH_KEY]
-            val data = WidgetDataLoader.load(context)
-            Log.d("CourseWidget", "compose refreshToken=$refreshToken week=${data?.weekText}")
-            // 渲染前用最新数据链式调度课程边界闹钟(无变化点时取消),
-            // 保证上下课时刻小组件立即刷新
-            WidgetAlarmManager.scheduleCourseBoundaryAlarm(
-                context,
-                data?.nextTransitionMillis,
-            )
+            // 只有刷新令牌变化（或进入新 session）时才重新读库并重排边界闹钟；
+            // 尺寸、字体等普通重组直接复用上次数据，避免每次都开库。
+            val data = remember(refreshToken) {
+                WidgetDataLoader.load(context).also { loaded ->
+                    // 渲染前用最新数据链式调度课程边界闹钟(无变化点时取消),
+                    // 保证上下课时刻小组件立即刷新
+                    WidgetAlarmManager.scheduleCourseBoundaryAlarm(
+                        context,
+                        loaded?.nextTransitionMillis,
+                    )
+                }
+            }
             GlanceTheme {
                 val size = LocalSize.current
                 val widthDp = size.width.value.roundToInt()

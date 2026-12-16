@@ -121,8 +121,11 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "updateWidget" -> {
-                    WidgetUpdater.updateAllWidgetsAsync(applicationContext)
-                    result.success(null)
+                    // 等小组件真正刷新完成后再回给 Dart：WidgetUpdateService 会
+                    // await 这个结果，期间若切到后台，也能避免协程被提前挂起。
+                    WidgetUpdater.updateAllWidgetsAsync(applicationContext) {
+                        result.success(null)
+                    }
                 }
                 "importIcsToCalendar" -> {
                     val path = call.argument<String>("path")

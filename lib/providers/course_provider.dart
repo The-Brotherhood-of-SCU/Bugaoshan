@@ -141,10 +141,16 @@ class CourseProvider {
 
   Future<void> deleteSchedule(String scheduleId) async {
     return AppLog.guard(_tag, '删除课表', () async {
+      final wasCurrent = _db.getCurrentScheduleId() == scheduleId;
       await _db.deleteSchedule(scheduleId);
       // Reload everything as current schedule might have changed
       await _loadData();
       _bumpCourseDataVersion();
+      if (wasCurrent) {
+        // 删除当前课表会切到剩余课表（或变成无课表）；同 switchSchedule，
+        // 不能等 courseChanged 的防抖，需要立即让小组件重新读库。
+        _hooks.fire(this, scheduleSwitched, courses.value);
+      }
     });
   }
 
@@ -257,6 +263,8 @@ class CourseProvider {
       await _db.clearAllCourseData();
       await _loadData();
       _bumpCourseDataVersion();
+      // 当前课表已不存在，同样需要绕开防抖立即刷新小组件，避免停在旧课表。
+      _hooks.fire(this, scheduleSwitched, courses.value);
     });
   }
 }
