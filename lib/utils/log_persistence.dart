@@ -18,7 +18,11 @@ Future<void> initializeLogPersistence({
   final log = logger ?? AppLog.bootstrapLogger;
   try {
     final prefs = preferences ?? await SharedPreferences.getInstance();
-    if (AppConfigProvider.readLogPersistenceEnabled(prefs)) {
+    final enabled = AppConfigProvider.readLogPersistenceEnabled(prefs);
+    if (enabled == null) {
+      throw const FormatException('日志落盘开关类型无效');
+    }
+    if (enabled) {
       await log.enableFileSink(
         overridePath: overridePath,
         includeBufferedEntries: true,

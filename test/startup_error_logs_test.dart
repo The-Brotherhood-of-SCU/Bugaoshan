@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:bugaoshan/injection/injector.dart';
@@ -30,6 +31,30 @@ void main() {
     await AppLog.bootstrapLogger.disableFileSink();
     AppLog.bootstrapLogger.clear();
     await getIt.reset();
+  });
+
+  testWidgets('DI 未装配时可在启动堆栈中查看版本和构建信息', (tester) async {
+    PackageInfo.setMockInitialValues(
+      appName: 'Bugaoshan',
+      packageName: 'test',
+      version: '2.6.0',
+      buildNumber: '20600',
+      buildSignature: '',
+    );
+    await tester.pumpWidget(
+      const StartupErrorApp(errorMessage: 'startup stack'),
+    );
+    await tester.pumpAndSettle();
+    const tag = String.fromEnvironment('GIT_TAG');
+    const commit = String.fromEnvironment('GIT_COMMIT');
+    final text = tester
+        .widget<SelectableText>(find.byType(SelectableText))
+        .data!;
+    expect(text, contains(tag.isEmpty ? '2.6.0+20600' : tag));
+    if (commit.isNotEmpty) {
+      expect(text, contains(commit.split('').take(7).join()));
+    }
+    expect(text, endsWith('startup stack'));
   });
 
   testWidgets('DI 未装配时可复制脱敏的启动日志', (tester) async {

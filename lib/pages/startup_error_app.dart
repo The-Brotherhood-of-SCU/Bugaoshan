@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:bugaoshan/services/storage_cleanup_service.dart';
 import 'package:bugaoshan/utils/app_log.dart';
 import 'package:bugaoshan/utils/app_logger.dart';
@@ -28,6 +30,26 @@ class _StartupErrorAppState extends State<StartupErrorApp> {
 
   String? _status;
   bool _exporting = false;
+  String _version = const String.fromEnvironment('GIT_TAG');
+  static const _commit = String.fromEnvironment('GIT_COMMIT');
+
+  @override
+  void initState() {
+    super.initState();
+    if (_version.isEmpty) unawaited(_loadVersion());
+  }
+
+  // DI 可能尚未就绪，先显示堆栈，版本信息不可用时仍能执行恢复操作。
+  Future<void> _loadVersion() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      if (!mounted || info.version.isEmpty) return;
+      final build = info.buildNumber.isEmpty ? '' : '+${info.buildNumber}';
+      setState(() => _version = '${info.version}$build');
+    } catch (error, stackTrace) {
+      AppLog.w(_tag, '读取启动版本失败', error: error, stackTrace: stackTrace);
+    }
+  }
 
   Future<void> _copyLogs(BuildContext context) async {
     final l10n = AppLocalizations.of(context)!;
@@ -126,6 +148,11 @@ class _StartupErrorAppState extends State<StartupErrorApp> {
     final l10n = AppLocalizations.of(context)!;
     final colorScheme = Theme.of(context).colorScheme;
     final canClearCache = StorageCleanupService.canClearCacheDirectory;
+    final buildInfo = [
+      if (_version.isNotEmpty) _version,
+      if (_commit.isNotEmpty)
+        _commit.length > 7 ? _commit.substring(0, 7) : _commit,
+    ].join(' · ');
     return Scaffold(
       body: Padding(
         padding: const EdgeInsets.all(24),
@@ -141,7 +168,10 @@ class _StartupErrorAppState extends State<StartupErrorApp> {
                 ),
                 const SizedBox(height: 16),
                 SelectableText(
-                  widget.errorMessage ?? '',
+                  [
+                    if (buildInfo.isNotEmpty) buildInfo,
+                    if (widget.errorMessage != null) widget.errorMessage!,
+                  ].join('\n'),
                   textAlign: TextAlign.start,
                 ),
                 const SizedBox(height: 16),
