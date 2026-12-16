@@ -2,16 +2,22 @@ import 'package:flutter/material.dart';
 import 'package:bugaoshan/theme_shape.dart';
 import 'package:bugaoshan/injection/injector.dart';
 import 'package:bugaoshan/l10n/app_localizations.dart';
+import 'package:bugaoshan/models/student_type.dart';
+import 'package:bugaoshan/providers/app_config_provider.dart';
 import 'package:bugaoshan/scu_backend/zhjw/models/exam_info.dart';
 import 'package:bugaoshan/providers/exam_plan_provider.dart';
 import 'package:bugaoshan/providers/scu_auth_provider.dart';
 import 'package:bugaoshan/services/ics_service.dart';
 import 'package:bugaoshan/utils/calendar_export_utils.dart';
+import 'package:bugaoshan/utils/open_link.dart';
 import 'package:bugaoshan/widgets/common/loading_widgets.dart';
 import 'package:bugaoshan/widgets/common/login_required_widget.dart';
 import 'package:bugaoshan/widgets/common/styled_card.dart';
 import 'package:bugaoshan/widgets/common/retryable_error_widget.dart';
 import 'package:bugaoshan/utils/system_insets.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+const _academicPortalUrl = 'https://my.scu.edu.cn';
 
 class ExamPlanPage extends StatefulWidget {
   const ExamPlanPage({super.key});
@@ -47,9 +53,14 @@ class _ExamPlanPageState extends State<ExamPlanPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final studentType = getIt<AppConfigProvider>().studentType;
 
     return ListenableBuilder(
-      listenable: Listenable.merge([_provider, getIt<ScuAuthProvider>()]),
+      listenable: Listenable.merge([
+        _provider,
+        getIt<ScuAuthProvider>(),
+        studentType,
+      ]),
       builder: (context, _) => Scaffold(
         appBar: AppBar(
           title: Text(l10n.examPlan),
@@ -70,12 +81,12 @@ class _ExamPlanPageState extends State<ExamPlanPage> {
               ),
           ],
         ),
-        body: _buildBody(l10n),
+        body: _buildBody(l10n, studentType.value),
       ),
     );
   }
 
-  Widget _buildBody(AppLocalizations l10n) {
+  Widget _buildBody(AppLocalizations l10n, StudentType studentType) {
     final auth = getIt<ScuAuthProvider>();
 
     if (!auth.isLoggedIn && auth.isAutoLoggingIn) {
@@ -100,7 +111,15 @@ class _ExamPlanPageState extends State<ExamPlanPage> {
       );
     }
 
-    if (_provider.exams.isEmpty) {
+    final prerequisiteRequired =
+        _provider.state == ExamPlanLoadState.prerequisiteRequired;
+    if (prerequisiteRequired || _provider.exams.isEmpty) {
+      if (auth.isLoggedIn &&
+          studentType == StudentType.undergraduate &&
+          (prerequisiteRequired ||
+              _provider.state == ExamPlanLoadState.loaded)) {
+        return _buildExamGuide(l10n, prerequisiteRequired);
+      }
       return Center(
         child: Text(
           l10n.examPlanNoData,
@@ -121,6 +140,74 @@ class _ExamPlanPageState extends State<ExamPlanPage> {
         itemBuilder: (context, index) => _buildExamCard(_provider.exams[index]),
       ),
     );
+  }
+
+  Widget _buildExamGuide(AppLocalizations l10n, bool prerequisiteRequired) {
+    final theme = Theme.of(context);
+    return Center(
+      child: SingleChildScrollView(
+        padding: withSystemBottomInset(context, const EdgeInsets.all(24)),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                prerequisiteRequired
+                    ? l10n.examPlanPrerequisiteRequired
+                    : l10n.examPlanNoData,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                prerequisiteRequired
+                    ? l10n.examPlanPrerequisiteSteps
+                    : l10n.examPlanEmptyHint,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 20),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilledButton.tonalIcon(
+                    onPressed: () => _openAcademicPortal(l10n),
+                    icon: const Icon(Icons.open_in_new),
+                    label: Text(l10n.examPlanOpenPortal),
+                  ),
+                  TextButton.icon(
+                    onPressed: _provider.refresh,
+                    icon: const Icon(Icons.refresh),
+                    label: Text(l10n.retry),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openAcademicPortal(AppLocalizations l10n) async {
+    try {
+      if (await openUri(
+        Uri.parse(_academicPortalUrl),
+        mode: LaunchMode.externalApplication,
+      )) {
+        return;
+      }
+    } catch (_) {
+      // openUri 已记录失败原因。
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(l10n.examPlanPortalOpenFailed)));
   }
 
   Widget _buildExamCard(ExamInfo exam) {

@@ -2220,6 +2220,23 @@ class AppLocalizationsZh extends AppLocalizations {
   String get examPlanNoData => '暂无考试安排';
 
   @override
+  String get examPlanEmptyHint =>
+      '若学校已排考，可前往云上川大服务大厅的「教务处 → 本科教务系统」，查看是否有待完成的安全知识测试、问卷或评教任务。完成后回到此页，点击「重试」。';
+
+  @override
+  String get examPlanPrerequisiteRequired => '完成教务系统要求的任务后即可查询考表';
+
+  @override
+  String get examPlanPrerequisiteSteps =>
+      '请前往云上川大服务大厅的「教务处 → 本科教务系统」，完成页面提示的任务，然后回到此页，点击「重试」。';
+
+  @override
+  String get examPlanOpenPortal => '打开云上川大服务大厅';
+
+  @override
+  String get examPlanPortalOpenFailed => '无法打开浏览器，请在浏览器中访问 my.scu.edu.cn。';
+
+  @override
   String get campusGridView => '网格视图';
 
   @override

@@ -5,7 +5,7 @@ import 'package:bugaoshan/scu_backend/core/scu_exceptions.dart';
 import 'package:bugaoshan/utils/app_log.dart';
 import 'package:bugaoshan/widgets/common/retryable_error_widget.dart';
 
-enum ExamPlanLoadState { idle, loading, loaded, error }
+enum ExamPlanLoadState { idle, loading, loaded, prerequisiteRequired, error }
 
 class ExamPlanProvider extends ChangeNotifier {
   static const String _tag = 'ExamPlanProvider';
@@ -39,6 +39,10 @@ class ExamPlanProvider extends ChangeNotifier {
       if (generation != _generation) return;
       _exams = exams;
       _state = ExamPlanLoadState.loaded;
+    } on ExamPlanPrerequisiteException {
+      if (generation != _generation) return;
+      _exams = const [];
+      _state = ExamPlanLoadState.prerequisiteRequired;
     } on UnauthenticatedException catch (e, logStackTrace) {
       AppLog.e(_tag, 'load 失败', error: e, stackTrace: logStackTrace);
       if (generation != _generation) return;
