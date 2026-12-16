@@ -60,6 +60,30 @@ void main() {
     service.dispose();
   });
 
+  test('force 取消已排队的防抖刷新，只落一次原生调用', () async {
+    int calls = 0;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(kUpdateMethodChannel, (
+          MethodCall call,
+        ) async {
+          calls++;
+          return null;
+        });
+
+    final service = WidgetUpdateService(
+      debounceDuration: Duration(milliseconds: 50),
+      platformChecker: () => true,
+    );
+    // 典型的切换课表序列：courseChanged 走防抖，紧接着 scheduleSwitched 强制刷新。
+    unawaited(service.updateWidgetData());
+    await service.updateWidgetData(force: true);
+    // 越过原防抖窗口，确认那个定时器已被取消而不是又跑一次。
+    await Future.delayed(Duration(milliseconds: 120));
+
+    expect(calls, 1);
+    service.dispose();
+  });
+
   test('in-flight triggers exactly one follow-up run', () async {
     int calls = 0;
     final block = Completer<void>();

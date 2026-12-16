@@ -131,7 +131,7 @@ class DynamicIconHandler(private val context: Context) {
         }
 
         // Step 3: Update widgets
-        WidgetUpdater.updateAllWidgets(context)
+        WidgetUpdater.updateAllWidgetsAsync(context)
 
         // Step 4: Disable the previously-active component WITHOUT DONT_KILL_APP,
         // forcing the system to kill our process so the launcher refreshes the icon.

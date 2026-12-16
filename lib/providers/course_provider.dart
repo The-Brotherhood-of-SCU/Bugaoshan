@@ -17,8 +17,22 @@ class CourseProvider {
     'courseChanged',
   );
 
+  /// 「当前课表已切换」时机。
+  ///
+  /// 与 [courseChanged] 携带相同的课程列表，区别只在**刷新节奏的要求**：普通课表变更可以
+  /// 攒够防抖窗口再刷新（连续编辑只需落一次），而用户切换课表后桌面小组件必须立刻换成新
+  /// 课表——[courseChanged] 的 500ms 防抖若在用户退回桌面后才到期，小组件会继续停在上一
+  /// 份课表的渲染结果上（周次、当天/次日课程全部来自旧课表的学期设置）。因此本时机的订阅
+  /// 者应当以强制方式刷新，不要复用防抖路径。
+  static final Hook<List<Course>> scheduleSwitched = Hook<List<Course>>(
+    'scheduleSwitched',
+  );
+
   /// 本类对外声明的全部时机，构造时注册进 [HookRegistry]。
-  static final List<Hook<dynamic>> hooks = <Hook<dynamic>>[courseChanged];
+  static final List<Hook<dynamic>> hooks = <Hook<dynamic>>[
+    courseChanged,
+    scheduleSwitched,
+  ];
 
   final DatabaseService _db;
   final HookRegistry _hooks;
@@ -106,6 +120,10 @@ class CourseProvider {
       } finally {
         isLoading.value = false;
       }
+      // _loadData 已经发过 courseChanged，但那一路是防抖的：用户在 App 里切完课表往往
+      // 立刻退回桌面看小组件，等不到防抖到期。切换是「小组件该渲染哪份课表」的变更，
+      // 必须单独发一次时机，让订阅者绕过防抖立即刷新。
+      _hooks.fire(this, scheduleSwitched, courses.value);
     });
   }
 

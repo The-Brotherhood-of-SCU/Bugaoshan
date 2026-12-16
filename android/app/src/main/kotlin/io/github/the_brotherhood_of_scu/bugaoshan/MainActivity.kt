@@ -121,7 +121,7 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "updateWidget" -> {
-                    WidgetUpdater.updateAllWidgets(this)
+                    WidgetUpdater.updateAllWidgetsAsync(applicationContext)
                     result.success(null)
                 }
                 "importIcsToCalendar" -> {

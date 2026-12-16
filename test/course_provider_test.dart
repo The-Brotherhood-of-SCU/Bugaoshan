@@ -249,6 +249,55 @@ void main() {
 
     expect(registry.debugSnapshot()['CourseProvider.courseChanged'], 2);
   });
+
+  test('切换课表发出 scheduleSwitched，且发布时当前课表已切到新的那份', () async {
+    final current = _schedule(id: 'A', name: '本学期', weeksAgo: 0);
+    final previous = _schedule(id: 'B', name: '上学期', weeksAgo: 20);
+    final database = _FakeDatabaseService(
+      currentScheduleId: current.id,
+      schedules: [current, previous],
+    );
+    final registry = HookRegistry();
+    final provider = CourseProvider(database, registry: registry);
+    final events = <String>[];
+    String? configIdAtSwitch;
+    registry.on(
+      provider,
+      CourseProvider.courseChanged,
+      (_) => events.add('courseChanged'),
+    );
+    registry.on(provider, CourseProvider.scheduleSwitched, (_) {
+      events.add('scheduleSwitched');
+      configIdAtSwitch = provider.scheduleConfig.value?.id;
+    });
+
+    await provider.switchSchedule(previous.id);
+
+    // 普通变更时机先行（防抖路径），切换时机只在其后补一次强制刷新。
+    expect(events, ['courseChanged', 'scheduleSwitched']);
+    expect(configIdAtSwitch, previous.id);
+  });
+
+  test('重命名非当前课表不触发 scheduleSwitched', () async {
+    final current = _schedule(id: 'A', name: '本学期', weeksAgo: 0);
+    final other = _schedule(id: 'B', name: '上学期', weeksAgo: 20);
+    final database = _FakeDatabaseService(
+      currentScheduleId: current.id,
+      schedules: [current, other],
+    );
+    final registry = HookRegistry();
+    final provider = CourseProvider(database, registry: registry);
+    var switchedCount = 0;
+    registry.on(
+      provider,
+      CourseProvider.scheduleSwitched,
+      (_) => switchedCount++,
+    );
+
+    await provider.updateScheduleConfig(other.copyWith(semesterName: '改名'));
+
+    expect(switchedCount, 0);
+  });
 }
 
 ScheduleConfig _schedule({
@@ -276,7 +325,7 @@ class _FakeDatabaseService extends DatabaseService {
     required List<ScheduleConfig> schedules,
   }) : _schedules = List.of(schedules);
 
-  final String _currentScheduleId;
+  String _currentScheduleId;
   List<ScheduleConfig> _schedules;
 
   @override
@@ -291,6 +340,11 @@ class _FakeDatabaseService extends DatabaseService {
 
   @override
   String getCurrentScheduleId() => _currentScheduleId;
+
+  @override
+  Future<void> switchSchedule(String scheduleId) async {
+    _currentScheduleId = scheduleId;
+  }
 
   @override
   Future<void> saveScheduleConfig(ScheduleConfig config) async {

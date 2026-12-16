@@ -4,6 +4,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /**
  * 系统事件后恢复小组件的定时刷新:
@@ -27,7 +30,15 @@ class BootReceiver : BroadcastReceiver() {
             Intent.ACTION_TIMEZONE_CHANGED -> {
                 Log.d(TAG, "System event ${intent.action}, restoring widget schedule")
                 WidgetAlarmManager.registerMidnightAlarm(context)
-                WidgetUpdater.updateAllWidgets(context)
+                val appContext = context.applicationContext
+                val pendingResult = goAsync()
+                CoroutineScope(Dispatchers.Default).launch {
+                    try {
+                        WidgetUpdater.updateAllWidgets(appContext)
+                    } finally {
+                        pendingResult.finish()
+                    }
+                }
             }
         }
     }

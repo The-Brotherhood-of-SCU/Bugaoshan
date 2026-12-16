@@ -38,10 +38,16 @@ import androidx.glance.unit.ColorProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.glance.currentState
 import io.github.the_brotherhood_of_scu.bugaoshan.R
 import io.github.the_brotherhood_of_scu.bugaoshan.widget.WidgetAlarmManager
 import io.github.the_brotherhood_of_scu.bugaoshan.widget.WidgetUpdater
 import io.github.the_brotherhood_of_scu.bugaoshan.widget.loadCoursesForSelectedSchedule
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -53,6 +59,8 @@ import java.util.Locale
 
 // Layout thresholds (units: dp for comparisons using integer dp values)
 private const val TOTAL_HORIZONTAL_PADDING_DP = 24 // 12dp each side
+// 应用内每次刷新写入的 Glance 状态令牌；变化会触发小组件内容重组并重新读库。
+internal val WIDGET_REFRESH_KEY = stringPreferencesKey("widget_refresh_token")
 private const val TITLE_ONE_LINE_WIDTH_DP = 180
 private const val TITLE_BAR_HEIGHT_DP = 80
 private const val VERTICAL_PADDING_DP = 24
@@ -629,10 +637,6 @@ class CourseGlanceWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val data = WidgetDataLoader.load(context)
-        // 渲染前用最新数据链式调度课程边界闹钟(无变化点时取消),
-        // 保证上下课时刻小组件立即刷新
-        WidgetAlarmManager.scheduleCourseBoundaryAlarm(context, data?.nextTransitionMillis)
         // Use getLaunchIntentForPackage so Android resolves to the currently
         // enabled activity / activity-alias (fixes widget click after icon switch).
         // If it returns null (PackageManager async propagation delay), fall back
@@ -646,6 +650,19 @@ class CourseGlanceWidget : GlanceAppWidget() {
         val headerDefault = context.getString(R.string.widget_header_title)
 
         provideContent {
+            // Glance 在同一 session 内收到 update 只会更新 glance state，
+            // 不会重新执行 provideGlance。读取 state 后，每次刷新写入的新令牌
+            // 会触发重组，并在重组时重新读库，避免停留在 session 首次加载的那一帧。
+            val prefs = currentState<Preferences>()
+            val refreshToken = prefs[WIDGET_REFRESH_KEY]
+            val data = WidgetDataLoader.load(context)
+            Log.d("CourseWidget", "compose refreshToken=$refreshToken week=${data?.weekText}")
+            // 渲染前用最新数据链式调度课程边界闹钟(无变化点时取消),
+            // 保证上下课时刻小组件立即刷新
+            WidgetAlarmManager.scheduleCourseBoundaryAlarm(
+                context,
+                data?.nextTransitionMillis,
+            )
             GlanceTheme {
                 val size = LocalSize.current
                 val widthDp = size.width.value.roundToInt()
@@ -936,7 +953,15 @@ class CourseWidgetReceiverSmall : BaseCourseWidgetReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         if (intent.action == Intent.ACTION_LOCALE_CHANGED) {
-            WidgetUpdater.onLocaleChanged(context)
+            val appContext = context.applicationContext
+            val pendingResult = goAsync()
+            CoroutineScope(Dispatchers.Default).launch {
+                try {
+                    WidgetUpdater.onLocaleChanged(appContext)
+                } finally {
+                    pendingResult.finish()
+                }
+            }
         }
     }
 }
