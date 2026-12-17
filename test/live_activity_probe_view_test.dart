@@ -97,9 +97,9 @@ void main() {
     final startArgs =
         log.firstWhere((c) => c.method == 'start').arguments
             as Map<Object?, Object?>;
-    expect(startArgs['courseName'], '示例课程');
-    expect(startArgs['location'], '综C407');
-    expect(startArgs['nextCourseName'], '线性代数');
+    expect(startArgs['courseName'], '分析化学（Ⅰ）-2（05）——高等化学原理与前沿实验专题研讨课');
+    expect(startArgs['location'], '江安校区第一教学楼C座C407（化学学院基础化学实验教学中心）');
+    expect(startArgs['nextCourseName'], '大学物理实验（Ⅱ）与工程训练综合实践——线性代数、概率统计与数值分析综合应用专题');
     expect(startArgs['startAtMillis'], isA<int>());
     expect(startArgs['endAtMillis'], isA<int>());
 

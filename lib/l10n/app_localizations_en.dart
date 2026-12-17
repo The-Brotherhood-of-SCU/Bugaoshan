@@ -3617,13 +3617,16 @@ class AppLocalizationsEn extends AppLocalizations {
       'Live Activities can only be started while the app is in the foreground.';
 
   @override
-  String get liveActivityProbeSampleCourse => 'Sample Course';
+  String get liveActivityProbeSampleCourse =>
+      'Analytical Chemistry (I)-2 (05) — Advanced Chemical Principles and Frontier Experimental Research Seminar';
 
   @override
-  String get liveActivityProbeSampleLocation => 'Building C · Room 407';
+  String get liveActivityProbeSampleLocation =>
+      'Jiang\'an Campus Teaching Building C, Room C407 (College of Chemistry Basic Chemistry Experimental Teaching Center)';
 
   @override
-  String get liveActivityProbeSampleNext => 'Linear Algebra';
+  String get liveActivityProbeSampleNext =>
+      'University Physics Experiments (II) and Comprehensive Engineering Training — Linear Algebra, Probability and Statistics Applications';
 
   @override
   String get liveActivityProbeEndNowAction => 'End now';

@@ -3482,13 +3482,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get liveActivityProbeForegroundRequired => '实时活动只能在应用处于前台时启动。';
 
   @override
-  String get liveActivityProbeSampleCourse => '示例课程';
+  String get liveActivityProbeSampleCourse => '分析化学（Ⅰ）-2（05）——高等化学原理与前沿实验专题研讨课';
 
   @override
-  String get liveActivityProbeSampleLocation => '综C407';
+  String get liveActivityProbeSampleLocation =>
+      '江安校区第一教学楼C座C407（化学学院基础化学实验教学中心）';
 
   @override
-  String get liveActivityProbeSampleNext => '线性代数';
+  String get liveActivityProbeSampleNext =>
+      '大学物理实验（Ⅱ）与工程训练综合实践——线性代数、概率统计与数值分析综合应用专题';
 
   @override
   String get liveActivityProbeEndNowAction => '立即结束';

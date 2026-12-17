@@ -6682,19 +6682,19 @@ abstract class AppLocalizations {
   /// No description provided for @liveActivityProbeSampleCourse.
   ///
   /// In en, this message translates to:
-  /// **'Sample Course'**
+  /// **'Analytical Chemistry (I)-2 (05) — Advanced Chemical Principles and Frontier Experimental Research Seminar'**
   String get liveActivityProbeSampleCourse;
 
   /// No description provided for @liveActivityProbeSampleLocation.
   ///
   /// In en, this message translates to:
-  /// **'Building C · Room 407'**
+  /// **'Jiang\'an Campus Teaching Building C, Room C407 (College of Chemistry Basic Chemistry Experimental Teaching Center)'**
   String get liveActivityProbeSampleLocation;
 
   /// No description provided for @liveActivityProbeSampleNext.
   ///
   /// In en, this message translates to:
-  /// **'Linear Algebra'**
+  /// **'University Physics Experiments (II) and Comprehensive Engineering Training — Linear Algebra, Probability and Statistics Applications'**
   String get liveActivityProbeSampleNext;
 
   /// No description provided for @liveActivityProbeEndNowAction.
