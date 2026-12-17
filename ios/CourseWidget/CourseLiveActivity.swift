@@ -76,6 +76,8 @@ public struct CourseLiveActivity: Widget {
               .font(.title3.weight(.bold))
               .foregroundColor(.orange)
               .lineLimit(1)
+              // 大字号倒计时允许按比例缩小，避免超出固定宽度后被截断。
+              .minimumScaleFactor(0.7)
               // Text(timerInterval:) 会撑满可用宽度，用固定宽度限制它挤压课程名。
               // 注意不能对 timerInterval 文本使用 fixedSize(horizontal: true)：
               // iOS 27 上会得到 NaN 宽度，导致整个展开态布局崩溃。
@@ -103,7 +105,9 @@ public struct CourseLiveActivity: Widget {
                 .font(.caption)
                 .foregroundColor(.secondary)
                 .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
+                .minimumScaleFactor(0.8)
+                // 让下课时刻优先占满自身宽度，避免大字号时挤压地点文本。
+                .layoutPriority(1)
             }
 
             // 底行：下一节课程预览（若有）
@@ -129,6 +133,8 @@ public struct CourseLiveActivity: Widget {
           // 底部留出 5pt，让末行内容远离灵动岛底部的圆角，避免左右下角轻微遮挡。
           .padding(.bottom, 5)
           .frame(maxWidth: .infinity, alignment: .leading)
+          // 灵动岛展开态高度有限：限制最大字号档位，避免大字号下截断或溢出高度上限。
+          .dynamicTypeSize(.large ... .xxLarge)
         }
       } compactLeading: {
         // MARK: 灵动岛 - 紧凑左侧（仅书本图标，课程名过长会被截断，展开态再显示）
