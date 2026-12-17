@@ -249,6 +249,123 @@ void main() {
 
     expect(registry.debugSnapshot()['CourseProvider.courseChanged'], 2);
   });
+
+  test('切换课表发出 scheduleSwitched，且发布时当前课表已切到新的那份', () async {
+    final current = _schedule(id: 'A', name: '本学期', weeksAgo: 0);
+    final previous = _schedule(id: 'B', name: '上学期', weeksAgo: 20);
+    final database = _FakeDatabaseService(
+      currentScheduleId: current.id,
+      schedules: [current, previous],
+    );
+    final registry = HookRegistry();
+    final provider = CourseProvider(database, registry: registry);
+    final events = <String>[];
+    String? configIdAtSwitch;
+    registry.on(
+      provider,
+      CourseProvider.courseChanged,
+      (_) => events.add('courseChanged'),
+    );
+    registry.on(provider, CourseProvider.scheduleSwitched, (_) {
+      events.add('scheduleSwitched');
+      configIdAtSwitch = provider.scheduleConfig.value?.id;
+    });
+
+    await provider.switchSchedule(previous.id);
+
+    // 普通变更时机先行（防抖路径），切换时机只在其后补一次强制刷新。
+    expect(events, ['courseChanged', 'scheduleSwitched']);
+    expect(configIdAtSwitch, previous.id);
+  });
+
+  test('重命名非当前课表不触发 scheduleSwitched', () async {
+    final current = _schedule(id: 'A', name: '本学期', weeksAgo: 0);
+    final other = _schedule(id: 'B', name: '上学期', weeksAgo: 20);
+    final database = _FakeDatabaseService(
+      currentScheduleId: current.id,
+      schedules: [current, other],
+    );
+    final registry = HookRegistry();
+    final provider = CourseProvider(database, registry: registry);
+    var switchedCount = 0;
+    registry.on(
+      provider,
+      CourseProvider.scheduleSwitched,
+      (_) => switchedCount++,
+    );
+
+    await provider.updateScheduleConfig(other.copyWith(semesterName: '改名'));
+
+    expect(switchedCount, 0);
+  });
+
+  test('删除当前课表后切到剩余课表并发出 scheduleSwitched', () async {
+    final current = _schedule(id: 'A', name: '本学期', weeksAgo: 0);
+    final other = _schedule(id: 'B', name: '下学期', weeksAgo: 20);
+    final database = _FakeDatabaseService(
+      currentScheduleId: current.id,
+      schedules: [current, other],
+    );
+    final registry = HookRegistry();
+    final provider = CourseProvider(database, registry: registry);
+    final events = <String>[];
+    registry.on(
+      provider,
+      CourseProvider.courseChanged,
+      (_) => events.add('courseChanged'),
+    );
+    registry.on(provider, CourseProvider.scheduleSwitched, (_) {
+      events.add('scheduleSwitched');
+    });
+
+    await provider.deleteSchedule(current.id);
+
+    expect(events, ['courseChanged', 'scheduleSwitched']);
+    expect(provider.scheduleConfig.value?.id, other.id);
+  });
+
+  test('删除非当前课表不触发 scheduleSwitched', () async {
+    final current = _schedule(id: 'A', name: '本学期', weeksAgo: 0);
+    final other = _schedule(id: 'B', name: '下学期', weeksAgo: 20);
+    final database = _FakeDatabaseService(
+      currentScheduleId: current.id,
+      schedules: [current, other],
+    );
+    final registry = HookRegistry();
+    final provider = CourseProvider(database, registry: registry);
+    var switchedCount = 0;
+    registry.on(
+      provider,
+      CourseProvider.scheduleSwitched,
+      (_) => switchedCount++,
+    );
+
+    await provider.deleteSchedule(other.id);
+
+    expect(switchedCount, 0);
+    expect(provider.scheduleConfig.value?.id, current.id);
+  });
+
+  test('清空课表后发出 scheduleSwitched', () async {
+    final current = _schedule(id: 'A', name: '本学期', weeksAgo: 0);
+    final database = _FakeDatabaseService(
+      currentScheduleId: current.id,
+      schedules: [current],
+    );
+    final registry = HookRegistry();
+    final provider = CourseProvider(database, registry: registry);
+    var switchedCount = 0;
+    registry.on(
+      provider,
+      CourseProvider.scheduleSwitched,
+      (_) => switchedCount++,
+    );
+
+    await provider.clearAllData();
+
+    expect(switchedCount, 1);
+    expect(provider.scheduleConfig.value, isNull);
+  });
 }
 
 ScheduleConfig _schedule({
@@ -276,7 +393,7 @@ class _FakeDatabaseService extends DatabaseService {
     required List<ScheduleConfig> schedules,
   }) : _schedules = List.of(schedules);
 
-  final String _currentScheduleId;
+  String _currentScheduleId;
   List<ScheduleConfig> _schedules;
 
   @override
@@ -286,11 +403,38 @@ class _FakeDatabaseService extends DatabaseService {
   List<ScheduleConfig> getAllSchedules() => List.unmodifiable(_schedules);
 
   @override
-  ScheduleConfig getScheduleConfig() =>
-      _schedules.singleWhere((schedule) => schedule.id == _currentScheduleId);
+  ScheduleConfig? getScheduleConfig() {
+    if (_schedules.isEmpty) return null;
+    return _schedules.firstWhere(
+      (schedule) => schedule.id == _currentScheduleId,
+      orElse: () => _schedules.first,
+    );
+  }
 
   @override
   String getCurrentScheduleId() => _currentScheduleId;
+
+  @override
+  Future<void> switchSchedule(String scheduleId) async {
+    _currentScheduleId = scheduleId;
+  }
+
+  @override
+  Future<void> deleteSchedule(String scheduleId) async {
+    _schedules = [
+      for (final schedule in _schedules)
+        if (schedule.id != scheduleId) schedule,
+    ];
+    if (_currentScheduleId == scheduleId) {
+      _currentScheduleId = _schedules.isEmpty ? '' : _schedules.first.id;
+    }
+  }
+
+  @override
+  Future<void> clearAllCourseData() async {
+    _schedules = [];
+    _currentScheduleId = '';
+  }
 
   @override
   Future<void> saveScheduleConfig(ScheduleConfig config) async {

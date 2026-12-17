@@ -85,6 +85,13 @@ class AppConfigProvider {
     _addSaveCallback();
   }
 
+  /// 更新「当天课程结束后显示第二天课程」并等待写入完成，
+  /// 让随后的小组件立即刷新能读到新值。
+  Future<void> setWidgetShowTomorrow(bool value) async {
+    widgetShowTomorrow.value = value;
+    await _sharedPreferences.setBool(_keyWidgetShowTomorrow, value);
+  }
+
   //variable
   final ValueNotifier<Locale?> locale = ValueNotifier<Locale?>(null);
   final ValueNotifier<Duration> cardSizeAnimationDuration =
@@ -120,6 +127,8 @@ class AppConfigProvider {
   final ValueNotifier<ThemeMode> themeMode = ValueNotifier<ThemeMode>(
     ThemeMode.system,
   );
+
+  /// 持久化请走 [setWidgetShowTomorrow]，等待写入完成后再刷新小组件。
   final ValueNotifier<bool> widgetShowTomorrow = ValueNotifier<bool>(false);
   final ValueNotifier<WidgetColorStyle> widgetColorStyle =
       ValueNotifier<WidgetColorStyle>(WidgetColorStyle.colorful);
@@ -451,12 +460,6 @@ class AppConfigProvider {
     });
     themeMode.addListener(() {
       _sharedPreferences.setInt(_keyThemeMode, themeMode.value.index);
-    });
-    widgetShowTomorrow.addListener(() {
-      _sharedPreferences.setBool(
-        _keyWidgetShowTomorrow,
-        widgetShowTomorrow.value,
-      );
     });
     widgetColorStyle.addListener(() {
       _sharedPreferences.setInt(

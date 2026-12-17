@@ -118,4 +118,18 @@ void main() {
     expect(config.reminderLeadMinutes.value, [5, 10]);
     expect(config.logPersistenceEnabled.value, isTrue);
   });
+
+  test('显示明天课程设置等待写入完成并可在重启后读回', () async {
+    final config = await _load({});
+    final prefs = await SharedPreferences.getInstance();
+
+    await config.setWidgetShowTomorrow(true);
+
+    expect(config.widgetShowTomorrow.value, isTrue);
+    expect(prefs.getBool('widget_show_tomorrow'), isTrue);
+    expect(
+      (await _load({'widget_show_tomorrow': true})).widgetShowTomorrow.value,
+      isTrue,
+    );
+  });
 }

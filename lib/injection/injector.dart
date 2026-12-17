@@ -85,6 +85,9 @@ final getIt = GetIt.instance;
 /// 保存句柄是为了让 getIt 销毁（测试 reset / 热重启）时能成对解除订阅。
 VoidCallback? _cancelCourseChangedSubscription;
 
+/// 「当前课表已切换」订阅的取消句柄，作用同 [_cancelCourseChangedSubscription]。
+VoidCallback? _cancelScheduleSwitchedSubscription;
+
 @InjectableInit(
   initializerName: 'init', // default
   preferRelativeImports: true, // default
@@ -475,24 +478,35 @@ void _configureAsyncDependencies() {
       final courseProvider = getIt<CourseProvider>();
       final appConfig = getIt<AppConfigProvider>();
       final service = WidgetUpdateService();
+
+      void requestWidgetSync({bool force = false}) {
+        service.updateWidgetData(force: force).catchError((
+          Object error,
+          StackTrace stackTrace,
+        ) {
+          AppLog.e(
+            _tag,
+            force ? '切换课表后同步小组件失败' : '课表变更后同步小组件失败',
+            error: error,
+            stackTrace: stackTrace,
+          );
+        });
+      }
+
       // 订阅课表变更时机：经注册中心分发，同一时机可挂多个订阅者且互不覆盖。
       // 句柄保存在模块级变量里，供 getIt 销毁时退订，避免测试 reset 之后留下悬挂订阅。
       _cancelCourseChangedSubscription = getIt<HookRegistry>().on(
         courseProvider,
         CourseProvider.courseChanged,
-        (_) {
-          service.updateWidgetData().catchError((
-            Object error,
-            StackTrace stackTrace,
-          ) {
-            AppLog.e(
-              _tag,
-              '课表变更后同步小组件失败',
-              error: error,
-              stackTrace: stackTrace,
-            );
-          });
-        },
+        (_) => requestWidgetSync(),
+      );
+      // 切换课表必须绕开防抖：用户切完课表往往立刻退回桌面，500ms 之后才发出的刷新
+      // 可能落在 App 已经不可见之后（后台定时器被冻结、广播被限制），小组件就会继续
+      // 显示上一份课表算出来的周次与课程。
+      _cancelScheduleSwitchedSubscription = getIt<HookRegistry>().on(
+        courseProvider,
+        CourseProvider.scheduleSwitched,
+        (_) => requestWidgetSync(force: true),
       );
 
       // Sync initial widget_show_tomorrow setting to App Group
@@ -517,6 +531,8 @@ void _configureAsyncDependencies() {
     dispose: (service) {
       _cancelCourseChangedSubscription?.call();
       _cancelCourseChangedSubscription = null;
+      _cancelScheduleSwitchedSubscription?.call();
+      _cancelScheduleSwitchedSubscription = null;
       service.dispose();
     },
   );

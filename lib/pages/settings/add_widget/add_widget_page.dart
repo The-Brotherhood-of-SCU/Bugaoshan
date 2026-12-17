@@ -132,9 +132,9 @@ class _AddWidgetContentState extends State<AddWidgetContent>
       title: Text(localizations.widgetShowTomorrowAfterEnd),
       value: appConfig.widgetShowTomorrow.value,
       onChanged: (v) async {
-        appConfig.widgetShowTomorrow.value = v;
         final service = getIt<WidgetUpdateService>();
         try {
+          await appConfig.setWidgetShowTomorrow(v);
           await service.syncWidgetShowTomorrow(v);
         } catch (e, st) {
           AppLog.e(

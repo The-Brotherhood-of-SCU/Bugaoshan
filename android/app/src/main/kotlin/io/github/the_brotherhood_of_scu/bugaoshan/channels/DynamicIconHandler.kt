@@ -130,21 +130,23 @@ class DynamicIconHandler(private val context: Context) {
             )
         }
 
-        // Step 3: Update widgets
-        WidgetUpdater.updateAllWidgets(context)
-
-        // Step 4: Disable the previously-active component WITHOUT DONT_KILL_APP,
-        // forcing the system to kill our process so the launcher refreshes the icon.
-        Handler(Looper.getMainLooper()).postDelayed({
-            try {
-                pm.setComponentEnabledSetting(
-                    previousActiveCN,
-                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                    0, // No flag → kills process
-                )
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to disable previous component", e)
-            }
-        }, 300)
+        // Step 3-4: 等小组件写完刷新令牌并完成本轮更新，再延迟杀进程。
+        // 杀进程会中断未完成的协程，若先杀进程，小组件可能停在旧图标的画面。
+        WidgetUpdater.updateAllWidgetsAsync(context.applicationContext) {
+            // 回调已在主线程执行；保留原有的 300ms 缓冲，让 Launcher 与小组件完成刷新。
+            Handler(Looper.getMainLooper()).postDelayed({
+                try {
+                    // Step 4: Disable the previously-active component WITHOUT DONT_KILL_APP,
+                    // forcing the system to kill our process so the launcher refreshes the icon.
+                    pm.setComponentEnabledSetting(
+                        previousActiveCN,
+                        PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                        0, // No flag → kills process
+                    )
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to disable previous component", e)
+                }
+            }, 300)
+        }
     }
 }
