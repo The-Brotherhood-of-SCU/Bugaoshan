@@ -96,6 +96,8 @@ public struct CourseLiveActivity: Widget {
 private struct CourseLiveActivityExpandedView: View {
   let state: CourseLiveActivityAttributes.ContentState
 
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
   /// 倒计时宽度随 Dynamic Type 同步缩放：默认字号下 92pt 可容纳最长 10 小时的
   /// "10:00:00"，放大字号时同步加宽，避免用 minimumScaleFactor 把倒计时缩得过小。
   @ScaledMetric(relativeTo: .title3) private var timerWidth: CGFloat = 92
@@ -110,7 +112,8 @@ private struct CourseLiveActivityExpandedView: View {
         Text(state.courseName)
           .font(.headline)
           .multilineTextAlignment(.leading)
-          .lineLimit(2)
+          // 展开态高度有系统上限，课程名只保留一行以给地点多留空间。
+          .lineLimit(1)
           .fixedSize(horizontal: false, vertical: true)
         Spacer(minLength: 8)
         Text(
@@ -138,7 +141,8 @@ private struct CourseLiveActivityExpandedView: View {
             .font(.caption)
             .foregroundColor(.secondary)
             .multilineTextAlignment(.leading)
-            .lineLimit(2)
+            // 默认字号下地点可占两行；大字号时收紧为一行，避免撑破高度上限。
+            .lineLimit(dynamicTypeSize > .large ? 1 : 2)
             .fixedSize(horizontal: false, vertical: true)
         }
         Spacer(minLength: 8)
@@ -162,7 +166,8 @@ private struct CourseLiveActivityExpandedView: View {
             .font(.caption)
             .foregroundColor(.secondary)
             .multilineTextAlignment(.leading)
-            .lineLimit(2)
+            // 下一节课程与当前课程一样只占一行，避免三行同时换行超出高度上限。
+            .lineLimit(1)
             .fixedSize(horizontal: false, vertical: true)
           Spacer(minLength: 0)
         }
