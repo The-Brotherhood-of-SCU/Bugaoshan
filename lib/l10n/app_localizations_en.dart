@@ -3626,6 +3626,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get liveActivityProbeSampleNext => 'Linear Algebra';
 
   @override
+  String get liveActivityProbeCourseNameLabel => 'Course name';
+
+  @override
+  String get liveActivityProbeLocationLabel => 'Course location';
+
+  @override
+  String get liveActivityProbeNextCourseNameLabel => 'Next course name';
+
+  @override
+  String get liveActivityProbeCourseNameRequired => 'Enter a course name.';
+
+  @override
   String get liveActivityProbeEndNowAction => 'End now';
 
   @override

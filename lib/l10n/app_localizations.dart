@@ -6697,6 +6697,30 @@ abstract class AppLocalizations {
   /// **'Linear Algebra'**
   String get liveActivityProbeSampleNext;
 
+  /// No description provided for @liveActivityProbeCourseNameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Course name'**
+  String get liveActivityProbeCourseNameLabel;
+
+  /// No description provided for @liveActivityProbeLocationLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Course location'**
+  String get liveActivityProbeLocationLabel;
+
+  /// No description provided for @liveActivityProbeNextCourseNameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Next course name'**
+  String get liveActivityProbeNextCourseNameLabel;
+
+  /// No description provided for @liveActivityProbeCourseNameRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a course name.'**
+  String get liveActivityProbeCourseNameRequired;
+
   /// No description provided for @liveActivityProbeEndNowAction.
   ///
   /// In en, this message translates to:
