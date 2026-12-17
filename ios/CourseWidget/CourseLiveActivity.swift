@@ -25,6 +25,13 @@ private func formatEndTime(_ date: Date) -> String {
   return formatter.string(from: date)
 }
 
+@available(iOS 16.1, *)
+private func formatNextCourseLine(_ name: String, location: String?) -> String {
+  let line = widgetLocalizedFormat("liveActivity.nextCourse", name)
+  guard let location, !location.isEmpty else { return line }
+  return "\(line) · \(location)"
+}
+
 // MARK: - Live Activity Widget 配置
 
 /// 课程实时活动的 Widget 配置组件。
@@ -45,70 +52,76 @@ public struct CourseLiveActivity: Widget {
     } dynamicIsland: { context in
       DynamicIsland {
         // MARK: 灵动岛 - 展开态（长按呈现）
-        DynamicIslandExpandedRegion(.leading) {
-          HStack(spacing: 8) {
-            Image(systemName: "book.closed.fill")
-              .foregroundColor(.cyan)
-              .font(.title3)
-            VStack(alignment: .leading, spacing: 2) {
+        // 摄像头所在行两侧的可用宽度很窄，课程名、地点放在 leading/trailing 会被截断。
+        // 因此只使用 .bottom 区域：摄像头所在行留空，内容整体位于其下方并占满灵动岛宽度，
+        // 灵动岛也会随之纵向加长以容纳多行内容。
+        DynamicIslandExpandedRegion(.bottom) {
+          VStack(alignment: .leading, spacing: 6) {
+            // 顶行：课程名与倒计时
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+              Image(systemName: "book.closed.fill")
+                .foregroundColor(.cyan)
+                .font(.title3)
               Text(context.state.courseName)
                 .font(.headline)
-                .lineLimit(1)
-              if !context.state.location.isEmpty {
-                Label(context.state.location, systemImage: "mappin.and.ellipse")
-                  .font(.caption2)
-                  .foregroundColor(.secondary)
-                  .lineLimit(1)
-              }
+                .multilineTextAlignment(.leading)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+              Spacer(minLength: 8)
+              Text(
+                timerInterval: safeTimerInterval(from: context.state.startAt, to: context.state.endAt),
+                countsDown: true
+              )
+              .monospacedDigit()
+              .font(.title3.weight(.bold))
+              .foregroundColor(.orange)
+              .lineLimit(1)
+              // Text(timerInterval:) 会撑满可用宽度，固定为理想宽度避免挤压课程名。
+              .fixedSize(horizontal: true, vertical: false)
             }
-          }
-          .padding(.leading, 4)
-        }
 
-        DynamicIslandExpandedRegion(.trailing) {
-          VStack(alignment: .trailing, spacing: 2) {
-            Text(
-              timerInterval: safeTimerInterval(from: context.state.startAt, to: context.state.endAt),
-              countsDown: true
-            )
-            .monospacedDigit()
-            .font(.title3.weight(.bold))
-            .foregroundColor(.orange)
-            Text(widgetLocalizedString("liveActivity.untilClassEnds"))
-              .font(.caption2)
-              .foregroundColor(.secondary)
-          }
-          .padding(.trailing, 4)
-        }
-
-        DynamicIslandExpandedRegion(.bottom) {
-          if let nextCourse = context.state.nextCourseName, !nextCourse.isEmpty {
-            HStack(spacing: 4) {
-              Image(systemName: "arrow.forward.circle.fill")
-                .foregroundColor(.blue)
-                .font(.caption)
-              Text(widgetLocalizedFormat("liveActivity.nextCourse", nextCourse))
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .lineLimit(1)
-              if let nextLoc = context.state.nextLocation, !nextLoc.isEmpty {
-                Text("· \(nextLoc)")
+            // 次行：地点与下课时刻
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+              if !context.state.location.isEmpty {
+                Image(systemName: "mappin.and.ellipse")
+                  .foregroundColor(.secondary)
+                  .font(.caption)
+                Text(context.state.location)
                   .font(.caption)
                   .foregroundColor(.secondary)
-                  .lineLimit(1)
+                  .multilineTextAlignment(.leading)
+                  .lineLimit(2)
+                  .fixedSize(horizontal: false, vertical: true)
               }
-              Spacer()
-            }
-            .padding(.top, 4)
-          } else {
-            HStack {
-              Spacer()
+              Spacer(minLength: 8)
               Text(widgetLocalizedFormat("liveActivity.classEndsAt", formatEndTime(context.state.endAt)))
-                .font(.caption2)
+                .font(.caption)
                 .foregroundColor(.secondary)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
             }
-            .padding(.top, 4)
+
+            // 底行：下一节课程预览（若有）
+            if let nextCourse = context.state.nextCourseName, !nextCourse.isEmpty {
+              Divider()
+                .padding(.vertical, 2)
+              HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Image(systemName: "arrow.forward.circle.fill")
+                  .foregroundColor(.blue)
+                  .font(.caption)
+                Text(formatNextCourseLine(nextCourse, location: context.state.nextLocation))
+                  .font(.caption)
+                  .foregroundColor(.secondary)
+                  .multilineTextAlignment(.leading)
+                  .lineLimit(2)
+                  .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+              }
+            }
           }
+          .padding(.horizontal, 4)
+          .padding(.top, 4)
+          .frame(maxWidth: .infinity, alignment: .leading)
         }
       } compactLeading: {
         // MARK: 灵动岛 - 紧凑左侧（仅书本图标，课程名过长会被截断，展开态再显示）
