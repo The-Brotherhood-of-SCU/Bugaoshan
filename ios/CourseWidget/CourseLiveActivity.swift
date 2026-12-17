@@ -76,8 +76,12 @@ public struct CourseLiveActivity: Widget {
               .font(.title3.weight(.bold))
               .foregroundColor(.orange)
               .lineLimit(1)
-              // Text(timerInterval:) 会撑满可用宽度，固定为理想宽度避免挤压课程名。
-              .fixedSize(horizontal: true, vertical: false)
+              .minimumScaleFactor(0.8)
+              // Text(timerInterval:) 会撑满可用宽度，用固定宽度限制它挤压课程名。
+              // 注意不能对 timerInterval 文本使用 fixedSize(horizontal: true)：
+              // iOS 27 上会得到 NaN 宽度，导致整个展开态布局崩溃。
+              // 72pt 可容纳最长 10 小时的 "10:00:00"。
+              .frame(width: 72, alignment: .trailing)
             }
 
             // 次行：地点与下课时刻
