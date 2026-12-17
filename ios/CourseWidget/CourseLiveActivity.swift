@@ -56,85 +56,10 @@ public struct CourseLiveActivity: Widget {
         // 因此只使用 .bottom 区域：摄像头所在行留空，内容整体位于其下方并占满灵动岛宽度，
         // 灵动岛也会随之纵向加长以容纳多行内容。
         DynamicIslandExpandedRegion(.bottom) {
-          VStack(alignment: .leading, spacing: 6) {
-            // 顶行：课程名与倒计时
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-              Image(systemName: "book.closed.fill")
-                .foregroundColor(.cyan)
-                .font(.title3)
-              Text(context.state.courseName)
-                .font(.headline)
-                .multilineTextAlignment(.leading)
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
-              Spacer(minLength: 8)
-              Text(
-                timerInterval: safeTimerInterval(from: context.state.startAt, to: context.state.endAt),
-                countsDown: true
-              )
-              .monospacedDigit()
-              .font(.title3.weight(.bold))
-              .foregroundColor(.orange)
-              .lineLimit(1)
-              // 大字号倒计时允许按比例缩小，避免超出固定宽度后被截断。
-              .minimumScaleFactor(0.7)
-              // Text(timerInterval:) 会撑满可用宽度，用固定宽度限制它挤压课程名。
-              // 注意不能对 timerInterval 文本使用 fixedSize(horizontal: true)：
-              // iOS 27 上会得到 NaN 宽度，导致整个展开态布局崩溃。
-              // 92pt 可容纳最长 10 小时的 "10:00:00"（title3 粗体约 89pt），
-              // 避免超过 1 小时的 "2:09:59" 被截断。
-              .multilineTextAlignment(.trailing)
-              .frame(width: 92, alignment: .trailing)
-            }
-
-            // 次行：地点与下课时刻
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-              if !context.state.location.isEmpty {
-                Image(systemName: "mappin.and.ellipse")
-                  .foregroundColor(.secondary)
-                  .font(.caption)
-                Text(context.state.location)
-                  .font(.caption)
-                  .foregroundColor(.secondary)
-                  .multilineTextAlignment(.leading)
-                  .lineLimit(2)
-                  .fixedSize(horizontal: false, vertical: true)
-              }
-              Spacer(minLength: 8)
-              Text(widgetLocalizedFormat("liveActivity.classEndsAt", formatEndTime(context.state.endAt)))
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                // 让下课时刻优先占满自身宽度，避免大字号时挤压地点文本。
-                .layoutPriority(1)
-            }
-
-            // 底行：下一节课程预览（若有）
-            if let nextCourse = context.state.nextCourseName, !nextCourse.isEmpty {
-              Divider()
-                .padding(.vertical, 2)
-              HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Image(systemName: "arrow.forward.circle.fill")
-                  .foregroundColor(.blue)
-                  .font(.caption)
-                Text(formatNextCourseLine(nextCourse, location: context.state.nextLocation))
-                  .font(.caption)
-                  .foregroundColor(.secondary)
-                  .multilineTextAlignment(.leading)
-                  .lineLimit(2)
-                  .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-              }
-            }
-          }
-          .padding(.horizontal, 4)
-          .padding(.top, 4)
-          // 底部留出 5pt，让末行内容远离灵动岛底部的圆角，避免左右下角轻微遮挡。
-          .padding(.bottom, 5)
-          .frame(maxWidth: .infinity, alignment: .leading)
-          // 灵动岛展开态高度有限：限制最大字号档位，避免大字号下截断或溢出高度上限。
-          .dynamicTypeSize(.large ... .xxLarge)
+          CourseLiveActivityExpandedView(state: context.state)
+            // 灵动岛展开态高度有限：限制最大字号档位，避免大字号下截断或溢出高度上限。
+            // 注意该限制需应用在视图外层，内部 @ScaledMetric 才能读到限制后的字号档位。
+            .dynamicTypeSize(.large ... .xxLarge)
         }
       } compactLeading: {
         // MARK: 灵动岛 - 紧凑左侧（仅书本图标，课程名过长会被截断，展开态再显示）
@@ -162,6 +87,92 @@ public struct CourseLiveActivity: Widget {
           .font(.caption2)
       }
     }
+  }
+}
+
+// MARK: - 灵动岛展开态视图
+
+@available(iOS 16.1, *)
+private struct CourseLiveActivityExpandedView: View {
+  let state: CourseLiveActivityAttributes.ContentState
+
+  /// 倒计时宽度随 Dynamic Type 同步缩放：默认字号下 92pt 可容纳最长 10 小时的
+  /// "10:00:00"，放大字号时同步加宽，避免用 minimumScaleFactor 把倒计时缩得过小。
+  @ScaledMetric(relativeTo: .title3) private var timerWidth: CGFloat = 92
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      // 顶行：课程名与倒计时
+      HStack(alignment: .firstTextBaseline, spacing: 8) {
+        Image(systemName: "book.closed.fill")
+          .foregroundColor(.cyan)
+          .font(.title3)
+        Text(state.courseName)
+          .font(.headline)
+          .multilineTextAlignment(.leading)
+          .lineLimit(2)
+          .fixedSize(horizontal: false, vertical: true)
+        Spacer(minLength: 8)
+        Text(
+          timerInterval: safeTimerInterval(from: state.startAt, to: state.endAt),
+          countsDown: true
+        )
+        .monospacedDigit()
+        .font(.title3.weight(.bold))
+        .foregroundColor(.orange)
+        .lineLimit(1)
+        // Text(timerInterval:) 会撑满可用宽度，用固定宽度限制它挤压课程名。
+        // 注意不能对 timerInterval 文本使用 fixedSize(horizontal: true)：
+        // iOS 27 上会得到 NaN 宽度，导致整个展开态布局崩溃。
+        .multilineTextAlignment(.trailing)
+        .frame(width: timerWidth, alignment: .trailing)
+      }
+
+      // 次行：地点与下课时刻
+      HStack(alignment: .firstTextBaseline, spacing: 6) {
+        if !state.location.isEmpty {
+          Image(systemName: "mappin.and.ellipse")
+            .foregroundColor(.secondary)
+            .font(.caption)
+          Text(state.location)
+            .font(.caption)
+            .foregroundColor(.secondary)
+            .multilineTextAlignment(.leading)
+            .lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        Spacer(minLength: 8)
+        Text(widgetLocalizedFormat("liveActivity.classEndsAt", formatEndTime(state.endAt)))
+          .font(.caption)
+          .foregroundColor(.secondary)
+          .lineLimit(1)
+          // 让下课时刻优先占满自身宽度，避免大字号时挤压地点文本。
+          .layoutPriority(1)
+      }
+
+      // 底行：下一节课程预览（若有）
+      if let nextCourse = state.nextCourseName, !nextCourse.isEmpty {
+        Divider()
+          .padding(.vertical, 2)
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+          Image(systemName: "arrow.forward.circle.fill")
+            .foregroundColor(.blue)
+            .font(.caption)
+          Text(formatNextCourseLine(nextCourse, location: state.nextLocation))
+            .font(.caption)
+            .foregroundColor(.secondary)
+            .multilineTextAlignment(.leading)
+            .lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
+          Spacer(minLength: 0)
+        }
+      }
+    }
+    .padding(.horizontal, 4)
+    .padding(.top, 4)
+    // 底部留出 5pt，让末行内容远离灵动岛底部的圆角，避免左右下角轻微遮挡。
+    .padding(.bottom, 5)
+    .frame(maxWidth: .infinity, alignment: .leading)
   }
 }
 
