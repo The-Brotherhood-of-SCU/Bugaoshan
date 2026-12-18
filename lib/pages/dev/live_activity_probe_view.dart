@@ -23,6 +23,14 @@ class LiveActivityProbeView extends StatefulWidget {
   /// 注入用服务实例，缺省时使用默认通道实现。
   final LiveActivityService? service;
 
+  /// 输入项的 Key，供 widget 测试定位。
+  static const courseNameFieldKey = Key('liveActivityProbeCourseNameField');
+  static const locationFieldKey = Key('liveActivityProbeLocationField');
+  static const nextCourseNameFieldKey = Key(
+    'liveActivityProbeNextCourseNameField',
+  );
+  static const durationFieldKey = Key('liveActivityProbeDurationField');
+
   @override
   State<LiveActivityProbeView> createState() => _LiveActivityProbeViewState();
 }
@@ -38,10 +46,15 @@ class _LiveActivityProbeViewState extends State<LiveActivityProbeView> {
 
   late final LiveActivityService _service =
       widget.service ?? LiveActivityService();
+  final TextEditingController _courseNameController = TextEditingController();
+  final TextEditingController _locationController = TextEditingController();
+  final TextEditingController _nextCourseNameController =
+      TextEditingController();
   final TextEditingController _durationController = TextEditingController(
     text: '$_defaultDurationMinutes',
   );
 
+  bool _sampleFieldsInitialized = false;
   bool _busy = false;
   bool? _supported;
   String? _error;
@@ -62,7 +75,21 @@ class _LiveActivityProbeViewState extends State<LiveActivityProbeView> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_sampleFieldsInitialized) return;
+    final l10n = AppLocalizations.of(context)!;
+    _courseNameController.text = l10n.liveActivityProbeSampleCourse;
+    _locationController.text = l10n.liveActivityProbeSampleLocation;
+    _nextCourseNameController.text = l10n.liveActivityProbeSampleNext;
+    _sampleFieldsInitialized = true;
+  }
+
+  @override
   void dispose() {
+    _courseNameController.dispose();
+    _locationController.dispose();
+    _nextCourseNameController.dispose();
     _durationController.dispose();
     super.dispose();
   }
@@ -93,16 +120,19 @@ class _LiveActivityProbeViewState extends State<LiveActivityProbeView> {
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
     final minutes = _durationMinutes;
-    if (minutes == null) return;
+    final courseName = _courseNameController.text.trim();
+    final location = _locationController.text.trim();
+    final nextCourseName = _nextCourseNameController.text.trim();
+    if (minutes == null || courseName.isEmpty) return;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
       await _service.startSample(
-        courseName: l10n.liveActivityProbeSampleCourse,
-        location: l10n.liveActivityProbeSampleLocation,
-        nextCourseName: l10n.liveActivityProbeSampleNext,
+        courseName: courseName,
+        location: location,
+        nextCourseName: nextCourseName.isEmpty ? null : nextCourseName,
         duration: Duration(minutes: minutes),
       );
       messenger.showSnackBar(
@@ -155,23 +185,74 @@ class _LiveActivityProbeViewState extends State<LiveActivityProbeView> {
     );
   }
 
+  /// 构建单个可编辑测试字段行，保持与同级 ListTile 的图标列对齐。
+  Widget _buildTextFieldTile({
+    required Key fieldKey,
+    required IconData icon,
+    required TextEditingController controller,
+    required String label,
+    String? errorText,
+    TextInputAction textInputAction = TextInputAction.next,
+  }) {
+    return ListTile(
+      leading: Icon(icon),
+      title: TextField(
+        key: fieldKey,
+        controller: controller,
+        textInputAction: textInputAction,
+        decoration: InputDecoration(
+          labelText: label,
+          isDense: true,
+          errorText: errorText,
+          errorMaxLines: 2,
+          border: const OutlineInputBorder(),
+        ),
+        onChanged: (_) => setState(() => _error = null),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final minutes = _durationMinutes;
+    final courseName = _courseNameController.text.trim();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _buildStatusRow(l10n, theme),
         const Divider(height: 24),
+        _buildTextFieldTile(
+          fieldKey: LiveActivityProbeView.courseNameFieldKey,
+          icon: Icons.menu_book_outlined,
+          controller: _courseNameController,
+          label: l10n.liveActivityProbeCourseNameLabel,
+          errorText: courseName.isEmpty
+              ? l10n.liveActivityProbeCourseNameRequired
+              : null,
+        ),
+        _buildTextFieldTile(
+          fieldKey: LiveActivityProbeView.locationFieldKey,
+          icon: Icons.place_outlined,
+          controller: _locationController,
+          label: l10n.liveActivityProbeLocationLabel,
+        ),
+        _buildTextFieldTile(
+          fieldKey: LiveActivityProbeView.nextCourseNameFieldKey,
+          icon: Icons.skip_next_outlined,
+          controller: _nextCourseNameController,
+          label: l10n.liveActivityProbeNextCourseNameLabel,
+          textInputAction: TextInputAction.done,
+        ),
         ListTile(
           leading: const Icon(Icons.timer_outlined),
           title: Text(l10n.liveActivityProbeDurationLabel),
           trailing: SizedBox(
             width: 112,
             child: TextField(
+              key: LiveActivityProbeView.durationFieldKey,
               controller: _durationController,
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
@@ -205,7 +286,10 @@ class _LiveActivityProbeViewState extends State<LiveActivityProbeView> {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               : FilledButton.tonal(
-                  onPressed: _supported == false || minutes == null
+                  onPressed:
+                      _supported == false ||
+                          minutes == null ||
+                          courseName.isEmpty
                       ? null
                       : _start,
                   child: Text(l10n.liveActivityProbeAction),

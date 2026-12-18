@@ -13,12 +13,6 @@
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "下节: %@" } }
       }
     },
-    "liveActivity.untilClassEnds" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "until class ends" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "后下课" } }
-      }
-    },
     "widget.allClassesFinished" : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "All classes are finished" } },

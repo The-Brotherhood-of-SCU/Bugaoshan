@@ -56,6 +56,11 @@ void main() {
   }
 
   Future<void> pumpView(WidgetTester tester) async {
+    // 自定义字段增加了页面高度，放大测试视口避免底部按钮被挤出可点击区域。
+    tester.view.physicalSize = const Size(800, 1400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
       MaterialApp(
         // 固定中文断言文案：默认 locale 会随宿主环境变化，断言不能依赖它。
@@ -110,12 +115,85 @@ void main() {
     expect(span, const Duration(minutes: 30).inMilliseconds);
   });
 
+  testWidgets('可以自定义课程名、课程地点与下一节课程名', (tester) async {
+    installChannel();
+
+    await asIos(() async {
+      await pumpView(tester);
+      await tester.enterText(
+        find.byKey(LiveActivityProbeView.courseNameFieldKey),
+        '高等数学（Ⅰ）',
+      );
+      await tester.enterText(
+        find.byKey(LiveActivityProbeView.locationFieldKey),
+        '一教A101',
+      );
+      await tester.enterText(
+        find.byKey(LiveActivityProbeView.nextCourseNameFieldKey),
+        '大学物理',
+      );
+      await tester.pump();
+      await tester.tap(find.text('立即触发示例'));
+      await tester.pumpAndSettle();
+    });
+
+    expect(relevantCalls(), ['end', 'start']);
+    final startArgs =
+        log.firstWhere((c) => c.method == 'start').arguments
+            as Map<Object?, Object?>;
+    expect(startArgs['courseName'], '高等数学（Ⅰ）');
+    expect(startArgs['location'], '一教A101');
+    expect(startArgs['nextCourseName'], '大学物理');
+  });
+
+  testWidgets('下一节课程名留空时不传递该字段', (tester) async {
+    installChannel();
+
+    await asIos(() async {
+      await pumpView(tester);
+      await tester.enterText(
+        find.byKey(LiveActivityProbeView.nextCourseNameFieldKey),
+        '',
+      );
+      await tester.pump();
+      await tester.tap(find.text('立即触发示例'));
+      await tester.pumpAndSettle();
+    });
+
+    final startArgs =
+        log.firstWhere((c) => c.method == 'start').arguments
+            as Map<Object?, Object?>;
+    expect(startArgs['nextCourseName'], isNull);
+    expect(startArgs.containsKey('nextCourseName'), isFalse);
+  });
+
+  testWidgets('课程名为空时禁用启动按钮并提示', (tester) async {
+    installChannel();
+
+    await asIos(() async {
+      await pumpView(tester);
+      await tester.enterText(
+        find.byKey(LiveActivityProbeView.courseNameFieldKey),
+        '',
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('请输入课程名。'), findsOneWidget);
+      final button = tester.widget<FilledButton>(find.byType(FilledButton));
+      expect(button.onPressed, isNull);
+      expect(relevantCalls(), isEmpty);
+    });
+  });
+
   testWidgets('可以自定义示例时长，超过 1 小时也能启动', (tester) async {
     installChannel();
 
     await asIos(() async {
       await pumpView(tester);
-      await tester.enterText(find.byType(TextField), '90');
+      await tester.enterText(
+        find.byKey(LiveActivityProbeView.durationFieldKey),
+        '90',
+      );
       await tester.pump();
       await tester.tap(find.text('立即触发示例'));
       await tester.pumpAndSettle();
@@ -136,7 +214,10 @@ void main() {
 
     await asIos(() async {
       await pumpView(tester);
-      await tester.enterText(find.byType(TextField), '');
+      await tester.enterText(
+        find.byKey(LiveActivityProbeView.durationFieldKey),
+        '',
+      );
       await tester.pumpAndSettle();
 
       expect(find.text('请输入 1 到 600 之间的整数分钟。'), findsOneWidget);
@@ -144,7 +225,10 @@ void main() {
       var button = tester.widget<FilledButton>(find.byType(FilledButton));
       expect(button.onPressed, isNull);
 
-      await tester.enterText(find.byType(TextField), '601');
+      await tester.enterText(
+        find.byKey(LiveActivityProbeView.durationFieldKey),
+        '601',
+      );
       await tester.pumpAndSettle();
 
       expect(find.text('请输入 1 到 600 之间的整数分钟。'), findsOneWidget);

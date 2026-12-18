@@ -3491,6 +3491,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get liveActivityProbeSampleNext => '线性代数';
 
   @override
+  String get liveActivityProbeCourseNameLabel => '课程名';
+
+  @override
+  String get liveActivityProbeLocationLabel => '课程地点';
+
+  @override
+  String get liveActivityProbeNextCourseNameLabel => '下一节课程名';
+
+  @override
+  String get liveActivityProbeCourseNameRequired => '请输入课程名。';
+
+  @override
   String get liveActivityProbeEndNowAction => '立即结束';
 
   @override
