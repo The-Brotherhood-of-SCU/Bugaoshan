@@ -1,0 +1,577 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:bugaoshan/injection/injector.dart';
+import 'package:bugaoshan/l10n/app_localizations.dart';
+import 'package:bugaoshan/models/ccfddl.dart';
+import 'package:bugaoshan/pages/campus/ccfddl/ccfddl_page.dart';
+import 'package:bugaoshan/providers/app_config_provider.dart';
+import 'package:bugaoshan/providers/ccfddl_provider.dart';
+import 'package:bugaoshan/services/ccfddl_service.dart';
+import 'package:bugaoshan/services/github_resource_service.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _FakeHttpClient extends http.BaseClient {
+  _FakeHttpClient(this._handler);
+
+  final Future<http.Response> Function(http.BaseRequest request) _handler;
+  final List<Uri> requestedUrls = <Uri>[];
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    requestedUrls.add(request.url);
+    final http.Response response = await _handler(request);
+    return http.StreamedResponse(
+      Stream<List<int>>.value(response.bodyBytes),
+      response.statusCode,
+      headers: response.headers,
+      request: request,
+    );
+  }
+}
+
+void main() {
+  late Directory tempCacheDir;
+
+  setUp(() async {
+    await getIt.reset();
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    tempCacheDir = await Directory.systemTemp.createTemp('ccfddl_test_');
+  });
+
+  tearDown(() async {
+    await getIt.reset();
+    if (await tempCacheDir.exists()) {
+      await tempCacheDir.delete(recursive: true);
+    }
+  });
+
+  group('CcfddlTimezoneParser', () {
+    test('AoE (UTC-12) 解析与北京时间 (UTC+8) 格式化准确', () {
+      final DateTime? utc = CcfddlTimezoneParser.deadlineToUtc(
+        '2027-01-15 23:59:59',
+        'AoE',
+      );
+      expect(utc, DateTime.utc(2027, 1, 16, 11, 59, 59));
+      expect(CcfddlTimezoneParser.formatUtc8(utc!), '2027-01-16 19:59:59');
+    });
+
+    test('支持 UTC / GMT / UTC±0 / CST / UTC±HH(:MM) 偏移', () {
+      expect(
+        CcfddlTimezoneParser.deadlineToUtc('2027-06-01 12:00:00', 'UTC'),
+        DateTime.utc(2027, 6, 1, 12, 0, 0),
+      );
+      expect(
+        CcfddlTimezoneParser.deadlineToUtc('2027-06-01 12:00:00', 'GMT'),
+        DateTime.utc(2027, 6, 1, 12, 0, 0),
+      );
+      expect(
+        CcfddlTimezoneParser.deadlineToUtc('2027-06-01 12:00:00', 'UTC+0'),
+        DateTime.utc(2027, 6, 1, 12, 0, 0),
+      );
+      expect(
+        CcfddlTimezoneParser.deadlineToUtc('2027-06-01 12:00:00', 'UTC-0'),
+        DateTime.utc(2027, 6, 1, 12, 0, 0),
+      );
+      expect(
+        CcfddlTimezoneParser.deadlineToUtc('2027-06-01 23:59:59', 'UTC+8'),
+        DateTime.utc(2027, 6, 1, 15, 59, 59),
+      );
+      expect(
+        CcfddlTimezoneParser.deadlineToUtc('2027-06-01 23:59:59', 'CST'),
+        DateTime.utc(2027, 6, 1, 15, 59, 59),
+      );
+      expect(
+        CcfddlTimezoneParser.deadlineToUtc('2027-06-01 23:59:59', 'UTC-5'),
+        DateTime.utc(2027, 6, 2, 4, 59, 59),
+      );
+      expect(
+        CcfddlTimezoneParser.deadlineToUtc('2027-06-01 12:00:00', 'UTC+05:30'),
+        DateTime.utc(2027, 6, 1, 6, 30, 0),
+      );
+    });
+
+    test('支持 PT 北美太平洋时间冬令时 (PST) 与夏令时 (PDT) 及跳变/回拨边界', () {
+      // 冬令时 PST = UTC-8
+      expect(
+        CcfddlTimezoneParser.deadlineToUtc('2027-01-20 23:59:59', 'PT'),
+        DateTime.utc(2027, 1, 21, 7, 59, 59),
+      );
+      // 夏令时 PDT = UTC-7
+      expect(
+        CcfddlTimezoneParser.deadlineToUtc('2027-05-15 23:59:59', 'PT'),
+        DateTime.utc(2027, 5, 16, 6, 59, 59),
+      );
+      // 2027-03-14 春季跳变：02:00-02:59 不存在 -> null
+      expect(
+        CcfddlTimezoneParser.deadlineToUtc('2027-03-14 01:59:59', 'PT'),
+        DateTime.utc(2027, 3, 14, 9, 59, 59),
+      );
+      expect(
+        CcfddlTimezoneParser.deadlineToUtc('2027-03-14 02:30:00', 'PT'),
+        isNull,
+      );
+      expect(
+        CcfddlTimezoneParser.deadlineToUtc('2027-03-14 03:00:00', 'PT'),
+        DateTime.utc(2027, 3, 14, 10, 0, 0),
+      );
+      // 2027-11-07 秋季回拨：01:00-01:59 重复歧义 -> null（对齐官方 catalog.js）
+      expect(
+        CcfddlTimezoneParser.deadlineToUtc('2027-11-07 00:59:59', 'PT'),
+        DateTime.utc(2027, 11, 7, 7, 59, 59),
+      );
+      expect(
+        CcfddlTimezoneParser.deadlineToUtc('2027-11-07 01:30:00', 'PT'),
+        isNull,
+      );
+      expect(
+        CcfddlTimezoneParser.deadlineToUtc('2027-11-07 02:00:00', 'PT'),
+        DateTime.utc(2027, 11, 7, 10, 0, 0),
+      );
+    });
+
+    test('拒绝 TBD 与非法日历日期（如平年 2 月 29 日、2 月 30 日）', () {
+      expect(
+        CcfddlTimezoneParser.deadlineToUtc('2027-02-29 23:59:59', 'UTC'),
+        isNull,
+      );
+      expect(
+        CcfddlTimezoneParser.deadlineToUtc('2028-02-30 23:59:59', 'UTC'),
+        isNull,
+      );
+      expect(
+        CcfddlTimezoneParser.deadlineToUtc('2028-02-29 23:59:59', 'UTC'),
+        DateTime.utc(2028, 2, 29, 23, 59, 59),
+      );
+      expect(CcfddlTimezoneParser.deadlineToUtc('TBD', 'AoE'), isNull);
+      expect(CcfddlTimezoneParser.deadlineToUtc('', 'AoE'), isNull);
+      expect(CcfddlTimezoneParser.deadlineToUtc(null, 'AoE'), isNull);
+    });
+  });
+
+  group('CcfddlService & CcfddlProvider', () {
+    const String sampleAllConf = '''
+[
+  {
+    "conference_key": "AI/neurips",
+    "title": "NeurIPS",
+    "description": "Annual Conference on Neural Information Processing Systems",
+    "sub": "AI",
+    "rank": {"ccf": "A", "core": "A*", "thcpl": "A"},
+    "dblp": "neurips",
+    "confs": [
+      {
+        "year": 2027,
+        "id": "neurips27",
+        "link": "https://neurips.cc/",
+        "timezone": "AoE",
+        "place": "中国·北京, 国家会议中心",
+        "date": "Dec 5-11, 2027",
+        "timeline": [
+          {
+            "abstract_deadline": "2027-05-10 23:59:59",
+            "deadline": "2027-05-15 23:59:59",
+            "comment": "主会投稿轮次"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "conference_key": "SE/fse",
+    "title": "FSE",
+    "description": "ACM International Conference on the Foundations of Software Engineering",
+    "sub": "SE",
+    "rank": {"ccf": "A", "core": "A*"},
+    "dblp": "sigsoft",
+    "confs": [
+      {
+        "year": 2027,
+        "id": "fse27",
+        "link": "https://conf.researchr.org/home/fse-2027",
+        "timezone": "AoE",
+        "place": "Montreal, Canada",
+        "date": "July 2027",
+        "timeline": [
+          {"deadline": "2027-01-20 23:59:59"}
+        ]
+      }
+    ]
+  },
+  {
+    "conference_key": "SC/fse",
+    "title": "FSE",
+    "description": "Fast Software Encryption",
+    "sub": "SC",
+    "rank": {"ccf": "B"},
+    "dblp": "fse",
+    "confs": [
+      {
+        "year": 2027,
+        "id": "fse-iacr-27",
+        "link": "https://fse.iacr.org/",
+        "timezone": "UTC",
+        "place": "Tokyo, Japan",
+        "date": "March 2027",
+        "timeline": [
+          {"deadline": "TBD"}
+        ]
+      }
+    ]
+  }
+]
+''';
+
+    const String sampleAllAcc = '''
+[
+  {
+    "conference_key": "SE/fse",
+    "title": "FSE",
+    "accept_rates": [
+      {"year": 2026, "submitted": 500, "accepted": 100, "rate": 0.2, "str": "20.0%(100/500 26')"}
+    ]
+  },
+  {
+    "title": "FSE",
+    "accept_rates": [
+      {"year": 2025, "submitted": 400, "accepted": 80, "rate": 0.2}
+    ]
+  },
+  {
+    "title": "NeurIPS",
+    "accept_rates": [
+      {"year": 2026, "submitted": 15000, "accepted": 3750, "rate": 0.25}
+    ]
+  }
+]
+''';
+
+    Future<AppConfigProvider> createAppConfig(SharedPreferences prefs) async {
+      final AppConfigProvider config = AppConfigProvider(prefs);
+      await config.init();
+      config.useGithubProxy.value = false;
+      return config;
+    }
+
+    test(
+      '优先通过 GithubResourceService 并发获取并落盘到独立文件目录而非污染 SharedPreferences',
+      () async {
+        SharedPreferences.setMockInitialValues(<String, Object>{
+          CcfddlService.legacyCacheConfKey: 'legacy_stale_blob',
+        });
+        final SharedPreferences prefs = await SharedPreferences.getInstance();
+        final AppConfigProvider appConfig = await createAppConfig(prefs);
+
+        final _FakeHttpClient githubClient = _FakeHttpClient((
+          http.BaseRequest req,
+        ) async {
+          final String body = req.url.toString().contains('allconf.json')
+              ? sampleAllConf
+              : sampleAllAcc;
+          return http.Response.bytes(
+            utf8.encode(body),
+            200,
+            headers: <String, String>{'content-type': 'application/json'},
+          );
+        });
+        final _FakeHttpClient fallbackClient = _FakeHttpClient(
+          (http.BaseRequest _) async => http.Response('unexpected', 500),
+        );
+
+        final CcfddlService service = CcfddlService(
+          prefs,
+          GithubResourceService(appConfig, client: githubClient),
+          fallbackClient: fallbackClient,
+          cacheDirectoryProvider: () async => tempCacheDir,
+        );
+
+        final List<CcfddlConference> confs = await service
+            .fetchRemoteConferences();
+        expect(confs, hasLength(3));
+        expect(fallbackClient.requestedUrls, isEmpty);
+        expect(confs.first.editions.first.place, '中国·北京, 国家会议中心');
+        expect(confs.first.editions.first.timeline.first.comment, '主会投稿轮次');
+
+        // 验证大体积 JSON 已落盘至独立缓存目录，且旧 SharedPreferences 大键已被清理
+        expect(prefs.containsKey(CcfddlService.legacyCacheConfKey), isFalse);
+        expect(
+          await File('${tempCacheDir.path}/ccfddl/allconf.json').exists(),
+          isTrue,
+        );
+        expect(await service.loadCachedConferences(), hasLength(3));
+      },
+    );
+
+    test('GitHub 源失败时自动回退 ccfddl.com 官方数据源，且录用率异常不阻断主列表', () async {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final AppConfigProvider appConfig = await createAppConfig(prefs);
+
+      final _FakeHttpClient githubClient = _FakeHttpClient(
+        (http.BaseRequest _) async => http.Response('down', 503),
+      );
+      final _FakeHttpClient fallbackClient = _FakeHttpClient((
+        http.BaseRequest req,
+      ) async {
+        if (req.url.toString() == CcfddlService.officialConfUrl) {
+          return http.Response.bytes(utf8.encode(sampleAllConf), 200);
+        }
+        return http.Response('acc down', 500);
+      });
+
+      final CcfddlService service = CcfddlService(
+        prefs,
+        GithubResourceService(appConfig, client: githubClient),
+        fallbackClient: fallbackClient,
+        cacheDirectoryProvider: () async => tempCacheDir,
+      );
+
+      final List<CcfddlConference> confs = await service
+          .fetchRemoteConferences();
+      expect(confs, hasLength(3));
+      expect(await service.loadCachedConferences(), hasLength(3));
+    });
+
+    test('SharedPreferences 配置项容错读取（兼容损坏类型与浮点时间戳）', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        CcfddlService.cacheTimestampKey: 1734480000000.0,
+        CcfddlService.displayUtc8Key: 'corrupted_not_bool',
+        CcfddlService.favoritesKey: 12345,
+      });
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final AppConfigProvider appConfig = await createAppConfig(prefs);
+      final CcfddlService service = CcfddlService(
+        prefs,
+        GithubResourceService(
+          appConfig,
+          client: _FakeHttpClient(
+            (http.BaseRequest _) async => http.Response('', 200),
+          ),
+        ),
+      );
+
+      expect(
+        service.lastUpdated,
+        DateTime.fromMillisecondsSinceEpoch(1734480000000),
+      );
+      expect(service.loadDisplayUtc8(), isTrue);
+      expect(service.loadFavoriteKeys(), isEmpty);
+    });
+
+    test('同名会议 FSE 按 conference_key 精确关联录用率，不串扰 title-only 记录', () {
+      final List<CcfddlConference> confs = CcfddlService.parseConferencesJson(
+        sampleAllConf,
+      );
+      final List<CcfddlConference> attached =
+          CcfddlService.attachAcceptanceJson(confs, sampleAllAcc);
+
+      final CcfddlConference seFse = attached.firstWhere(
+        (CcfddlConference c) => c.conferenceKey == 'SE/fse',
+      );
+      final CcfddlConference scFse = attached.firstWhere(
+        (CcfddlConference c) => c.conferenceKey == 'SC/fse',
+      );
+      final CcfddlConference neurips = attached.firstWhere(
+        (CcfddlConference c) => c.conferenceKey == 'AI/neurips',
+      );
+
+      expect(seFse.acceptanceRates, hasLength(1));
+      expect(seFse.acceptanceRates.first.year, 2026);
+      expect(scFse.acceptanceRates, isEmpty);
+      expect(neurips.acceptanceRates, hasLength(1));
+      expect(neurips.acceptanceRates.first.ratePercent, 25.0);
+    });
+
+    test('生成符合 RFC 5545 的 ICS 日历载荷并复用统一 UID 与转义逻辑', () async {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final AppConfigProvider appConfig = await createAppConfig(prefs);
+      final CcfddlService service = CcfddlService(
+        prefs,
+        GithubResourceService(
+          appConfig,
+          client: _FakeHttpClient(
+            (http.BaseRequest _) async => http.Response('', 200),
+          ),
+        ),
+      );
+
+      final List<CcfddlConference> confs = CcfddlService.parseConferencesJson(
+        sampleAllConf,
+      );
+      final CcfddlConference neurips = confs.first;
+      final payload = service.buildCalendarPayload(
+        items: <({CcfddlConference conference, CcfddlEdition edition})>[
+          (conference: neurips, edition: neurips.editions.first),
+        ],
+        nowUtc: DateTime.utc(2026, 12, 18),
+        fileBaseName: 'NeurIPS_2027',
+      );
+
+      expect(payload.fileName, 'NeurIPS_2027.ics');
+      expect(payload.events, hasLength(2)); // abstract + submission
+      expect(payload.icsContent, contains('BEGIN:VCALENDAR'));
+      expect(
+        payload.icsContent,
+        contains('PRODID:-//Bugaoshan//CCFDDL Deadlines//EN'),
+      );
+      expect(payload.icsContent, contains('TZID=Asia/Shanghai'));
+      expect(
+        payload.icsContent,
+        contains('UID:ccfddl-ai-neurips-2027-deadline-r1@bugaoshan'),
+      );
+      expect(payload.icsContent, contains(r'LOCATION:中国·北京\, 国家会议中心'));
+    });
+
+    test('CcfddlProvider 支持并发刷新合并、多维筛选、紧迫度排序与收藏持久化', () async {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final AppConfigProvider appConfig = await createAppConfig(prefs);
+      final Completer<void> gate = Completer<void>();
+      int confRequests = 0;
+
+      final _FakeHttpClient githubClient = _FakeHttpClient((
+        http.BaseRequest req,
+      ) async {
+        await gate.future;
+        final bool isConf = req.url.toString().contains('allconf.json');
+        if (isConf) confRequests++;
+        return http.Response.bytes(
+          utf8.encode(isConf ? sampleAllConf : sampleAllAcc),
+          200,
+        );
+      });
+
+      final CcfddlService service = CcfddlService(
+        prefs,
+        GithubResourceService(appConfig, client: githubClient),
+        cacheDirectoryProvider: () async => tempCacheDir,
+      );
+      final CcfddlProvider provider = CcfddlProvider(service);
+
+      // 并发发起静默刷新与手动刷新，应当合并为单次底层请求且双双返回 true
+      final Future<bool> r1 = provider.refresh(silent: true);
+      final Future<bool> r2 = provider.refresh();
+      gate.complete();
+      expect(await Future.wait(<Future<bool>>[r1, r2]), <bool>[true, true]);
+      expect(confRequests, 1);
+
+      // 即将截稿默认不含 TBD，且 FSE (2027-01-20) 排在 NeurIPS (2027-05-10) 前面
+      final List<CcfddlUpcomingItem> upcoming = provider.upcomingItems(
+        now: DateTime.utc(2026, 12, 18),
+      );
+      expect(
+        upcoming.map((CcfddlUpcomingItem e) => e.conference.conferenceKey),
+        <String>['SE/fse', 'AI/neurips'],
+      );
+
+      // 开启 includeTbdInUpcoming 后 SC/fse 排在末尾
+      provider.setFilter(const CcfddlFilter(includeTbdInUpcoming: true));
+      expect(
+        provider
+            .upcomingItems(now: DateTime.utc(2026, 12, 18))
+            .map((CcfddlUpcomingItem e) => e.conference.conferenceKey),
+        <String>['SE/fse', 'AI/neurips', 'SC/fse'],
+      );
+
+      // 按 CORE=N 筛选能命中未声明 core 字段的 SC/fse
+      provider.setFilter(const CcfddlFilter(coreRanks: <String>{'N'}));
+      expect(
+        provider.filteredConferences().map(
+          (CcfddlConference c) => c.conferenceKey,
+        ),
+        <String>['SC/fse'],
+      );
+
+      // 中文领域搜索通过预计算 searchIndexText 命中 AI/neurips
+      provider.clearFilters();
+      provider.setSearchQuery('人工智能');
+      expect(
+        provider.filteredConferences().map(
+          (CcfddlConference c) => c.conferenceKey,
+        ),
+        <String>['AI/neurips'],
+      );
+      provider.clearFilters();
+
+      // 收藏持久化
+      await provider.toggleFavorite('AI/neurips');
+      expect(provider.isFavorite('AI/neurips'), isTrue);
+      final CcfddlProvider restored = CcfddlProvider(service);
+      expect(restored.isFavorite('AI/neurips'), isTrue);
+    });
+  });
+
+  testWidgets('CcfddlPage 正常渲染三个页签与会议卡片', (WidgetTester tester) async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final AppConfigProvider appConfig = AppConfigProvider(prefs);
+    await appConfig.init();
+    appConfig.useGithubProxy.value = false;
+
+    const String singleConf = '''
+[
+  {
+    "conference_key": "AI/cvpr",
+    "title": "CVPR",
+    "description": "IEEE/CVF Conference on Computer Vision and Pattern Recognition",
+    "sub": "AI",
+    "rank": {"ccf": "A", "core": "A*"},
+    "dblp": "cvpr",
+    "confs": [
+      {
+        "year": 2028,
+        "id": "cvpr28",
+        "link": "https://cvpr.thecvf.com/",
+        "timezone": "AoE",
+        "place": "Seattle, USA",
+        "date": "June 2028",
+        "timeline": [
+          {"deadline": "2027-11-15 23:59:59"}
+        ]
+      }
+    ]
+  }
+]
+''';
+
+    final CcfddlService service = CcfddlService(
+      prefs,
+      GithubResourceService(
+        appConfig,
+        client: _FakeHttpClient(
+          (http.BaseRequest req) async => http.Response.bytes(
+            utf8.encode(
+              req.url.toString().contains('allconf.json') ? singleConf : '[]',
+            ),
+            200,
+          ),
+        ),
+      ),
+      cacheDirectoryProvider: () async => null,
+    );
+    final CcfddlProvider provider = CcfddlProvider(service);
+    await provider.ensureLoaded();
+
+    getIt.registerSingleton<AppConfigProvider>(appConfig);
+    getIt.registerSingleton<CcfddlService>(service);
+    getIt.registerSingleton<CcfddlProvider>(provider);
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        locale: Locale('zh'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: CcfddlPage(),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('CCFDDL 学术会议'), findsOneWidget);
+    expect(find.text('即将截稿'), findsOneWidget);
+    expect(find.text('全部会议'), findsOneWidget);
+    expect(find.text('已收藏'), findsOneWidget);
+    expect(find.text('CVPR'), findsOneWidget);
+    expect(find.text('CCF A'), findsOneWidget);
+  });
+}

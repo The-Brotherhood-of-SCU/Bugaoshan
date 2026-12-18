@@ -3905,6 +3905,133 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get cloudPrintPickFailed => '文件选择失败，请重试。';
+
+  @override
+  String get dockLabelCcfddl => '学术会议';
+
+  @override
+  String get ccfddlTitle => 'CCFDDL 学术会议';
+
+  @override
+  String get ccfddlDesc => '追踪全球计算机学术会议截稿倒计时、CCF/CORE 分级与历年录用率';
+
+  @override
+  String get ccfddlTabUpcoming => '即将截稿';
+
+  @override
+  String get ccfddlTabAll => '全部会议';
+
+  @override
+  String get ccfddlTabFavorites => '已收藏';
+
+  @override
+  String get ccfddlSearchHint => '搜索会议简称、全称或领域...';
+
+  @override
+  String get ccfddlFilterTitle => '筛选会议';
+
+  @override
+  String get ccfddlFilterReset => '重置';
+
+  @override
+  String get ccfddlFilterApply => '应用';
+
+  @override
+  String get ccfddlFilterCategory => '学科领域 (CCF)';
+
+  @override
+  String get ccfddlFilterCcfRank => 'CCF 推荐分级';
+
+  @override
+  String get ccfddlFilterCoreRank => 'CORE 分级';
+
+  @override
+  String get ccfddlFilterThcplRank => '清华推荐分级 (TH-CPL)';
+
+  @override
+  String get ccfddlIncludeTbd => '包含截稿期待定 (TBD) 会议';
+
+  @override
+  String get ccfddlTimezoneUtc8 => '北京时间 (UTC+8)';
+
+  @override
+  String get ccfddlTimezoneOriginal => '会议原时区';
+
+  @override
+  String get ccfddlRefreshSuccess => '会议截稿数据已更新';
+
+  @override
+  String get ccfddlEmptyUpcoming => '当前筛选条件下暂无即将截稿的会议';
+
+  @override
+  String get ccfddlEmptyFavorites => '暂未收藏会议，点击星标即可追踪截稿倒计时';
+
+  @override
+  String get ccfddlMilestoneAbstract => '摘要截稿';
+
+  @override
+  String get ccfddlMilestoneSubmission => '全文截稿';
+
+  @override
+  String get ccfddlMilestoneRebuttal => 'Rebuttal 截止';
+
+  @override
+  String get ccfddlMilestoneDecision => '录用通知';
+
+  @override
+  String get ccfddlTbd => '待定 (TBD)';
+
+  @override
+  String get ccfddlExpired => '已截止';
+
+  @override
+  String get ccfddlAcceptanceRate => '录用率';
+
+  @override
+  String get ccfddlTimelineSection => '截稿时间线';
+
+  @override
+  String get ccfddlAcceptanceSection => '历年录用率统计';
+
+  @override
+  String get ccfddlNoAcceptanceData => '暂无公开录用率记录';
+
+  @override
+  String get ccfddlOfficialWebsite => '会议官网';
+
+  @override
+  String get ccfddlVenuePage => 'CCFDDL 详情';
+
+  @override
+  String get ccfddlDblpPage => 'DBLP 文献库';
+
+  @override
+  String get ccfddlExportCalendarTitle => '导出截稿日程到日历';
+
+  @override
+  String get ccfddlExportFavoritesCalendar => '批量导出收藏会议日程';
+
+  @override
+  String get ccfddlConferenceDate => '会议日期';
+
+  @override
+  String get ccfddlConferencePlace => '举办地点';
+
+  @override
+  String ccfddlRoundLabel(int round) {
+    return '第 $round 轮';
+  }
+
+  @override
+  String ccfddlAcceptanceDetail(int accepted, int submitted) {
+    return '录用 $accepted / 投稿 $submitted';
+  }
+
+  @override
+  String get ccfddlRefreshFailed => '刷新失败，当前展示本地缓存数据';
+
+  @override
+  String get ccfddlNoUpcomingToExport => '暂无未截止的明确日期节点可导出';
 }
 
 /// The translations for Chinese, as used in China, using the Han script (`zh_Hans_CN`).

@@ -7452,6 +7452,252 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not select files. Please try again.'**
   String get cloudPrintPickFailed;
+
+  /// No description provided for @dockLabelCcfddl.
+  ///
+  /// In en, this message translates to:
+  /// **'CCFDDL'**
+  String get dockLabelCcfddl;
+
+  /// No description provided for @ccfddlTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'CCFDDL Deadlines'**
+  String get ccfddlTitle;
+
+  /// No description provided for @ccfddlDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Track CS conference submission countdowns, CCF/CORE rankings, and acceptance rates'**
+  String get ccfddlDesc;
+
+  /// No description provided for @ccfddlTabUpcoming.
+  ///
+  /// In en, this message translates to:
+  /// **'Upcoming'**
+  String get ccfddlTabUpcoming;
+
+  /// No description provided for @ccfddlTabAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All Venues'**
+  String get ccfddlTabAll;
+
+  /// No description provided for @ccfddlTabFavorites.
+  ///
+  /// In en, this message translates to:
+  /// **'Favorites'**
+  String get ccfddlTabFavorites;
+
+  /// No description provided for @ccfddlSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search acronym, full name, or topic...'**
+  String get ccfddlSearchHint;
+
+  /// No description provided for @ccfddlFilterTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter Conferences'**
+  String get ccfddlFilterTitle;
+
+  /// No description provided for @ccfddlFilterReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset'**
+  String get ccfddlFilterReset;
+
+  /// No description provided for @ccfddlFilterApply.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply'**
+  String get ccfddlFilterApply;
+
+  /// No description provided for @ccfddlFilterCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'CCF Subject Category'**
+  String get ccfddlFilterCategory;
+
+  /// No description provided for @ccfddlFilterCcfRank.
+  ///
+  /// In en, this message translates to:
+  /// **'CCF Rank'**
+  String get ccfddlFilterCcfRank;
+
+  /// No description provided for @ccfddlFilterCoreRank.
+  ///
+  /// In en, this message translates to:
+  /// **'CORE Rank'**
+  String get ccfddlFilterCoreRank;
+
+  /// No description provided for @ccfddlFilterThcplRank.
+  ///
+  /// In en, this message translates to:
+  /// **'TH-CPL Rank'**
+  String get ccfddlFilterThcplRank;
+
+  /// No description provided for @ccfddlIncludeTbd.
+  ///
+  /// In en, this message translates to:
+  /// **'Include TBD upcoming editions'**
+  String get ccfddlIncludeTbd;
+
+  /// No description provided for @ccfddlTimezoneUtc8.
+  ///
+  /// In en, this message translates to:
+  /// **'Beijing Time (UTC+8)'**
+  String get ccfddlTimezoneUtc8;
+
+  /// No description provided for @ccfddlTimezoneOriginal.
+  ///
+  /// In en, this message translates to:
+  /// **'Conference Timezone'**
+  String get ccfddlTimezoneOriginal;
+
+  /// No description provided for @ccfddlRefreshSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Conference deadlines updated'**
+  String get ccfddlRefreshSuccess;
+
+  /// No description provided for @ccfddlEmptyUpcoming.
+  ///
+  /// In en, this message translates to:
+  /// **'No upcoming deadlines match current filters'**
+  String get ccfddlEmptyUpcoming;
+
+  /// No description provided for @ccfddlEmptyFavorites.
+  ///
+  /// In en, this message translates to:
+  /// **'No favorite conferences yet. Tap the star icon to track deadlines.'**
+  String get ccfddlEmptyFavorites;
+
+  /// No description provided for @ccfddlMilestoneAbstract.
+  ///
+  /// In en, this message translates to:
+  /// **'Abstract Deadline'**
+  String get ccfddlMilestoneAbstract;
+
+  /// No description provided for @ccfddlMilestoneSubmission.
+  ///
+  /// In en, this message translates to:
+  /// **'Submission Deadline'**
+  String get ccfddlMilestoneSubmission;
+
+  /// No description provided for @ccfddlMilestoneRebuttal.
+  ///
+  /// In en, this message translates to:
+  /// **'Rebuttal Deadline'**
+  String get ccfddlMilestoneRebuttal;
+
+  /// No description provided for @ccfddlMilestoneDecision.
+  ///
+  /// In en, this message translates to:
+  /// **'Notification'**
+  String get ccfddlMilestoneDecision;
+
+  /// No description provided for @ccfddlTbd.
+  ///
+  /// In en, this message translates to:
+  /// **'TBD'**
+  String get ccfddlTbd;
+
+  /// No description provided for @ccfddlExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Closed'**
+  String get ccfddlExpired;
+
+  /// No description provided for @ccfddlAcceptanceRate.
+  ///
+  /// In en, this message translates to:
+  /// **'Acceptance Rate'**
+  String get ccfddlAcceptanceRate;
+
+  /// No description provided for @ccfddlTimelineSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Submission Timeline'**
+  String get ccfddlTimelineSection;
+
+  /// No description provided for @ccfddlAcceptanceSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Historical Acceptance Rates'**
+  String get ccfddlAcceptanceSection;
+
+  /// No description provided for @ccfddlNoAcceptanceData.
+  ///
+  /// In en, this message translates to:
+  /// **'No historical acceptance statistics recorded'**
+  String get ccfddlNoAcceptanceData;
+
+  /// No description provided for @ccfddlOfficialWebsite.
+  ///
+  /// In en, this message translates to:
+  /// **'Official Website'**
+  String get ccfddlOfficialWebsite;
+
+  /// No description provided for @ccfddlVenuePage.
+  ///
+  /// In en, this message translates to:
+  /// **'CCFDDL Page'**
+  String get ccfddlVenuePage;
+
+  /// No description provided for @ccfddlDblpPage.
+  ///
+  /// In en, this message translates to:
+  /// **'DBLP'**
+  String get ccfddlDblpPage;
+
+  /// No description provided for @ccfddlExportCalendarTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Export Deadlines to Calendar'**
+  String get ccfddlExportCalendarTitle;
+
+  /// No description provided for @ccfddlExportFavoritesCalendar.
+  ///
+  /// In en, this message translates to:
+  /// **'Export Favorited Deadlines'**
+  String get ccfddlExportFavoritesCalendar;
+
+  /// No description provided for @ccfddlConferenceDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Conference Date'**
+  String get ccfddlConferenceDate;
+
+  /// No description provided for @ccfddlConferencePlace.
+  ///
+  /// In en, this message translates to:
+  /// **'Location'**
+  String get ccfddlConferencePlace;
+
+  /// No description provided for @ccfddlRoundLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Round {round}'**
+  String ccfddlRoundLabel(int round);
+
+  /// No description provided for @ccfddlAcceptanceDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'{accepted} / {submitted} accepted'**
+  String ccfddlAcceptanceDetail(int accepted, int submitted);
+
+  /// No description provided for @ccfddlRefreshFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to refresh conference data. Showing cached snapshot.'**
+  String get ccfddlRefreshFailed;
+
+  /// No description provided for @ccfddlNoUpcomingToExport.
+  ///
+  /// In en, this message translates to:
+  /// **'No upcoming dated deadlines to export.'**
+  String get ccfddlNoUpcomingToExport;
 }
 
 class _AppLocalizationsDelegate

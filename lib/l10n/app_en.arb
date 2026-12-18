@@ -163,14 +163,18 @@
   "@stableVersion": {
     "description": "Stable version label.",
     "placeholders": {
-      "version": {"type": "String"}
+      "version": {
+        "type": "String"
+      }
     }
   },
   "previewVersion": "Preview: {version}",
   "@previewVersion": {
     "description": "Preview version label.",
     "placeholders": {
-      "version": {"type": "String"}
+      "version": {
+        "type": "String"
+      }
     }
   },
   "noUpdateAvailable": "Already on Latest Version",
@@ -2233,13 +2237,37 @@
   "logPersistenceActive": "Warnings and errors are saved (about 6 MB)",
   "logPersistenceRetryHint": "Turn this off and on to retry. If it still fails, check available storage.",
   "logPersistenceUnavailable": "Log file writing is unavailable{reason}",
-  "@logPersistenceUnavailable": {"placeholders": {"reason": {"type": "String"}}},
+  "@logPersistenceUnavailable": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
   "logDroppedEntries": "Queued log entries dropped: {count}",
-  "@logDroppedEntries": {"placeholders": {"count": {"type": "int"}}},
+  "@logDroppedEntries": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "logDirectoryCopied": "Folder path copied: {path}\nUse Save and share to export logs.",
-  "@logDirectoryCopied": {"placeholders": {"path": {"type": "String"}}},
+  "@logDirectoryCopied": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
   "logSaved": "Log snapshot saved to: {path}",
-  "@logSaved": {"placeholders": {"path": {"type": "String"}}},
+  "@logSaved": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
   "logDirectoryOpenFailed": "Could not open the log folder",
   "logStartupTitle": "Bugaoshan could not start",
   "logCopy": "Copy logs",
@@ -2262,16 +2290,40 @@
   "cloudPrintJobsEmpty": "No print jobs",
   "cloudPrintLoadFailed": "Could not load the list. Refresh to try again.",
   "cloudPrintSelection": "Added {added}; duplicates skipped: {duplicates}; unreadable or unsupported: {invalid}",
-  "@cloudPrintSelection": {"placeholders": {"added":{"type":"int"},"duplicates":{"type":"int"},"invalid":{"type":"int"}}},
+  "@cloudPrintSelection": {
+    "placeholders": {
+      "added": {
+        "type": "int"
+      },
+      "duplicates": {
+        "type": "int"
+      },
+      "invalid": {
+        "type": "int"
+      }
+    }
+  },
   "cloudPrintStart": "Upload pending ({count})",
-  "@cloudPrintStart": {"placeholders":{"count":{"type":"int"}}},
+  "@cloudPrintStart": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "cloudPrintStop": "Stop uploading",
   "cloudPrintStopping": "Stopping after this file",
   "cloudPrintRetryFailed": "Requeue failed files",
   "cloudPrintClearFinished": "Clear list",
   "cloudPrintPending": "Ready to upload",
   "cloudPrintUploading": "Uploading {percent}%",
-  "@cloudPrintUploading": {"placeholders":{"percent":{"type":"int"}}},
+  "@cloudPrintUploading": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
   "cloudPrintProcessing": "Processing document…",
   "cloudPrintUploaded": "Uploaded",
   "cloudPrintFailed": "Upload failed",
@@ -2302,34 +2354,121 @@
   "cloudPrintInvalidCopies": "Enter a positive number of copies",
   "cloudPrintInvalidPages": "Enter one page or a continuous range such as 2-5",
   "cloudPrintSummary": "{copies} copies · {pages}",
-  "@cloudPrintSummary": {"placeholders":{"copies":{"type":"int"},"pages":{"type":"String"}}},
+  "@cloudPrintSummary": {
+    "placeholders": {
+      "copies": {
+        "type": "int"
+      },
+      "pages": {
+        "type": "String"
+      }
+    }
+  },
   "cloudPrintJobInfo": "{pages} pages · {copies} copies",
-  "@cloudPrintJobInfo": {"placeholders":{"pages":{"type":"int"},"copies":{"type":"int"}}},
+  "@cloudPrintJobInfo": {
+    "placeholders": {
+      "pages": {
+        "type": "int"
+      },
+      "copies": {
+        "type": "int"
+      }
+    }
+  },
   "cloudPrintJobCreated": "{date} {time}",
-  "@cloudPrintJobCreated": {"placeholders":{"date":{"type":"String"},"time":{"type":"String"}}},
+  "@cloudPrintJobCreated": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "cloudPrintPreview": "Preview",
   "cloudPrintPreviewPage": "Page {page} of {total}",
-  "@cloudPrintPreviewPage": {"placeholders":{"page":{"type":"int"},"total":{"type":"int"}}},
+  "@cloudPrintPreviewPage": {
+    "placeholders": {
+      "page": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "cloudPrintPreviewFailed": "Preview failed. Please try again.",
   "cloudPrintDelete": "Delete job",
   "cloudPrintDeleteConfirm": "Delete \"{name}\"? You will need to upload it again to print.",
-  "@cloudPrintDeleteConfirm": {"placeholders":{"name":{"type":"String"}}},
+  "@cloudPrintDeleteConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "cloudPrintSelectAll": "Select all",
   "cloudPrintDeleteSelected": "Delete selected ({count})",
   "cloudPrintDeleteSelectedConfirm": "Delete {count} selected item(s)? You will need to upload them again to print.",
-  "@cloudPrintDeleteSelectedConfirm": {"placeholders":{"count":{"type":"int"}}},
+  "@cloudPrintDeleteSelectedConfirm": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "cloudPrintScanDeleteConfirm": "Delete the scan record for “{name}”? Files already downloaded are not affected.",
-  "@cloudPrintScanDeleteConfirm": {"placeholders":{"name":{"type":"String"}}},
+  "@cloudPrintScanDeleteConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "cloudPrintScanDeleteSelectedConfirm": "Delete {count} selected scan record(s)? Files already downloaded are not affected.",
-  "@cloudPrintScanDeleteSelectedConfirm": {"placeholders":{"count":{"type":"int"}}},
-  "@cloudPrintDeleteSelected": {"placeholders":{"count":{"type":"int"}}},
+  "@cloudPrintScanDeleteSelectedConfirm": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@cloudPrintDeleteSelected": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "cloudPrintDeletedCount": "Deleted {count} item(s)",
-  "@cloudPrintDeletedCount": {"placeholders":{"count":{"type":"int"}}},
+  "@cloudPrintDeletedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "cloudPrintDeletePartial": "Deleted {deleted}, {failed} failed. Please retry.",
-  "@cloudPrintDeletePartial": {"placeholders":{"deleted":{"type":"int"},"failed":{"type":"int"}}},
+  "@cloudPrintDeletePartial": {
+    "placeholders": {
+      "deleted": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
   "cloudPrintCleanExpired": "Clean up expired",
   "cloudPrintCleanExpiredConfirm": "Delete {count} expired scan record(s)?",
-  "@cloudPrintCleanExpiredConfirm": {"placeholders":{"count":{"type":"int"}}},
+  "@cloudPrintCleanExpiredConfirm": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "cloudPrintDownloadSelected": "Download selected",
   "cloudPrintShareSelected": "Share selected",
   "cloudPrintDownload": "Download",
@@ -2339,5 +2478,63 @@
   "cloudPrintDownloadDone": "Download finished. Completed files can be opened or shared.",
   "cloudPrintOpenFailed": "Could not open the file. Try sharing it to another app.",
   "cloudPrintShareFailed": "Could not share the files. Downloaded copies are kept.",
-  "cloudPrintPickFailed": "Could not select files. Please try again."
+  "cloudPrintPickFailed": "Could not select files. Please try again.",
+  "dockLabelCcfddl": "CCFDDL",
+  "ccfddlTitle": "CCFDDL Deadlines",
+  "ccfddlDesc": "Track CS conference submission countdowns, CCF/CORE rankings, and acceptance rates",
+  "ccfddlTabUpcoming": "Upcoming",
+  "ccfddlTabAll": "All Venues",
+  "ccfddlTabFavorites": "Favorites",
+  "ccfddlSearchHint": "Search acronym, full name, or topic...",
+  "ccfddlFilterTitle": "Filter Conferences",
+  "ccfddlFilterReset": "Reset",
+  "ccfddlFilterApply": "Apply",
+  "ccfddlFilterCategory": "CCF Subject Category",
+  "ccfddlFilterCcfRank": "CCF Rank",
+  "ccfddlFilterCoreRank": "CORE Rank",
+  "ccfddlFilterThcplRank": "TH-CPL Rank",
+  "ccfddlIncludeTbd": "Include TBD upcoming editions",
+  "ccfddlTimezoneUtc8": "Beijing Time (UTC+8)",
+  "ccfddlTimezoneOriginal": "Conference Timezone",
+  "ccfddlRefreshSuccess": "Conference deadlines updated",
+  "ccfddlEmptyUpcoming": "No upcoming deadlines match current filters",
+  "ccfddlEmptyFavorites": "No favorite conferences yet. Tap the star icon to track deadlines.",
+  "ccfddlMilestoneAbstract": "Abstract Deadline",
+  "ccfddlMilestoneSubmission": "Submission Deadline",
+  "ccfddlMilestoneRebuttal": "Rebuttal Deadline",
+  "ccfddlMilestoneDecision": "Notification",
+  "ccfddlTbd": "TBD",
+  "ccfddlExpired": "Closed",
+  "ccfddlAcceptanceRate": "Acceptance Rate",
+  "ccfddlTimelineSection": "Submission Timeline",
+  "ccfddlAcceptanceSection": "Historical Acceptance Rates",
+  "ccfddlNoAcceptanceData": "No historical acceptance statistics recorded",
+  "ccfddlOfficialWebsite": "Official Website",
+  "ccfddlVenuePage": "CCFDDL Page",
+  "ccfddlDblpPage": "DBLP",
+  "ccfddlExportCalendarTitle": "Export Deadlines to Calendar",
+  "ccfddlExportFavoritesCalendar": "Export Favorited Deadlines",
+  "ccfddlConferenceDate": "Conference Date",
+  "ccfddlConferencePlace": "Location",
+  "ccfddlRoundLabel": "Round {round}",
+  "@ccfddlRoundLabel": {
+    "placeholders": {
+      "round": {
+        "type": "int"
+      }
+    }
+  },
+  "ccfddlAcceptanceDetail": "{accepted} / {submitted} accepted",
+  "@ccfddlAcceptanceDetail": {
+    "placeholders": {
+      "accepted": {
+        "type": "int"
+      },
+      "submitted": {
+        "type": "int"
+      }
+    }
+  },
+  "ccfddlRefreshFailed": "Failed to refresh conference data. Showing cached snapshot.",
+  "ccfddlNoUpcomingToExport": "No upcoming dated deadlines to export."
 }

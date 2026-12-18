@@ -4061,4 +4061,137 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get cloudPrintPickFailed =>
       'Could not select files. Please try again.';
+
+  @override
+  String get dockLabelCcfddl => 'CCFDDL';
+
+  @override
+  String get ccfddlTitle => 'CCFDDL Deadlines';
+
+  @override
+  String get ccfddlDesc =>
+      'Track CS conference submission countdowns, CCF/CORE rankings, and acceptance rates';
+
+  @override
+  String get ccfddlTabUpcoming => 'Upcoming';
+
+  @override
+  String get ccfddlTabAll => 'All Venues';
+
+  @override
+  String get ccfddlTabFavorites => 'Favorites';
+
+  @override
+  String get ccfddlSearchHint => 'Search acronym, full name, or topic...';
+
+  @override
+  String get ccfddlFilterTitle => 'Filter Conferences';
+
+  @override
+  String get ccfddlFilterReset => 'Reset';
+
+  @override
+  String get ccfddlFilterApply => 'Apply';
+
+  @override
+  String get ccfddlFilterCategory => 'CCF Subject Category';
+
+  @override
+  String get ccfddlFilterCcfRank => 'CCF Rank';
+
+  @override
+  String get ccfddlFilterCoreRank => 'CORE Rank';
+
+  @override
+  String get ccfddlFilterThcplRank => 'TH-CPL Rank';
+
+  @override
+  String get ccfddlIncludeTbd => 'Include TBD upcoming editions';
+
+  @override
+  String get ccfddlTimezoneUtc8 => 'Beijing Time (UTC+8)';
+
+  @override
+  String get ccfddlTimezoneOriginal => 'Conference Timezone';
+
+  @override
+  String get ccfddlRefreshSuccess => 'Conference deadlines updated';
+
+  @override
+  String get ccfddlEmptyUpcoming =>
+      'No upcoming deadlines match current filters';
+
+  @override
+  String get ccfddlEmptyFavorites =>
+      'No favorite conferences yet. Tap the star icon to track deadlines.';
+
+  @override
+  String get ccfddlMilestoneAbstract => 'Abstract Deadline';
+
+  @override
+  String get ccfddlMilestoneSubmission => 'Submission Deadline';
+
+  @override
+  String get ccfddlMilestoneRebuttal => 'Rebuttal Deadline';
+
+  @override
+  String get ccfddlMilestoneDecision => 'Notification';
+
+  @override
+  String get ccfddlTbd => 'TBD';
+
+  @override
+  String get ccfddlExpired => 'Closed';
+
+  @override
+  String get ccfddlAcceptanceRate => 'Acceptance Rate';
+
+  @override
+  String get ccfddlTimelineSection => 'Submission Timeline';
+
+  @override
+  String get ccfddlAcceptanceSection => 'Historical Acceptance Rates';
+
+  @override
+  String get ccfddlNoAcceptanceData =>
+      'No historical acceptance statistics recorded';
+
+  @override
+  String get ccfddlOfficialWebsite => 'Official Website';
+
+  @override
+  String get ccfddlVenuePage => 'CCFDDL Page';
+
+  @override
+  String get ccfddlDblpPage => 'DBLP';
+
+  @override
+  String get ccfddlExportCalendarTitle => 'Export Deadlines to Calendar';
+
+  @override
+  String get ccfddlExportFavoritesCalendar => 'Export Favorited Deadlines';
+
+  @override
+  String get ccfddlConferenceDate => 'Conference Date';
+
+  @override
+  String get ccfddlConferencePlace => 'Location';
+
+  @override
+  String ccfddlRoundLabel(int round) {
+    return 'Round $round';
+  }
+
+  @override
+  String ccfddlAcceptanceDetail(int accepted, int submitted) {
+    return '$accepted / $submitted accepted';
+  }
+
+  @override
+  String get ccfddlRefreshFailed =>
+      'Failed to refresh conference data. Showing cached snapshot.';
+
+  @override
+  String get ccfddlNoUpcomingToExport =>
+      'No upcoming dated deadlines to export.';
 }

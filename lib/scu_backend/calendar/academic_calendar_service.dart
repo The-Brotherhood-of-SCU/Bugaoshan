@@ -264,80 +264,14 @@ class AcademicCalendarService {
       );
     }
 
-    final sanitizedSemesterName = semester.name.replaceAll(
-      RegExp(r'[^\w\u4e00-\u9fff.-]'),
-      '_',
+    final sanitizedSemesterName = CalendarIcsSerializer.safeFileName(
+      semester.name,
+      allowHyphen: true,
     );
-    return CalendarExportPayload(
+    return CalendarExportPayload.fromEvents(
       fileName: 'SCU_Calendar_$sanitizedSemesterName.ics',
-      icsContent: _genCalendarIcs(events),
-      events: events.map((e) => e.toPlatformJson()).toList(),
+      productName: 'Academic Calendar',
+      events: events,
     );
-  }
-
-  String _genCalendarIcs(Iterable<CalendarEventPayload> events) {
-    final buffer = StringBuffer();
-    buffer.writeln('BEGIN:VCALENDAR');
-    buffer.writeln('VERSION:2.0');
-    buffer.writeln('PRODID:-//Bugaoshan//Academic Calendar//EN');
-    buffer.writeln('CALSCALE:GREGORIAN');
-    buffer.writeln('METHOD:PUBLISH');
-    buffer.writeln('X-WR-TIMEZONE:Asia/Shanghai');
-    buffer.writeln('BEGIN:VTIMEZONE');
-    buffer.writeln('TZID:Asia/Shanghai');
-    buffer.writeln('BEGIN:STANDARD');
-    buffer.writeln('TZOFFSETFROM:+0800');
-    buffer.writeln('TZOFFSETTO:+0800');
-    buffer.writeln('TZNAME:CST');
-    buffer.writeln('DTSTART:19700101T000000');
-    buffer.writeln('RRULE:FREQ=YEARLY;BYDAY=1SU;BYMONTH=3');
-    buffer.writeln('END:STANDARD');
-    buffer.writeln('BEGIN:DAYLIGHT');
-    buffer.writeln('TZOFFSETFROM:+0800');
-    buffer.writeln('TZOFFSETTO:+0800');
-    buffer.writeln('TZNAME:CST');
-    buffer.writeln('DTSTART:19700101T000000');
-    buffer.writeln('RRULE:FREQ=YEARLY;BYDAY=1SU;BYMONTH=11');
-    buffer.writeln('END:DAYLIGHT');
-    buffer.writeln('END:VTIMEZONE');
-
-    for (final event in events) {
-      buffer.writeln('BEGIN:VEVENT');
-      buffer.writeln(
-        'DTSTART;TZID=${event.timeZone}:${_formatIcsDate(event.start)}',
-      );
-      buffer.writeln(
-        'DTEND;TZID=${event.timeZone}:${_formatIcsDate(event.end)}',
-      );
-      buffer.writeln('SUMMARY:${_escapeIcsText(event.title)}');
-      buffer.writeln('LOCATION:${_escapeIcsText(event.location)}');
-      final structuredLocation = event.structuredLocation;
-      if (structuredLocation != null &&
-          structuredLocation.latitude != null &&
-          structuredLocation.longitude != null) {
-        buffer.writeln(
-          'GEO:${structuredLocation.latitude};${structuredLocation.longitude}',
-        );
-      }
-      buffer.writeln('DESCRIPTION:${_escapeIcsText(event.description)}');
-      buffer.writeln('UID:${event.uid}');
-      buffer.writeln('END:VEVENT');
-    }
-
-    buffer.writeln('END:VCALENDAR');
-    return buffer.toString();
-  }
-
-  String _formatIcsDate(DateTime dt) {
-    return '${dt.year}${dt.month.toString().padLeft(2, '0')}${dt.day.toString().padLeft(2, '0')}'
-        'T${dt.hour.toString().padLeft(2, '0')}${dt.minute.toString().padLeft(2, '0')}00';
-  }
-
-  String _escapeIcsText(String text) {
-    return text
-        .replaceAll('\\', '\\\\')
-        .replaceAll('\n', '\\n')
-        .replaceAll(',', '\\,')
-        .replaceAll(';', '\\;');
   }
 }
