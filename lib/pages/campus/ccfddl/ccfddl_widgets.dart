@@ -65,7 +65,7 @@ class CcfddlTimezoneChip extends StatelessWidget {
           labelPadding: const EdgeInsets.only(left: 2, right: 4),
           avatar: Icon(Icons.schedule_rounded, size: 15, color: scheme.primary),
           label: Text(
-            displayUtc8 ? 'UTC+8' : 'ORIG',
+            displayUtc8 ? 'UTC+8' : l10n.ccfddlTimezoneOrigShort,
             style: Theme.of(context).textTheme.labelSmall
                 ?.copyWith(fontWeight: FontWeight.w700, color: scheme.primary),
           ),
@@ -180,6 +180,10 @@ class CcfddlCountdownBadge extends StatelessWidget {
       );
     }
 
+    if (milestone?.isUnresolved ?? false) {
+      return const SizedBox.shrink();
+    }
+
     final DateTime? utc = milestone?.utcTime;
     if (utc == null) {
       return _buildPill(
@@ -209,7 +213,9 @@ class CcfddlCountdownBadge extends StatelessWidget {
             '${hours.toString().padLeft(2, '0')}:'
             '${minutes.toString().padLeft(2, '0')}:'
             '${seconds.toString().padLeft(2, '0')}';
-        final String text = days > 0 ? '${days}d $hms' : hms;
+        final String text = days > 0
+            ? l10n.ccfddlCountdownDays(days, hms)
+            : hms;
 
         final Color color;
         if (days <= 7) {
@@ -332,6 +338,9 @@ class CcfddlConferenceCard extends StatelessWidget {
               ),
               IconButton(
                 visualDensity: VisualDensity.compact,
+                tooltip: isFavorite
+                    ? l10n.ccfddlUnfavorite
+                    : l10n.ccfddlFavorite,
                 icon: Icon(
                   isFavorite ? Icons.star_rounded : Icons.star_outline_rounded,
                   color: isFavorite ? Colors.amber : scheme.outline,

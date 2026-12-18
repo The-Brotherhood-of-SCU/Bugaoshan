@@ -7555,6 +7555,12 @@ abstract class AppLocalizations {
   /// **'Conference Timezone'**
   String get ccfddlTimezoneOriginal;
 
+  /// No description provided for @ccfddlTimezoneOrigShort.
+  ///
+  /// In en, this message translates to:
+  /// **'ORIG'**
+  String get ccfddlTimezoneOrigShort;
+
   /// No description provided for @ccfddlRefreshSuccess.
   ///
   /// In en, this message translates to:
@@ -7609,6 +7615,12 @@ abstract class AppLocalizations {
   /// **'Closed'**
   String get ccfddlExpired;
 
+  /// No description provided for @ccfddlCountdownDays.
+  ///
+  /// In en, this message translates to:
+  /// **'{days}d {hms}'**
+  String ccfddlCountdownDays(int days, String hms);
+
   /// No description provided for @ccfddlAcceptanceRate.
   ///
   /// In en, this message translates to:
@@ -7650,6 +7662,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'DBLP'**
   String get ccfddlDblpPage;
+
+  /// No description provided for @ccfddlOpenLinkFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t open the link in browser.'**
+  String get ccfddlOpenLinkFailed;
+
+  /// No description provided for @ccfddlFavorite.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to favorites'**
+  String get ccfddlFavorite;
+
+  /// No description provided for @ccfddlUnfavorite.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from favorites'**
+  String get ccfddlUnfavorite;
 
   /// No description provided for @ccfddlExportCalendarTitle.
   ///

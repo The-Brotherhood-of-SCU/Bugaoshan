@@ -1,3 +1,4 @@
+import 'package:bugaoshan/utils/app_log.dart';
 import 'package:bugaoshan/utils/beijing_time.dart';
 import 'package:bugaoshan/utils/json_utils.dart';
 
@@ -122,8 +123,10 @@ class CcfddlMilestone {
     this.comment,
   });
 
-  bool get isTbd =>
-      utcTime == null || rawLocalTime.trim().toUpperCase() == 'TBD';
+  bool get isTbd => rawLocalTime.trim().toUpperCase() == 'TBD';
+
+  /// 非 TBD 但因时区未支持或夏令时边界等原因未能解析出精确 UTC 时间。
+  bool get isUnresolved => !isTbd && utcTime == null;
 }
 
 /// 单届会议信息（如 NeurIPS 2026 / SIGMOD 2027）。
@@ -463,15 +466,23 @@ class CcfddlTimezoneParser {
       return null;
     }
 
+    final trimmedTz = timezone.trim();
     final offsetMinutes = _resolveOffsetMinutes(
-      timezone.trim(),
+      trimmedTz,
       year: year,
       month: month,
       day: day,
       hour: hour,
     );
-    if (offsetMinutes == null) return null;
-    if (offsetMinutes < -12 * 60 || offsetMinutes > 14 * 60) return null;
+    if (offsetMinutes == null ||
+        offsetMinutes < -12 * 60 ||
+        offsetMinutes > 14 * 60) {
+      AppLog.w(
+        'CcfddlTimezoneParser',
+        '无法解析 CCFDDL 时区 "$trimmedTz" (原始时间: $trimmed)',
+      );
+      return null;
+    }
 
     return wallUtc.subtract(Duration(minutes: offsetMinutes));
   }
@@ -500,6 +511,7 @@ class CcfddlTimezoneParser {
       final sign = m.group(1) == '-' ? -1 : 1;
       final hours = int.parse(m.group(2)!);
       final mins = m.group(3) != null ? int.parse(m.group(3)!) : 0;
+      if (mins >= 60) return null;
       return sign * (hours * 60 + mins);
     }
     return null;

@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -3913,7 +3912,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ccfddlTitle => 'CCFDDL 学术会议';
 
   @override
-  String get ccfddlDesc => '追踪全球计算机学术会议截稿倒计时、CCF/CORE 分级与历年录用率';
+  String get ccfddlDesc => '追踪计算机学术会议截稿倒计时、CCF/CORE 分级与历年录用率';
 
   @override
   String get ccfddlTabUpcoming => '即将截稿';
@@ -3928,28 +3927,28 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ccfddlSearchHint => '搜索会议简称、全称或领域...';
 
   @override
-  String get ccfddlFilterTitle => '筛选会议';
+  String get ccfddlFilterTitle => '筛选学术会议';
 
   @override
   String get ccfddlFilterReset => '重置';
 
   @override
-  String get ccfddlFilterApply => '应用';
+  String get ccfddlFilterApply => '应用筛选';
 
   @override
-  String get ccfddlFilterCategory => '学科领域 (CCF)';
+  String get ccfddlFilterCategory => 'CCF 学科领域';
 
   @override
-  String get ccfddlFilterCcfRank => 'CCF 推荐分级';
+  String get ccfddlFilterCcfRank => 'CCF 分级';
 
   @override
   String get ccfddlFilterCoreRank => 'CORE 分级';
 
   @override
-  String get ccfddlFilterThcplRank => '清华推荐分级 (TH-CPL)';
+  String get ccfddlFilterThcplRank => '清华推荐 (TH-CPL)';
 
   @override
-  String get ccfddlIncludeTbd => '包含截稿期待定 (TBD) 会议';
+  String get ccfddlIncludeTbd => '即将截稿中包含 TBD 会议';
 
   @override
   String get ccfddlTimezoneUtc8 => '北京时间 (UTC+8)';
@@ -3958,13 +3957,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ccfddlTimezoneOriginal => '会议原时区';
 
   @override
-  String get ccfddlRefreshSuccess => '会议截稿数据已更新';
+  String get ccfddlTimezoneOrigShort => '原时区';
+
+  @override
+  String get ccfddlRefreshSuccess => '会议数据已更新';
 
   @override
   String get ccfddlEmptyUpcoming => '当前筛选条件下暂无即将截稿的会议';
 
   @override
-  String get ccfddlEmptyFavorites => '暂未收藏会议，点击星标即可追踪截稿倒计时';
+  String get ccfddlEmptyFavorites => '暂无收藏会议，点击星标即可追踪截稿倒计时';
 
   @override
   String get ccfddlMilestoneAbstract => '摘要截稿';
@@ -3979,22 +3981,27 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ccfddlMilestoneDecision => '录用通知';
 
   @override
-  String get ccfddlTbd => '待定 (TBD)';
+  String get ccfddlTbd => 'TBD';
 
   @override
   String get ccfddlExpired => '已截止';
 
   @override
+  String ccfddlCountdownDays(int days, String hms) {
+    return '$days天 $hms';
+  }
+
+  @override
   String get ccfddlAcceptanceRate => '录用率';
 
   @override
-  String get ccfddlTimelineSection => '截稿时间线';
+  String get ccfddlTimelineSection => '投稿时间线';
 
   @override
   String get ccfddlAcceptanceSection => '历年录用率统计';
 
   @override
-  String get ccfddlNoAcceptanceData => '暂无公开录用率记录';
+  String get ccfddlNoAcceptanceData => '暂无历年录用率统计记录';
 
   @override
   String get ccfddlOfficialWebsite => '会议官网';
@@ -4003,13 +4010,22 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ccfddlVenuePage => 'CCFDDL 详情';
 
   @override
-  String get ccfddlDblpPage => 'DBLP 文献库';
+  String get ccfddlDblpPage => 'DBLP';
+
+  @override
+  String get ccfddlOpenLinkFailed => '无法在浏览器中打开该链接';
+
+  @override
+  String get ccfddlFavorite => '收藏会议';
+
+  @override
+  String get ccfddlUnfavorite => '取消收藏';
 
   @override
   String get ccfddlExportCalendarTitle => '导出截稿日程到日历';
 
   @override
-  String get ccfddlExportFavoritesCalendar => '批量导出收藏会议日程';
+  String get ccfddlExportFavoritesCalendar => '导出已收藏会议截稿日程';
 
   @override
   String get ccfddlConferenceDate => '会议日期';
@@ -4024,14 +4040,14 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String ccfddlAcceptanceDetail(int accepted, int submitted) {
-    return '录用 $accepted / 投稿 $submitted';
+    return '录用 $accepted / 投稿 $submitted 篇';
   }
 
   @override
-  String get ccfddlRefreshFailed => '刷新失败，当前展示本地缓存数据';
+  String get ccfddlRefreshFailed => '刷新会议数据失败，已保留本地缓存';
 
   @override
-  String get ccfddlNoUpcomingToExport => '暂无未截止的明确日期节点可导出';
+  String get ccfddlNoUpcomingToExport => '暂无可导出的未来明确截稿日期';
 }
 
 /// The translations for Chinese, as used in China, using the Han script (`zh_Hans_CN`).

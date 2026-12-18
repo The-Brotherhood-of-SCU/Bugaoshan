@@ -93,9 +93,30 @@ class _CcfddlDetailPageState extends State<CcfddlDetailPage> {
   }
 
   Future<void> _openExternalUrl(String rawUrl) async {
-    final Uri? uri = Uri.tryParse(rawUrl);
-    if (uri == null) return;
-    await openUri(uri, mode: LaunchMode.externalApplication);
+    final AppLocalizations l10n = AppLocalizations.of(context)!;
+    final Uri? uri = Uri.tryParse(rawUrl.trim());
+    final bool validHttp =
+        uri != null &&
+        (uri.scheme == 'http' || uri.scheme == 'https') &&
+        uri.host.isNotEmpty;
+    if (validHttp) {
+      try {
+        if (await openUri(uri, mode: LaunchMode.externalApplication)) {
+          return;
+        }
+      } catch (_) {
+        // openUri 已记录失败原因。
+      }
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(l10n.ccfddlOpenLinkFailed),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
   }
 
   Future<void> _exportEditionCalendar(
@@ -178,6 +199,9 @@ class _CcfddlDetailPageState extends State<CcfddlDetailPage> {
                       unawaited(_exportEditionCalendar(conference, edition)),
                 ),
               IconButton(
+                tooltip: isFavorite
+                    ? l10n.ccfddlUnfavorite
+                    : l10n.ccfddlFavorite,
                 icon: Icon(
                   isFavorite ? Icons.star_rounded : Icons.star_outline_rounded,
                   color: isFavorite ? Colors.amber : null,
@@ -335,10 +359,14 @@ class _CcfddlDetailPageState extends State<CcfddlDetailPage> {
                   children: <Widget>[
                     Row(
                       children: <Widget>[
-                        Text(
-                          ccfddlMilestoneLabel(m.kind, l10n),
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
+                        Flexible(
+                          child: Text(
+                            ccfddlMilestoneLabel(m.kind, l10n),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                         if (multipleRounds) ...<Widget>[
@@ -424,14 +452,19 @@ class _CcfddlDetailPageState extends State<CcfddlDetailPage> {
                     if (record.label != null &&
                         record.label!.isNotEmpty) ...<Widget>[
                       const SizedBox(width: 8),
-                      Text(
-                        record.label!,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
+                      Expanded(
+                        child: Text(
+                          record.label!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
                         ),
                       ),
-                    ],
-                    const Spacer(),
+                      const SizedBox(width: 8),
+                    ] else
+                      const Spacer(),
                     if (ratePercent != null)
                       Text(
                         '${ratePercent.toStringAsFixed(1)}%',

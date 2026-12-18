@@ -190,7 +190,7 @@ class _CcfddlPageState extends State<CcfddlPage>
                 ),
               IconButton(
                 visualDensity: VisualDensity.compact,
-                tooltip: l10n.retry,
+                tooltip: l10n.refresh,
                 icon: _provider.isRefreshing
                     ? const SizedBox(
                         width: 18,
@@ -204,25 +204,21 @@ class _CcfddlPageState extends State<CcfddlPage>
               ),
               const SizedBox(width: 4),
             ],
-            bottom: PreferredSize(
-              preferredSize: const Size.fromHeight(104),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  _buildSearchAndFilterBar(l10n, scheme),
-                  TabBar(
-                    controller: _tabController,
-                    tabs: <Widget>[
-                      Tab(text: l10n.ccfddlTabUpcoming),
-                      Tab(text: l10n.ccfddlTabAll),
-                      Tab(text: l10n.ccfddlTabFavorites),
-                    ],
-                  ),
-                ],
-              ),
+            bottom: TabBar(
+              controller: _tabController,
+              tabs: <Widget>[
+                Tab(text: l10n.ccfddlTabUpcoming),
+                Tab(text: l10n.ccfddlTabAll),
+                Tab(text: l10n.ccfddlTabFavorites),
+              ],
             ),
           ),
-          body: _buildBody(l10n),
+          body: Column(
+            children: <Widget>[
+              _buildSearchAndFilterBar(l10n, scheme),
+              Expanded(child: _buildBody(l10n)),
+            ],
+          ),
         );
       },
     );

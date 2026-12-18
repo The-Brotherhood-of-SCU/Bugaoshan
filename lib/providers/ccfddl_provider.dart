@@ -128,6 +128,7 @@ class CcfddlProvider extends ChangeNotifier {
   bool _isLoading = false;
   bool _isRefreshing = false;
   bool _initialized = false;
+  bool _disposed = false;
   LoadErrorType? _error;
   Future<void>? _inFlightLoad;
   Future<bool>? _inFlightRefresh;
@@ -135,6 +136,16 @@ class CcfddlProvider extends ChangeNotifier {
   CcfddlProvider(this._service) {
     _favoriteKeys = _service.loadFavoriteKeys();
     _displayUtc8 = _service.loadDisplayUtc8();
+  }
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
   }
 
   CcfddlService get service => _service;
@@ -172,10 +183,11 @@ class CcfddlProvider extends ChangeNotifier {
   Future<void> _loadInitial() async {
     _error = null;
     final cached = await _service.loadCachedConferences();
+    if (_disposed) return;
     if (cached != null && cached.isNotEmpty) {
       _conferences = cached;
       _initialized = true;
-      notifyListeners();
+      _notify();
 
       if (_isCacheStale()) {
         unawaited(refresh(silent: true));
@@ -188,6 +200,7 @@ class CcfddlProvider extends ChangeNotifier {
 
   /// 下拉刷新或手动刷新；并发刷新自动共享同一 in-flight 请求并返回真实结果。
   Future<bool> refresh({bool silent = false}) {
+    if (_disposed) return Future<bool>.value(false);
     if (!silent) {
       final bool needsUiUpdate =
           !_isRefreshing ||
@@ -198,7 +211,7 @@ class CcfddlProvider extends ChangeNotifier {
         _error = null;
       }
       if (needsUiUpdate) {
-        notifyListeners();
+        _notify();
       }
     } else if (!_isRefreshing) {
       _isRefreshing = true;
@@ -212,20 +225,21 @@ class CcfddlProvider extends ChangeNotifier {
   Future<bool> _performRefresh() async {
     try {
       final fresh = await _service.fetchRemoteConferences();
+      if (_disposed) return false;
       _conferences = fresh;
       _initialized = true;
       _error = null;
       return true;
     } catch (e, stackTrace) {
       AppLog.e(_tag, '刷新 CCFDDL 数据失败', error: e, stackTrace: stackTrace);
-      if (_conferences.isEmpty) {
+      if (!_disposed && _conferences.isEmpty) {
         _error = LoadErrorType.networkError;
       }
       return false;
     } finally {
       _isLoading = false;
       _isRefreshing = false;
-      notifyListeners();
+      _notify();
     }
   }
 
@@ -235,34 +249,34 @@ class CcfddlProvider extends ChangeNotifier {
       next.add(conferenceKey);
     }
     _favoriteKeys = next;
-    notifyListeners();
+    _notify();
     await _service.saveFavoriteKeys(next);
   }
 
   Future<void> setDisplayUtc8(bool value) async {
     if (_displayUtc8 == value) return;
     _displayUtc8 = value;
-    notifyListeners();
+    _notify();
     await _service.saveDisplayUtc8(value);
   }
 
   void setSearchQuery(String query) {
     if (_searchQuery == query) return;
     _searchQuery = query;
-    notifyListeners();
+    _notify();
   }
 
   void setFilter(CcfddlFilter newFilter) {
     if (_filter == newFilter) return;
     _filter = newFilter;
-    notifyListeners();
+    _notify();
   }
 
   void clearFilters() {
     if (!_filter.isActive && _searchQuery.isEmpty) return;
     _filter = CcfddlFilter.empty;
     _searchQuery = '';
-    notifyListeners();
+    _notify();
   }
 
   /// 即将截稿列表：严格按截稿紧迫度升序排列，TBD 排在明确日期之后。
@@ -348,7 +362,6 @@ class CcfddlProvider extends ChangeNotifier {
 
     for (final conf in _conferences) {
       if (!_favoriteKeys.contains(conf.conferenceKey)) continue;
-      if (!_filter.matchesConference(conf, _searchQuery)) continue;
 
       final nearest = _nearestUpcomingOf(conf, nowUtc);
       result.add((

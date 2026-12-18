@@ -49,7 +49,7 @@ class CcfddlService {
   static const String _accCacheFileName = 'allacc.json';
 
   static const Duration _singleTryTimeout = Duration(seconds: 6);
-  static const int _isolateParseThresholdBytes = 32 * 1024;
+  static const int _isolateParseThresholdUtf8Bytes = 32 * 1024;
 
   final SharedPreferences _prefs;
   final GithubResourceService _githubResource;
@@ -70,6 +70,11 @@ class CcfddlService {
 
   http.Client get _fallbackHttp =>
       _injectedClient ?? (_ownedClient ??= http.Client());
+
+  void dispose() {
+    _ownedClient?.close();
+    _ownedClient = null;
+  }
 
   /// 容错读取时间戳（兼容鸿蒙等平台可能回传的 num 类型或损坏值）。
   DateTime? get lastUpdated {
@@ -122,15 +127,15 @@ class CcfddlService {
     );
 
     try {
-      final confs = await _decodeCatalogAsync(rawConf, rawAcc);
-      return confs.isEmpty ? null : confs;
+      final decoded = await _decodeCatalogAsync(rawConf, rawAcc);
+      return decoded.conferences.isEmpty ? null : decoded.conferences;
     } catch (e, stackTrace) {
       AppLog.e(_tag, '读取本地 CCFDDL 缓存失败', error: e, stackTrace: stackTrace);
       return null;
     }
   }
 
-  /// 并发拉取远程会议目录与录用率数据，后台解码成功后原子落盘缓存。
+  /// 并发拉取远程会议目录与录用率数据，后台解码并校验有效后再原子落盘缓存。
   Future<List<CcfddlConference>> fetchRemoteConferences({DateTime? now}) async {
     // 主目录与录用率并发请求，首屏网络耗时减半；提前挂载录用率异常处理器，避免主目录失败时产生未捕获异步异常。
     final Future<String?> accFuture =
@@ -146,17 +151,35 @@ class CcfddlService {
       githubUrl: githubConfUrl,
       officialUrl: officialConfUrl,
     );
-    String? rawAcc = await accFuture;
-    final bool fetchedFreshAcc = rawAcc != null && rawAcc.isNotEmpty;
-    rawAcc ??= await _readCacheBlob(
+    final String? freshRawAcc = await accFuture;
+    final bool hasFreshAcc = freshRawAcc != null && freshRawAcc.isNotEmpty;
+    final String? cachedRawAcc = await _readCacheBlob(
       fileName: _accCacheFileName,
       legacyPrefsKey: legacyCacheAccKey,
       memoryFallback: _memoryAccCache,
     );
 
-    final confs = await _decodeCatalogAsync(rawConf, rawAcc);
+    final decoded = await _decodeCatalogAsync(
+      rawConf,
+      hasFreshAcc ? freshRawAcc : cachedRawAcc,
+    );
+    var confs = decoded.conferences;
     if (confs.isEmpty) {
       throw const FormatException('CCFDDL conference list is empty');
+    }
+
+    final bool shouldPersistFreshAcc = hasFreshAcc && decoded.accValid;
+    if (hasFreshAcc && !decoded.accValid) {
+      AppLog.w(_tag, '远程 CCFDDL 录用率内容无效，拒绝覆盖本地缓存并尝试沿用旧缓存');
+      if (cachedRawAcc != null && cachedRawAcc.isNotEmpty) {
+        final fallbackDecoded = await _decodeCatalogAsync(
+          rawConf,
+          cachedRawAcc,
+        );
+        if (fallbackDecoded.accValid) {
+          confs = fallbackDecoded.conferences;
+        }
+      }
     }
 
     await _writeCacheBlob(
@@ -165,11 +188,11 @@ class CcfddlService {
       content: rawConf,
       onMemoryFallback: (v) => _memoryConfCache = v,
     );
-    if (fetchedFreshAcc) {
+    if (shouldPersistFreshAcc) {
       await _writeCacheBlob(
         fileName: _accCacheFileName,
         legacyPrefsKey: legacyCacheAccKey,
-        content: rawAcc!,
+        content: freshRawAcc,
         onMemoryFallback: (v) => _memoryAccCache = v,
       );
     }
@@ -182,30 +205,63 @@ class CcfddlService {
     return confs;
   }
 
-  Future<List<CcfddlConference>> _decodeCatalogAsync(
-    String rawConf,
-    String? rawAcc,
-  ) {
-    final totalLength = rawConf.length + (rawAcc?.length ?? 0);
-    if (totalLength < _isolateParseThresholdBytes) {
-      return Future<List<CcfddlConference>>.value(
-        _parseAndAttachSync(rawConf, rawAcc),
-      );
-    }
-    return Isolate.run(() => _parseAndAttachSync(rawConf, rawAcc));
+  Future<({List<CcfddlConference> conferences, bool accValid})>
+  _decodeCatalogAsync(String rawConf, String? rawAcc) async {
+    final totalUtf8Bytes =
+        _utf8ByteLength(rawConf) +
+        (rawAcc == null ? 0 : _utf8ByteLength(rawAcc));
+    final result = totalUtf8Bytes < _isolateParseThresholdUtf8Bytes
+        ? _parseAndAttachSync(rawConf, rawAcc)
+        : await Isolate.run(() => _parseAndAttachSync(rawConf, rawAcc));
+    _logUnresolvedTimezones(result.conferences);
+    return result;
   }
 
-  static List<CcfddlConference> _parseAndAttachSync(
-    String rawConf,
-    String? rawAcc,
-  ) {
+  /// 零分配计算字符串的 UTF-8 编码字节数（用于准确判定 Isolate 卸载阈值）。
+  static int _utf8ByteLength(String value) {
+    var bytes = 0;
+    for (final rune in value.runes) {
+      if (rune <= 0x7F) {
+        bytes += 1;
+      } else if (rune <= 0x7FF) {
+        bytes += 2;
+      } else if (rune <= 0xFFFF) {
+        bytes += 3;
+      } else {
+        bytes += 4;
+      }
+    }
+    return bytes;
+  }
+
+  static void _logUnresolvedTimezones(List<CcfddlConference> confs) {
+    final unresolved = <String>{};
+    for (final conf in confs) {
+      for (final edition in conf.editions) {
+        for (final m in edition.milestones) {
+          if (m.isUnresolved) {
+            unresolved.add(m.timezone);
+          }
+        }
+      }
+    }
+    if (unresolved.isNotEmpty) {
+      final sorted = unresolved.toList()..sort();
+      AppLog.w(_tag, '检测到未解析的 CCFDDL 时区: ${sorted.join(', ')}');
+    }
+  }
+
+  static ({List<CcfddlConference> conferences, bool accValid})
+  _parseAndAttachSync(String rawConf, String? rawAcc) {
     final confs = parseConferencesJson(rawConf);
-    if (confs.isEmpty || rawAcc == null || rawAcc.isEmpty) return confs;
+    if (confs.isEmpty || rawAcc == null || rawAcc.isEmpty) {
+      return (conferences: confs, accValid: false);
+    }
     try {
-      return attachAcceptanceJson(confs, rawAcc);
+      return _attachAcceptanceValidated(confs, rawAcc);
     } catch (_) {
-      // 录用率副数据源格式异常时不阻断截稿主数据。
-      return confs;
+      // 录用率副数据源格式异常时不阻断截稿主数据，且不落盘污染缓存。
+      return (conferences: confs, accValid: false);
     }
   }
 
@@ -340,9 +396,17 @@ class CcfddlService {
   static List<CcfddlConference> attachAcceptanceJson(
     List<CcfddlConference> conferences,
     String rawAccJson,
+  ) => _attachAcceptanceValidated(conferences, rawAccJson).conferences;
+
+  static ({List<CcfddlConference> conferences, bool accValid})
+  _attachAcceptanceValidated(
+    List<CcfddlConference> conferences,
+    String rawAccJson,
   ) {
     final decoded = jsonDecode(rawAccJson);
-    if (decoded is! List) return conferences;
+    if (decoded is! List) {
+      return (conferences: conferences, accValid: false);
+    }
 
     final titleCounts = <String, int>{};
     for (final c in conferences) {
@@ -352,6 +416,7 @@ class CcfddlService {
 
     final byKey = <String, List<CcfddlAcceptanceRecord>>{};
     final byUniqueTitle = <String, List<CcfddlAcceptanceRecord>>{};
+    var validEntries = 0;
 
     for (final item in decoded) {
       final map = item is Map<String, dynamic>
@@ -372,6 +437,7 @@ class CcfddlService {
         }
       }
       if (records.isEmpty) continue;
+      validEntries++;
 
       final key = (map['conference_key']?.toString() ?? '')
           .trim()
@@ -385,15 +451,22 @@ class CcfddlService {
       }
     }
 
-    return [
-      for (final c in conferences)
-        c.withAcceptanceRates(
-          byKey[c.conferenceKey.toLowerCase()] ??
-              ((titleCounts[c.title.toLowerCase()] == 1)
-                  ? (byUniqueTitle[c.title.toLowerCase()] ?? const [])
-                  : const []),
-        ),
-    ];
+    if (validEntries == 0) {
+      return (conferences: conferences, accValid: false);
+    }
+
+    return (
+      conferences: [
+        for (final c in conferences)
+          c.withAcceptanceRates(
+            byKey[c.conferenceKey.toLowerCase()] ??
+                ((titleCounts[c.title.toLowerCase()] == 1)
+                    ? (byUniqueTitle[c.title.toLowerCase()] ?? const [])
+                    : const []),
+          ),
+      ],
+      accValid: true,
+    );
   }
 
   /// 生成单个或多个会议未来截止节点的日历导出载荷（统一复用 [CalendarIcsSerializer] 与 [CalendarEventIdentity]）。

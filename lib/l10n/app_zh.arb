@@ -162,18 +162,14 @@
   "@stableVersion": {
     "description": "正式版版本号标签。",
     "placeholders": {
-      "version": {
-        "type": "String"
-      }
+      "version": {"type": "String"}
     }
   },
   "previewVersion": "预览版：{version}",
   "@previewVersion": {
     "description": "预览版版本号标签。",
     "placeholders": {
-      "version": {
-        "type": "String"
-      }
+      "version": {"type": "String"}
     }
   },
   "noUpdateAvailable": "已是最新版本",
@@ -2217,21 +2213,9 @@
   "cloudPrintDeleteSelected": "删除选中（{count}）",
   "cloudPrintDeleteSelectedConfirm": "删除选中的 {count} 项？删除后需重新上传才能打印。",
   "cloudPrintScanDeleteConfirm": "删除扫描记录「{name}」？本地已下载的文件不受影响。",
-  "@cloudPrintScanDeleteConfirm": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
+  "@cloudPrintScanDeleteConfirm": {"placeholders":{"name":{"type":"String"}}},
   "cloudPrintScanDeleteSelectedConfirm": "删除选中的 {count} 条扫描记录？本地已下载的文件不受影响。",
-  "@cloudPrintScanDeleteSelectedConfirm": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
+  "@cloudPrintScanDeleteSelectedConfirm": {"placeholders":{"count":{"type":"int"}}},
   "cloudPrintDeletedCount": "已删除 {count} 项",
   "cloudPrintDeletePartial": "已删除 {deleted} 项，{failed} 项失败，请重试。",
   "cloudPrintCleanExpired": "清理过期文件",
@@ -2248,43 +2232,48 @@
   "cloudPrintPickFailed": "文件选择失败，请重试。",
   "dockLabelCcfddl": "学术会议",
   "ccfddlTitle": "CCFDDL 学术会议",
-  "ccfddlDesc": "追踪全球计算机学术会议截稿倒计时、CCF/CORE 分级与历年录用率",
+  "ccfddlDesc": "追踪计算机学术会议截稿倒计时、CCF/CORE 分级与历年录用率",
   "ccfddlTabUpcoming": "即将截稿",
   "ccfddlTabAll": "全部会议",
   "ccfddlTabFavorites": "已收藏",
   "ccfddlSearchHint": "搜索会议简称、全称或领域...",
-  "ccfddlFilterTitle": "筛选会议",
+  "ccfddlFilterTitle": "筛选学术会议",
   "ccfddlFilterReset": "重置",
-  "ccfddlFilterApply": "应用",
-  "ccfddlFilterCategory": "学科领域 (CCF)",
-  "ccfddlFilterCcfRank": "CCF 推荐分级",
+  "ccfddlFilterApply": "应用筛选",
+  "ccfddlFilterCategory": "CCF 学科领域",
+  "ccfddlFilterCcfRank": "CCF 分级",
   "ccfddlFilterCoreRank": "CORE 分级",
-  "ccfddlFilterThcplRank": "清华推荐分级 (TH-CPL)",
-  "ccfddlIncludeTbd": "包含截稿期待定 (TBD) 会议",
+  "ccfddlFilterThcplRank": "清华推荐 (TH-CPL)",
+  "ccfddlIncludeTbd": "即将截稿中包含 TBD 会议",
   "ccfddlTimezoneUtc8": "北京时间 (UTC+8)",
   "ccfddlTimezoneOriginal": "会议原时区",
-  "ccfddlRefreshSuccess": "会议截稿数据已更新",
+  "ccfddlTimezoneOrigShort": "原时区",
+  "ccfddlRefreshSuccess": "会议数据已更新",
   "ccfddlEmptyUpcoming": "当前筛选条件下暂无即将截稿的会议",
-  "ccfddlEmptyFavorites": "暂未收藏会议，点击星标即可追踪截稿倒计时",
+  "ccfddlEmptyFavorites": "暂无收藏会议，点击星标即可追踪截稿倒计时",
   "ccfddlMilestoneAbstract": "摘要截稿",
   "ccfddlMilestoneSubmission": "全文截稿",
   "ccfddlMilestoneRebuttal": "Rebuttal 截止",
   "ccfddlMilestoneDecision": "录用通知",
-  "ccfddlTbd": "待定 (TBD)",
+  "ccfddlTbd": "TBD",
   "ccfddlExpired": "已截止",
+  "ccfddlCountdownDays": "{days}天 {hms}",
   "ccfddlAcceptanceRate": "录用率",
-  "ccfddlTimelineSection": "截稿时间线",
+  "ccfddlTimelineSection": "投稿时间线",
   "ccfddlAcceptanceSection": "历年录用率统计",
-  "ccfddlNoAcceptanceData": "暂无公开录用率记录",
+  "ccfddlNoAcceptanceData": "暂无历年录用率统计记录",
   "ccfddlOfficialWebsite": "会议官网",
   "ccfddlVenuePage": "CCFDDL 详情",
-  "ccfddlDblpPage": "DBLP 文献库",
+  "ccfddlDblpPage": "DBLP",
+  "ccfddlOpenLinkFailed": "无法在浏览器中打开该链接",
+  "ccfddlFavorite": "收藏会议",
+  "ccfddlUnfavorite": "取消收藏",
   "ccfddlExportCalendarTitle": "导出截稿日程到日历",
-  "ccfddlExportFavoritesCalendar": "批量导出收藏会议日程",
+  "ccfddlExportFavoritesCalendar": "导出已收藏会议截稿日程",
   "ccfddlConferenceDate": "会议日期",
   "ccfddlConferencePlace": "举办地点",
   "ccfddlRoundLabel": "第 {round} 轮",
-  "ccfddlAcceptanceDetail": "录用 {accepted} / 投稿 {submitted}",
-  "ccfddlRefreshFailed": "刷新失败，当前展示本地缓存数据",
-  "ccfddlNoUpcomingToExport": "暂无未截止的明确日期节点可导出"
+  "ccfddlAcceptanceDetail": "录用 {accepted} / 投稿 {submitted} 篇",
+  "ccfddlRefreshFailed": "刷新会议数据失败，已保留本地缓存",
+  "ccfddlNoUpcomingToExport": "暂无可导出的未来明确截稿日期"
 }

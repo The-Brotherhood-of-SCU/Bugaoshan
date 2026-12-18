@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -4115,6 +4114,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ccfddlTimezoneOriginal => 'Conference Timezone';
 
   @override
+  String get ccfddlTimezoneOrigShort => 'ORIG';
+
+  @override
   String get ccfddlRefreshSuccess => 'Conference deadlines updated';
 
   @override
@@ -4144,6 +4146,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ccfddlExpired => 'Closed';
 
   @override
+  String ccfddlCountdownDays(int days, String hms) {
+    return '${days}d $hms';
+  }
+
+  @override
   String get ccfddlAcceptanceRate => 'Acceptance Rate';
 
   @override
@@ -4164,6 +4171,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ccfddlDblpPage => 'DBLP';
+
+  @override
+  String get ccfddlOpenLinkFailed => 'Couldn\'t open the link in browser.';
+
+  @override
+  String get ccfddlFavorite => 'Add to favorites';
+
+  @override
+  String get ccfddlUnfavorite => 'Remove from favorites';
 
   @override
   String get ccfddlExportCalendarTitle => 'Export Deadlines to Calendar';
