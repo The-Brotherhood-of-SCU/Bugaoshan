@@ -53,14 +53,17 @@ class CcfddlTimezoneChip extends StatelessWidget {
     final AppLocalizations l10n = AppLocalizations.of(context)!;
     final ColorScheme scheme = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.only(right: 4),
+      padding: const EdgeInsets.only(right: 2),
       child: Tooltip(
         message: displayUtc8
             ? l10n.ccfddlTimezoneUtc8
             : l10n.ccfddlTimezoneOriginal,
         child: ActionChip(
           visualDensity: VisualDensity.compact,
-          avatar: Icon(Icons.schedule_rounded, size: 16, color: scheme.primary),
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          labelPadding: const EdgeInsets.only(left: 2, right: 4),
+          avatar: Icon(Icons.schedule_rounded, size: 15, color: scheme.primary),
           label: Text(
             displayUtc8 ? 'UTC+8' : 'ORIG',
             style: Theme.of(context).textTheme.labelSmall

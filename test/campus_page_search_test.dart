@@ -65,6 +65,11 @@ void main() {
     expect(find.byType(TextField), findsNothing);
     expect(find.byIcon(Icons.search), findsOneWidget);
     expect(find.text('Academic'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Utilities'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Utilities'), findsOneWidget);
   });
 

@@ -170,7 +170,11 @@ class _CcfddlPageState extends State<CcfddlPage>
       builder: (BuildContext context, Widget? child) {
         return Scaffold(
           appBar: AppBar(
-            title: Text(l10n.ccfddlTitle),
+            title: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(l10n.ccfddlTitle, maxLines: 1),
+            ),
             actions: <Widget>[
               CcfddlTimezoneChip(
                 displayUtc8: _provider.displayUtc8,
@@ -179,11 +183,13 @@ class _CcfddlPageState extends State<CcfddlPage>
               ),
               if (_provider.favoriteKeys.isNotEmpty)
                 IconButton(
+                  visualDensity: VisualDensity.compact,
                   tooltip: l10n.ccfddlExportFavoritesCalendar,
                   icon: const Icon(Icons.event_available_rounded),
                   onPressed: () => unawaited(_exportFavoritesCalendar()),
                 ),
               IconButton(
+                visualDensity: VisualDensity.compact,
                 tooltip: l10n.retry,
                 icon: _provider.isRefreshing
                     ? const SizedBox(
@@ -196,6 +202,7 @@ class _CcfddlPageState extends State<CcfddlPage>
                     ? null
                     : () => unawaited(_handleRefresh()),
               ),
+              const SizedBox(width: 4),
             ],
             bottom: PreferredSize(
               preferredSize: const Size.fromHeight(104),
