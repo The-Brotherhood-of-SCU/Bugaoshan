@@ -11,6 +11,7 @@ import 'package:bugaoshan/providers/train_program_provider.dart';
 import 'package:bugaoshan/providers/app_info_provider.dart';
 import 'package:bugaoshan/providers/app_config_provider.dart';
 import 'package:bugaoshan/providers/balance_query_provider.dart';
+import 'package:bugaoshan/providers/ccfddl_provider.dart';
 import 'package:bugaoshan/providers/ccyl_provider.dart';
 import 'package:bugaoshan/providers/class_schedule_inquiry_provider.dart';
 import 'package:bugaoshan/providers/classroom_provider.dart';
@@ -57,6 +58,7 @@ import 'package:bugaoshan/scu_backend/zhhq/zhhq_auth.dart';
 import 'package:bugaoshan/services/download_notification_service.dart';
 import 'package:bugaoshan/scu_backend/zhjw/zhjw_auth.dart';
 import 'package:bugaoshan/services/background_cache_service.dart';
+import 'package:bugaoshan/services/ccfddl_service.dart';
 import 'package:bugaoshan/services/database_service.dart';
 import 'package:bugaoshan/services/download_manager.dart';
 import 'package:bugaoshan/services/exit_service.dart';
@@ -470,6 +472,18 @@ void _configureAsyncDependencies() {
       getIt<SharedPreferences>(),
       getIt<GithubResourceService>(),
     );
+  });
+  getIt.registerSingletonAsync<CcfddlService>(() async {
+    await getIt.isReady<SharedPreferences>();
+    await getIt.isReady<GithubResourceService>();
+    return CcfddlService(
+      getIt<SharedPreferences>(),
+      getIt<GithubResourceService>(),
+    );
+  });
+  getIt.registerSingletonAsync<CcfddlProvider>(() async {
+    await getIt.isReady<CcfddlService>();
+    return CcfddlProvider(getIt<CcfddlService>());
   });
   getIt.registerSingletonAsync<WidgetUpdateService>(
     () async {

@@ -1,6 +1,7 @@
-/// 日历导出相关的数据模型（与 iCalendar 事件结构一一对应）。
+/// 日历导出相关的数据模型与 RFC 5545 iCalendar 序列化工具。
 ///
-/// 从 `calendar_event_utils.dart` 拆分而来，便于按职责独立维护与测试。
+/// 从 `calendar_event_utils.dart` 拆分而来，纯 Dart 无 Flutter UI 依赖，
+/// 供课表、考试、官方校历与 CCFDDL 学术会议日历导出共用。
 library;
 
 /// 结构化地理位置（写入 iCalendar GEO / X-APPLE-STRUCTURED-LOCATION）。
@@ -49,6 +50,22 @@ class CalendarExportPayload {
     required this.icsContent,
     required this.events,
   });
+
+  /// 从统一事件列表一次构建 `.ics` 文本与原生平台日历载荷。
+  factory CalendarExportPayload.fromEvents({
+    required String fileName,
+    required String productName,
+    required List<CalendarEventPayload> events,
+  }) {
+    return CalendarExportPayload(
+      fileName: fileName,
+      icsContent: CalendarIcsSerializer.serialize(
+        productName: productName,
+        events: events,
+      ),
+      events: events.map((event) => event.toPlatformJson()).toList(),
+    );
+  }
 }
 
 /// 单条日历事件载荷（供 .ics 生成与系统日历导入共用）。
@@ -98,5 +115,105 @@ class CalendarEventPayload {
       'hour': dateTime.hour,
       'minute': dateTime.minute,
     };
+  }
+}
+
+/// RFC 5545 iCalendar (`.ics`) 统一序列化器。
+class CalendarIcsSerializer {
+  const CalendarIcsSerializer._();
+
+  static String safeFileName(String value, {bool allowHyphen = false}) {
+    final sanitized = value.replaceAll(
+      RegExp(allowHyphen ? r'[^\w\u4e00-\u9fff.-]' : r'[^\w\u4e00-\u9fff.]'),
+      '_',
+    );
+    return sanitized.isEmpty ? 'calendar' : sanitized;
+  }
+
+  static String serialize({
+    required String productName,
+    required Iterable<CalendarEventPayload> events,
+  }) {
+    final buffer = StringBuffer();
+    _writeCalendarHeader(buffer, productName);
+    for (final event in events) {
+      _writeCalendarEvent(buffer, event);
+    }
+    buffer.writeln('END:VCALENDAR');
+    return buffer.toString();
+  }
+
+  static void _writeCalendarHeader(StringBuffer buffer, String productName) {
+    buffer
+      ..writeln('BEGIN:VCALENDAR')
+      ..writeln('VERSION:2.0')
+      ..writeln('PRODID:-//Bugaoshan//$productName//EN')
+      ..writeln('CALSCALE:GREGORIAN')
+      ..writeln('METHOD:PUBLISH')
+      ..writeln('X-WR-TIMEZONE:Asia/Shanghai')
+      ..writeln('BEGIN:VTIMEZONE')
+      ..writeln('TZID:Asia/Shanghai')
+      ..writeln('BEGIN:STANDARD')
+      ..writeln('TZOFFSETFROM:+0800')
+      ..writeln('TZOFFSETTO:+0800')
+      ..writeln('TZNAME:CST')
+      ..writeln('DTSTART:19700101T000000')
+      ..writeln('RRULE:FREQ=YEARLY;BYDAY=1SU;BYMONTH=3')
+      ..writeln('END:STANDARD')
+      ..writeln('BEGIN:DAYLIGHT')
+      ..writeln('TZOFFSETFROM:+0800')
+      ..writeln('TZOFFSETTO:+0800')
+      ..writeln('TZNAME:CST')
+      ..writeln('DTSTART:19700101T000000')
+      ..writeln('RRULE:FREQ=YEARLY;BYDAY=1SU;BYMONTH=11')
+      ..writeln('END:DAYLIGHT')
+      ..writeln('END:VTIMEZONE');
+  }
+
+  static void _writeCalendarEvent(
+    StringBuffer buffer,
+    CalendarEventPayload event,
+  ) {
+    buffer
+      ..writeln('BEGIN:VEVENT')
+      ..writeln('DTSTART;TZID=${event.timeZone}:${formatIcsDate(event.start)}')
+      ..writeln('DTEND;TZID=${event.timeZone}:${formatIcsDate(event.end)}')
+      ..writeln('SUMMARY:${escapeIcsText(event.title)}')
+      ..writeln('LOCATION:${escapeIcsText(event.location)}');
+
+    final structuredLocation = event.structuredLocation;
+    if (structuredLocation != null &&
+        structuredLocation.latitude != null &&
+        structuredLocation.longitude != null) {
+      buffer.writeln(
+        'GEO:${structuredLocation.latitude};${structuredLocation.longitude}',
+      );
+      final radius = structuredLocation.radius?.toInt() ?? 100;
+      final escapedLoc = escapeIcsText(event.location);
+      buffer.writeln(
+        'X-APPLE-STRUCTURED-LOCATION;VALUE=URI;X-ADDRESS="$escapedLoc";'
+        'X-APPLE-RADIUS=$radius;X-TITLE="$escapedLoc":'
+        'geo:${structuredLocation.latitude},${structuredLocation.longitude}',
+      );
+    }
+
+    buffer
+      ..writeln('DESCRIPTION:${escapeIcsText(event.description)}')
+      ..writeln('UID:${event.uid}')
+      ..writeln('END:VEVENT');
+  }
+
+  static String formatIcsDate(DateTime dt) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${dt.year}${two(dt.month)}${two(dt.day)}'
+        'T${two(dt.hour)}${two(dt.minute)}${two(dt.second)}';
+  }
+
+  static String escapeIcsText(String text) {
+    return text
+        .replaceAll('\\', '\\\\')
+        .replaceAll('\n', '\\n')
+        .replaceAll(',', '\\,')
+        .replaceAll(';', '\\;');
   }
 }

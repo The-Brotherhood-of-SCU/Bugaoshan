@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- 新增「CCFDDL 学术会议」，支持截稿倒计时、分级筛选、录用率与日历导出。
 - 教室查询支持按关键词（如「一教A101」「A101」）搜索，并按教学楼分组查看当天教室状态（#458）。
 - iOS 16+ 支持通过 Siri 与快捷指令查询下一节课、今日及明日课表（#432）。
 - 方案修读情况支持搜索课程并定位到对应模块（#470）。
