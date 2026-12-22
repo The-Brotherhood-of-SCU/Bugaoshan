@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:bugaoshan/utils/app_log.dart';
 
 import 'package:sqflite/sqflite.dart';
+import 'package:bugaoshan/models/balance_recharge.dart';
 import 'package:bugaoshan/models/balance_record.dart';
 import 'package:bugaoshan/models/course.dart';
 
@@ -15,7 +16,7 @@ const String _keyCurrentScheduleId = 'currentScheduleId';
 
 class DatabaseService {
   static const String _tag = 'DatabaseService';
-  static const int _schemaVersion = 3;
+  static const int _schemaVersion = 4;
 
   late Database _db;
 
@@ -33,10 +34,11 @@ class DatabaseService {
   @visibleForTesting
   DatabaseService.forTesting(Database db) : _db = db;
 
-  /// 测试用:确保 balance_records 表存在(供 [forTesting] 后调用)。
+  /// 测试用:确保 balance_records 与 balance_recharges 表存在(供 [forTesting] 后调用)。
   @visibleForTesting
   Future<void> ensureBalanceRecordsTableForTesting() async {
     await _createBalanceRecordsTable(_db);
+    await _createBalanceRechargesTable(_db);
   }
 
   /// 按实际表结构补齐当前所需字段，不依赖旧版本号推断字段是否存在。
@@ -74,9 +76,9 @@ class DatabaseService {
     return true;
   }
 
-  /// 打开数据库，仅对版本低于3的旧库检查并修复结构。
+  /// 打开数据库，仅对版本低于当前支持版本的旧库检查并修复结构。
   ///
-  /// 版本3及以上视为已具备当前结构，跳过补列、补表和迁移事务。
+  /// 版本达到当前支持版本及以上视为已具备当前结构，跳过补列、补表和迁移事务。
   /// 不向 sqflite 传 version，避免它回写更低的版本号。
   /// 打开或修复失败时记录原始异常和堆栈，并继续向上传播。
   Future<Database> openDatabaseAtPath(String path) {
@@ -103,6 +105,7 @@ class DatabaseService {
             await _createSchema(txn);
             await _ensureCourseColumns(txn);
             await _createBalanceRecordsTable(txn);
+            await _createBalanceRechargesTable(txn);
             await txn.execute('PRAGMA user_version = $_schemaVersion');
           }, exclusive: true);
         },
@@ -528,6 +531,114 @@ class DatabaseService {
   Future<int> deleteBalanceRecordsByRoom(String roomKey) async {
     return await _db.delete(
       'balance_records',
+      where: 'room_key = ?',
+      whereArgs: [roomKey],
+    );
+  }
+
+  /// 批量合并导入的余额采样点（按 room_key + balance_type + timestamp 去重）。
+  ///
+  /// 返回实际新增的条数。
+  Future<int> insertBalanceRecordsDedup(List<BalanceRecord> records) async {
+    if (records.isEmpty) return 0;
+    var inserted = 0;
+    await _db.transaction((txn) async {
+      for (final record in records) {
+        final existing = await txn.query(
+          'balance_records',
+          columns: ['id'],
+          where: 'room_key = ? AND balance_type = ? AND timestamp = ?',
+          whereArgs: [
+            record.roomKey,
+            record.balanceType,
+            record.timestamp.millisecondsSinceEpoch,
+          ],
+          limit: 1,
+        );
+        if (existing.isEmpty) {
+          final row = record.toRow()..remove('id');
+          await txn.insert('balance_records', row);
+          inserted++;
+        }
+      }
+    });
+    return inserted;
+  }
+
+  // ==================== Balance Recharges ====================
+
+  Future<void> _createBalanceRechargesTable(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS balance_recharges (
+        order_no TEXT PRIMARY KEY,
+        room_key TEXT NOT NULL,
+        balance_type INTEGER NOT NULL,
+        timestamp INTEGER NOT NULL,
+        amount_yuan REAL NOT NULL,
+        order_state INTEGER NOT NULL,
+        source TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_balance_recharges_lookup
+      ON balance_recharges(room_key, balance_type, timestamp)
+    ''');
+  }
+
+  Future<void> upsertBalanceRecharges(List<BalanceRecharge> recharges) async {
+    if (recharges.isEmpty) return;
+    await _db.transaction((txn) async {
+      for (final recharge in recharges) {
+        await txn.insert(
+          'balance_recharges',
+          recharge.toRow(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+    });
+  }
+
+  Future<List<BalanceRecharge>> getBalanceRecharges({
+    required String roomKey,
+    required int balanceType,
+    DateTime? since,
+    DateTime? until,
+    bool onlyCredited = false,
+  }) async {
+    final where = StringBuffer('room_key = ? AND balance_type = ?');
+    final whereArgs = <dynamic>[roomKey, balanceType];
+    if (onlyCredited) {
+      where.write(' AND order_state = ? AND amount_yuan > 0');
+      whereArgs.add(BalanceRecharge.stateCredited);
+    }
+    if (since != null) {
+      where.write(' AND timestamp >= ?');
+      whereArgs.add(since.millisecondsSinceEpoch);
+    }
+    if (until != null) {
+      where.write(' AND timestamp <= ?');
+      whereArgs.add(until.millisecondsSinceEpoch);
+    }
+    final rows = await _db.query(
+      'balance_recharges',
+      where: where.toString(),
+      whereArgs: whereArgs,
+      orderBy: 'timestamp ASC',
+    );
+    return rows.map(BalanceRecharge.fromRow).toList();
+  }
+
+  Future<int> deleteBalanceRechargesBefore(DateTime threshold) async {
+    return await _db.delete(
+      'balance_recharges',
+      where: 'timestamp < ?',
+      whereArgs: [threshold.millisecondsSinceEpoch],
+    );
+  }
+
+  Future<int> deleteBalanceRechargesByRoom(String roomKey) async {
+    return await _db.delete(
+      'balance_recharges',
       where: 'room_key = ?',
       whereArgs: [roomKey],
     );

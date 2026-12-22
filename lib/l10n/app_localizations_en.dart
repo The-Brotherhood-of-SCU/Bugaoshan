@@ -1815,6 +1815,46 @@ class AppLocalizationsEn extends AppLocalizations {
   String get balanceTrendUnitYuanPerKwh => 'CNY/kWh';
 
   @override
+  String get balanceTrendKnownRecharges => 'Matched Recharges';
+
+  @override
+  String get balanceTrendShareSync => 'Dorm Sync';
+
+  @override
+  String get balanceTrendExportGzipToggle => 'Compress with Gzip';
+
+  @override
+  String get balanceTrendExportGzipDesc =>
+      'Shortens long histories; import auto-detects';
+
+  @override
+  String get balanceTrendExportJson => 'Copy Export Data';
+
+  @override
+  String get balanceTrendExportJsonDesc =>
+      'Samples & order IDs/amounts only (no student ID or name)';
+
+  @override
+  String get balanceTrendImportClipboard => 'Import from Clipboard';
+
+  @override
+  String get balanceTrendImportClipboardDesc =>
+      'Auto-detects plain JSON or Gzip and merges idempotently';
+
+  @override
+  String get balanceTrendClipboardEmpty =>
+      'Clipboard is empty. Copy your roommate\'s exported data first.';
+
+  @override
+  String get balanceTrendReplyExport => 'Copy Reply';
+
+  @override
+  String get balanceTrendCopied => 'Copied to clipboard';
+
+  @override
+  String get balanceTrendImportSuccess => 'Import completed';
+
+  @override
   String get balanceQuerySettings => 'Balance Query Settings';
 
   @override
@@ -1823,7 +1863,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get autoSampleBalanceOnLoginDesc =>
-      'After login, if no record exists for today, automatically query the current room\'s electricity and AC balance once to improve the statistics';
+      'When payment session is ready and over 2 hours since the last record, automatically query electricity and AC balances once to improve statistics';
 
   @override
   String get scuLoginDisclaimerPwd =>

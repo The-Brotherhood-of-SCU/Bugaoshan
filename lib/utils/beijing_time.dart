@@ -51,3 +51,54 @@ DateTime beijingDateToUtc(
     millisecond,
   ).subtract(kBeijingUtcOffset);
 }
+
+final RegExp _beijingDateTimePattern = RegExp(
+  r'^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[ T](\d{1,2}):(\d{1,2})(?::(\d{1,2})(?:\.\d+)?)?)?$',
+);
+
+/// 将形如 `2026-12-17 00:22:44`（或 `2026-12-17`）的北京时间字符串解析为 UTC。
+///
+/// 不依赖设备本地时区；格式非法或日期分量无效时返回 null。
+DateTime? parseBeijingDateTime(String raw) {
+  final trimmed = raw.trim();
+  final match = _beijingDateTimePattern.firstMatch(trimmed);
+  if (match == null) return null;
+  final year = int.tryParse(match.group(1)!);
+  final month = int.tryParse(match.group(2)!);
+  final day = int.tryParse(match.group(3)!);
+  final hour = match.group(4) == null ? 0 : int.tryParse(match.group(4)!);
+  final minute = match.group(5) == null ? 0 : int.tryParse(match.group(5)!);
+  final second = match.group(6) == null ? 0 : int.tryParse(match.group(6)!);
+  if (year == null ||
+      month == null ||
+      day == null ||
+      hour == null ||
+      minute == null ||
+      second == null) {
+    return null;
+  }
+  if (month < 1 ||
+      month > 12 ||
+      day < 1 ||
+      day > 31 ||
+      hour < 0 ||
+      hour > 23 ||
+      minute < 0 ||
+      minute > 59 ||
+      second < 0 ||
+      second > 59) {
+    return null;
+  }
+  final check = DateTime.utc(year, month, day, hour, minute, second);
+  if (check.year != year || check.month != month || check.day != day) {
+    return null;
+  }
+  return beijingDateToUtc(
+    year,
+    month,
+    day,
+    hour: hour,
+    minute: minute,
+    second: second,
+  );
+}

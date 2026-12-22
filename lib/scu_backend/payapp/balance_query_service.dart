@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:bugaoshan/scu_backend/core/scu_exceptions.dart';
+import 'package:bugaoshan/utils/beijing_time.dart';
 import 'package:bugaoshan/utils/constants.dart';
 import 'package:bugaoshan/utils/json_utils.dart';
 
@@ -130,8 +131,43 @@ class BalanceQueryService {
     return RoomInfo.fromJson(data);
   }
 
+  Future<OrderPage> queryOrder(
+    http.Client client, {
+    required String cusNo,
+    required int type,
+    int pageIndex = 1,
+    int pageSize = 20,
+  }) async {
+    final resp = await client.post(
+      Uri.parse('$_base/electric/queryOrder'),
+      headers: _headers,
+      body: jsonEncode({
+        'pageIndex': pageIndex,
+        'pageSize': pageSize,
+        'cusNo': cusNo,
+        'type': type,
+      }),
+    );
+    final json = _decodeResponse(resp, 'queryOrder');
+    if (json['respCode'] != '00') {
+      throw BalanceQueryException(json['respDesc'] ?? '获取充值记录失败');
+    }
+    final data = json['data'] as Map<String, dynamic>?;
+    if (data == null) {
+      return OrderPage(
+        pageIndex: pageIndex,
+        pageSize: pageSize,
+        total: 0,
+        pages: 0,
+        rows: const [],
+      );
+    }
+    return OrderPage.fromJson(data);
+  }
+
   Map<String, dynamic> _decodeResponse(http.Response response, String api) {
-    if (_isAuthenticationRedirect(response) ||
+    if (_hasSessionErrorHeader(response) ||
+        _isAuthenticationRedirect(response) ||
         _isPayAppLoginTimeoutPage(response)) {
       throw const UnauthenticatedException('缴费平台登录状态已失效');
     }
@@ -140,6 +176,16 @@ class BalanceQueryService {
       api,
       (message) => BalanceQueryException(message),
     );
+  }
+
+  bool _hasSessionErrorHeader(http.Response response) {
+    for (final entry in response.headers.entries) {
+      if (entry.key.toLowerCase() == 'session-status' &&
+          entry.value.trim().toLowerCase() == 'error') {
+        return true;
+      }
+    }
+    return false;
   }
 
   bool _isAuthenticationRedirect(http.Response response) {
@@ -261,6 +307,74 @@ class RoomInfo {
       unitName: json['unitName']?.toString() ?? '',
       price: json['price']?.toString() ?? '',
       balance: json['balance']?.toString() ?? '',
+    );
+  }
+}
+
+class OrderPage {
+  final int pageIndex;
+  final int pageSize;
+  final int total;
+  final int pages;
+  final List<RechargeOrderItem> rows;
+
+  const OrderPage({
+    required this.pageIndex,
+    required this.pageSize,
+    required this.total,
+    required this.pages,
+    required this.rows,
+  });
+
+  factory OrderPage.fromJson(Map<String, dynamic> json) {
+    final rawRows = json['rows'] as List? ?? const [];
+    return OrderPage(
+      pageIndex: safeInt(json['pageIndex'], fallback: 1),
+      pageSize: safeInt(json['pageSize'], fallback: 6),
+      total: safeInt(json['total']),
+      pages: safeInt(json['pages']),
+      rows: rawRows
+          .whereType<Map>()
+          .map(
+            (e) => RechargeOrderItem.fromJson(Map<String, dynamic>.from(e)),
+          )
+          .toList(growable: false),
+    );
+  }
+}
+
+class RechargeOrderItem {
+  final String orderNo;
+  final String feeName;
+  final double rechargeAmt;
+  final int orderState;
+  final String rechargeDateRaw;
+  final DateTime? timestamp;
+  final String cusNo;
+  final String cusName;
+
+  const RechargeOrderItem({
+    required this.orderNo,
+    required this.feeName,
+    required this.rechargeAmt,
+    required this.orderState,
+    required this.rechargeDateRaw,
+    required this.timestamp,
+    required this.cusNo,
+    required this.cusName,
+  });
+
+  factory RechargeOrderItem.fromJson(Map<String, dynamic> json) {
+    final dateRaw = safeString(json['rechargeDate']);
+    return RechargeOrderItem(
+      orderNo: safeString(json['orderNo']),
+      feeName: safeString(json['feeName']),
+      rechargeAmt: safeDouble(json['rechargeAmt']),
+      orderState: safeInt(json['orderState']),
+      rechargeDateRaw: dateRaw,
+      timestamp: parseBeijingDateTime(dateRaw),
+      cusNo: safeString(json['cusNo']),
+      cusName: safeString(json['cusName']),
     );
   }
 }

@@ -1,25 +1,37 @@
+import 'package:bugaoshan/models/balance_recharge.dart';
 import 'package:bugaoshan/models/balance_record.dart';
 import 'package:bugaoshan/utils/beijing_time.dart';
 
 /// 电费/空调余额趋势计算纯函数工具。
 ///
-/// 给定按时间升序排列的原始 [BalanceRecord] 列表,先按"日历日(北京时区
-/// UTC+8)"聚合取每日最后一条作为日代表点,再对相邻日代表点按段加权平均:
-///   - 段消耗 Δb = b_a - b_b (余额减少为正)
-///   - 段均价 p_avg = (p_a + p_b) / 2 (电价波动时插值)
-///   - 充值段 (Δb < 0) 跳过,不计入总消耗
-///   - 日均电费 = Σ(Δb × p_avg) / Σ(Δt_days)
+/// - 折线图按北京日历日（UTC+8）取每日最后一条作为 [TrendResult.dailyPoints]；
+/// - 消耗统计基于**原始相邻采样点**逐段积分，并将区间内已上账充值（`orderState == 1`）
+///   补偿回消耗：`kwh = (b_a - b_b) + M / p_avg`、`cost = (b_a - b_b) * p_avg + M`；
+/// - 对落在采样点 ±5 分钟边界内的充值做上账延迟重对齐；
+/// - 扣完已知充值后仍为负的段视为未知充值段（多为舍友充值），跳过不计入统计。
 class BalanceTrendCalculator {
-  static TrendResult calculate(List<BalanceRecord> records) {
-    if (records.isEmpty) {
-      return const TrendResult.empty();
+  static const Duration creditDelayTolerance = Duration(minutes: 5);
+  static const double _eps = 1e-6;
+
+  static TrendResult calculate(
+    List<BalanceRecord> records, {
+    List<BalanceRecharge> recharges = const [],
+  }) {
+    if (records.isEmpty) return const TrendResult.empty();
+
+    final sorted = List<BalanceRecord>.of(records)
+      ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
+    final points = <BalanceRecord>[];
+    for (final r in sorted) {
+      if (points.isNotEmpty && points.last.timestamp == r.timestamp) {
+        points[points.length - 1] = r;
+      } else {
+        points.add(r);
+      }
     }
 
-    // 1. 按日聚合:同一日历日(北京时区 UTC+8)取最后一条。
-    //    SCU 用户都在中国,采样发生在北京时间,若按 UTC 日聚合会让
-    //    00:00–08:00 北京时间的记录归到前一个 UTC 日,同日记录被拆。
     final dailyMap = <DateTime, BalanceRecord>{};
-    for (final r in records) {
+    for (final r in points) {
       final day = beijingDayBucket(r.timestamp);
       final existing = dailyMap[day];
       if (existing == null || r.timestamp.isAfter(existing.timestamp)) {
@@ -29,27 +41,81 @@ class BalanceTrendCalculator {
     final dailyPoints = dailyMap.values.toList()
       ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
 
-    // 2. 按段加权平均
+    final segmentCount = points.length - 1;
+    if (segmentCount <= 0) {
+      return TrendResult(
+        dailyPoints: dailyPoints,
+        dailyAvgCost: 0,
+        dailyAvgKwh: 0,
+        totalCost: 0,
+        totalKwh: 0,
+        totalDays: 0,
+        skippedRechargeSegments: 0,
+        recordCount: records.length,
+        firstRecordTime: sorted.first.timestamp,
+        lastRecordTime: sorted.last.timestamp,
+        currentPrice: dailyPoints.last.price,
+      );
+    }
+
+    final credited = recharges.where((r) => r.isCredited).toList()
+      ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
+    final segRecharges = List.generate(segmentCount, (_) => <BalanceRecharge>[]);
+    final leading = <BalanceRecharge>[];
+    final trailing = <BalanceRecharge>[];
+    final firstTime = points.first.timestamp;
+    final lastTime = points.last.timestamp;
+
+    var segCursor = 0;
+    for (final r in credited) {
+      if (r.timestamp.isAfter(lastTime)) {
+        if (r.timestamp.difference(lastTime) <= creditDelayTolerance) {
+          trailing.add(r);
+        }
+        continue;
+      }
+      if (!r.timestamp.isAfter(firstTime)) {
+        if (firstTime.difference(r.timestamp) <= creditDelayTolerance) {
+          leading.add(r);
+        }
+        continue;
+      }
+      while (segCursor < segmentCount - 1 &&
+          r.timestamp.isAfter(points[segCursor + 1].timestamp)) {
+        segCursor++;
+      }
+      segRecharges[segCursor].add(r);
+    }
+
+    _reassociateBoundaryRecharges(points, segRecharges, leading, trailing);
+
     double totalCost = 0;
     double totalKwh = 0;
     double totalDays = 0;
+    double knownRechargeYuan = 0;
+    int matchedRechargeCount = 0;
     int skippedRechargeSegments = 0;
 
-    for (int i = 0; i < dailyPoints.length - 1; i++) {
-      final a = dailyPoints[i];
-      final b = dailyPoints[i + 1];
-      final dt = b.timestamp.difference(a.timestamp).inMinutes / 1440.0;
+    for (int i = 0; i < segmentCount; i++) {
+      final a = points[i];
+      final b = points[i + 1];
+      final dt = b.timestamp.difference(a.timestamp).inSeconds / 86400.0;
       if (dt <= 0) continue;
+
+      final pAvg = _segmentPrice(a, b);
+      final yuan = _sumYuan(segRecharges[i]);
       final db = a.balance - b.balance;
-      // 余额上升说明发生了充值，跳过该段不计入消耗统计
-      if (db < 0) {
+      final netKwh = db + (pAvg > 0 ? yuan / pAvg : 0.0);
+      if (netKwh < -_eps) {
         skippedRechargeSegments++;
         continue;
       }
-      final pAvg = (a.price + b.price) / 2;
-      totalCost += db * pAvg;
-      totalKwh += db;
+      final netCost = db * pAvg + yuan;
+      totalKwh += netKwh < 0 ? 0.0 : netKwh;
+      totalCost += netCost < 0 ? 0.0 : netCost;
       totalDays += dt;
+      knownRechargeYuan += yuan;
+      matchedRechargeCount += segRecharges[i].length;
     }
 
     return TrendResult(
@@ -61,46 +127,113 @@ class BalanceTrendCalculator {
       totalDays: totalDays,
       skippedRechargeSegments: skippedRechargeSegments,
       recordCount: records.length,
-      firstRecordTime: records.first.timestamp,
-      lastRecordTime: records.last.timestamp,
+      firstRecordTime: sorted.first.timestamp,
+      lastRecordTime: sorted.last.timestamp,
       currentPrice: dailyPoints.last.price,
+      knownRechargeYuan: knownRechargeYuan,
+      matchedRechargeCount: matchedRechargeCount,
     );
+  }
+
+  static void _reassociateBoundaryRecharges(
+    List<BalanceRecord> points,
+    List<List<BalanceRecharge>> segRecharges,
+    List<BalanceRecharge> leading,
+    List<BalanceRecharge> trailing,
+  ) {
+    final m = segRecharges.length;
+    for (int k = leading.length - 1;
+        k >= 0 && _netKwh(points[0], points[1], segRecharges[0]) < -_eps;
+        k--) {
+      segRecharges[0].add(leading[k]);
+    }
+    for (int k = 0;
+        k < trailing.length &&
+            _netKwh(points[m - 1], points[m], segRecharges[m - 1]) < -_eps;
+        k++) {
+      segRecharges[m - 1].add(trailing[k]);
+    }
+    // 前向顺延：下单早于采样，电表上账晚于采样
+    for (int i = 0; i < m - 1; i++) {
+      if (_netKwh(points[i + 1], points[i + 2], segRecharges[i + 1]) >= -_eps) {
+        continue;
+      }
+      final boundary = points[i + 1].timestamp;
+      final cur = segRecharges[i];
+      for (int k = cur.length - 1; k >= 0; k--) {
+        if (boundary.difference(cur[k].timestamp) > creditDelayTolerance) break;
+        final moved = cur.removeAt(k);
+        if (_netKwh(points[i], points[i + 1], cur) >= -_eps) {
+          segRecharges[i + 1].insert(0, moved);
+          if (_netKwh(points[i + 1], points[i + 2], segRecharges[i + 1]) >=
+              -_eps) {
+            break;
+          }
+        } else {
+          cur.insert(k, moved);
+        }
+      }
+    }
+    // 后向回拉：手机时钟略慢于服务端，到账已体现在前一段采样中
+    for (int i = m - 1; i >= 1; i--) {
+      if (_netKwh(points[i - 1], points[i], segRecharges[i - 1]) >= -_eps) {
+        continue;
+      }
+      final boundary = points[i].timestamp;
+      final cur = segRecharges[i];
+      for (int k = 0; k < cur.length;) {
+        if (cur[k].timestamp.difference(boundary) > creditDelayTolerance) break;
+        final moved = cur.removeAt(k);
+        if (_netKwh(points[i], points[i + 1], cur) >= -_eps) {
+          segRecharges[i - 1].add(moved);
+          if (_netKwh(points[i - 1], points[i], segRecharges[i - 1]) >= -_eps) {
+            break;
+          }
+        } else {
+          cur.insert(k, moved);
+          k++;
+        }
+      }
+    }
+  }
+
+  static double _segmentPrice(BalanceRecord a, BalanceRecord b) {
+    if (a.price > 0 && b.price > 0) return (a.price + b.price) / 2;
+    return a.price > 0 ? a.price : b.price;
+  }
+
+  static double _sumYuan(List<BalanceRecharge> list) {
+    var sum = 0.0;
+    for (final r in list) {
+      sum += r.amountYuan;
+    }
+    return sum;
+  }
+
+  static double _netKwh(
+    BalanceRecord a,
+    BalanceRecord b,
+    List<BalanceRecharge> list,
+  ) {
+    final p = _segmentPrice(a, b);
+    return (a.balance - b.balance) + (p > 0 ? _sumYuan(list) / p : 0.0);
   }
 }
 
 class TrendResult {
-  /// 日代表点序列(按时间升序),用于绘图
   final List<BalanceRecord> dailyPoints;
-
-  /// 日均电费(元/天)
   final double dailyAvgCost;
-
-  /// 日均消耗度数(度/天)
   final double dailyAvgKwh;
-
-  /// 累计消耗金额(元)
   final double totalCost;
-
-  /// 累计消耗度数(度)
   final double totalKwh;
-
-  /// 统计总天数(跳过充值段)
   final double totalDays;
-
-  /// 已识别并跳过的充值段数
   final int skippedRechargeSegments;
-
-  /// 原始记录总条数
   final int recordCount;
-
-  /// 最早一条原始记录时间
   final DateTime? firstRecordTime;
-
-  /// 最新一条原始记录时间
   final DateTime? lastRecordTime;
-
-  /// 当前单价(元/度)
   final double currentPrice;
+  final double knownRechargeYuan;
+  final int matchedRechargeCount;
 
   const TrendResult({
     required this.dailyPoints,
@@ -114,6 +247,8 @@ class TrendResult {
     required this.firstRecordTime,
     required this.lastRecordTime,
     required this.currentPrice,
+    this.knownRechargeYuan = 0,
+    this.matchedRechargeCount = 0,
   });
 
   const TrendResult.empty()
@@ -127,5 +262,7 @@ class TrendResult {
       recordCount = 0,
       firstRecordTime = null,
       lastRecordTime = null,
-      currentPrice = 0;
+      currentPrice = 0,
+      knownRechargeYuan = 0,
+      matchedRechargeCount = 0;
 }

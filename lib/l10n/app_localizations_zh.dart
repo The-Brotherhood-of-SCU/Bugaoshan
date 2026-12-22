@@ -1758,6 +1758,42 @@ class AppLocalizationsZh extends AppLocalizations {
   String get balanceTrendUnitYuanPerKwh => '元/度';
 
   @override
+  String get balanceTrendKnownRecharges => '已计入充值';
+
+  @override
+  String get balanceTrendShareSync => '寝室电费同步';
+
+  @override
+  String get balanceTrendExportGzipToggle => '使用 Gzip 压缩导出';
+
+  @override
+  String get balanceTrendExportGzipDesc => '记录较多时可缩短长度，导入自动识别';
+
+  @override
+  String get balanceTrendExportJson => '复制导出数据';
+
+  @override
+  String get balanceTrendExportJsonDesc => '含采样与充值订单号/金额（不含学号姓名）';
+
+  @override
+  String get balanceTrendImportClipboard => '从剪贴板导入';
+
+  @override
+  String get balanceTrendImportClipboardDesc => '自动识别明文 JSON 与 Gzip 压缩串并去重合并';
+
+  @override
+  String get balanceTrendClipboardEmpty => '剪贴板为空，请先复制舍友分享的数据';
+
+  @override
+  String get balanceTrendReplyExport => '回传数据';
+
+  @override
+  String get balanceTrendCopied => '已复制到剪贴板';
+
+  @override
+  String get balanceTrendImportSuccess => '导入完成';
+
+  @override
   String get balanceQuerySettings => '电费查询设置';
 
   @override
@@ -1765,7 +1801,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get autoSampleBalanceOnLoginDesc =>
-      '登录成功后若当日尚无记录，自动查询一次当前房间的电费与空调余额以完善统计信息';
+      '缴费会话就绪后若距上次记录已满 2 小时，自动查询一次当前房间的电费与空调余额以完善统计信息';
 
   @override
   String get scuLoginDisclaimerPwd => '当使用记住密码功能时，密码通过系统级加密仅存储在本机';
