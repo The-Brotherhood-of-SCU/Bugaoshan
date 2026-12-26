@@ -372,6 +372,13 @@ class CcfddlConferenceCard extends StatelessWidget {
     final ColorScheme scheme = theme.colorScheme;
     final CcfddlAcceptanceRecord? acceptance = conference.latestAcceptance;
     final double? ratePercent = acceptance?.ratePercent;
+    final place = edition?.place ?? '';
+    final date = edition?.date ?? '';
+    final hasPlace = place.isNotEmpty && place.toUpperCase() != 'TBD';
+    final venue = [
+      if (hasPlace) place,
+      if (date.isNotEmpty && date.toUpperCase() != 'TBD') date,
+    ].join(' · ');
 
     return StyledCard(
       margin: const EdgeInsets.only(bottom: AppShapes.medium),
@@ -411,15 +418,17 @@ class CcfddlConferenceCard extends StatelessWidget {
                         ],
                       ],
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      conference.description,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
+                    if (conference.description.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        conference.description,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                    ],
                   ],
                 ),
               ),
@@ -438,19 +447,21 @@ class CcfddlConferenceCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           CcfddlRankBadgesRow(conference: conference),
-          if (edition != null) ...<Widget>[
+          if (venue.isNotEmpty) ...<Widget>[
             const SizedBox(height: 10),
             Row(
               children: <Widget>[
                 Icon(
-                  Icons.place_outlined,
+                  hasPlace
+                      ? Icons.place_outlined
+                      : Icons.calendar_today_outlined,
                   size: 14,
                   color: scheme.onSurfaceVariant,
                 ),
                 const SizedBox(width: 4),
                 Expanded(
                   child: Text(
-                    '${edition!.place} · ${edition!.date}',
+                    venue,
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
@@ -462,39 +473,33 @@ class CcfddlConferenceCard extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 10),
-          Row(
+          OverflowBar(
+            alignment: MainAxisAlignment.spaceBetween,
+            spacing: 8,
+            overflowSpacing: 6,
             children: <Widget>[
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      milestone != null
-                          ? ccfddlMilestoneLabel(milestone!.kind, l10n)
-                          : l10n.ccfddlMilestoneSubmission,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    milestone != null
+                        ? ccfddlMilestoneLabel(milestone!.kind, l10n)
+                        : l10n.ccfddlMilestoneSubmission,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
                     ),
+                  ),
+                  if (milestone != null) ...[
                     const SizedBox(height: 2),
                     Text(
-                      milestone != null
-                          ? formatCcfddlMilestoneTime(
-                              milestone!,
-                              displayUtc8,
-                              l10n,
-                            )
-                          : (isTbd ? l10n.ccfddlTbd : l10n.ccfddlExpired),
+                      formatCcfddlMilestoneTime(milestone!, displayUtc8, l10n),
                       style: theme.textTheme.bodySmall?.copyWith(
                         fontWeight: FontWeight.w600,
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                     ),
                   ],
-                ),
+                ],
               ),
-              const SizedBox(width: 8),
               CcfddlCountdownBadge(
                 nowUtcListenable: nowUtcListenable,
                 milestone: milestone,

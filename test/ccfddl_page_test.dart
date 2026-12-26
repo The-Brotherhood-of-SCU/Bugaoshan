@@ -114,6 +114,31 @@ void main() {
     expect(find.text('CCF A'), findsOneWidget);
   });
 
+  testWidgets('搜索栏上下等距且与卡片对齐，清空关键词保留筛选条件', (tester) async {
+    await showPage(tester);
+    final field = find.byType(TextField);
+    final bar = tester.getRect(field);
+    final card = tester.getRect(find.byType(CcfddlConferenceCard));
+    final tabs = tester.getRect(find.byType(TabBar));
+    expect(bar.top - tabs.bottom, 12);
+    expect(card.top - bar.bottom, 12);
+    expect(bar.left, card.left);
+    expect(bar.right, card.right);
+
+    provider.setFilter(const CcfddlFilter(ccfRanks: {'A'}));
+    await tester.enterText(field, 'CVPR');
+    await tester.pumpAndSettle();
+    expect(tester.getRect(field), bar);
+    expect(
+      find.descendant(of: field, matching: find.text('1')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.pumpAndSettle();
+    expect(provider.searchQuery, isEmpty);
+    expect(provider.filter.ccfRanks, {'A'});
+  });
+
   testWidgets('点击已收藏后再进入，页签和内容都恢复到已收藏', (tester) async {
     await provider.toggleFavorite('SE/review');
     await showPage(tester);

@@ -225,53 +225,64 @@ class _CcfddlPageState extends State<CcfddlPage>
   }
 
   Widget _buildSearchAndFilterBar(AppLocalizations l10n, ColorScheme scheme) {
-    final int activeCount = _provider.filter.activeDimensionCount;
+    final activeCount = _provider.filter.activeDimensionCount;
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(AppShapes.large),
+      borderSide: BorderSide.none,
+    );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-      child: Row(
-        children: <Widget>[
-          Expanded(
-            child: TextField(
-              controller: _searchController,
-              textInputAction: TextInputAction.search,
-              onChanged: _provider.setSearchQuery,
-              decoration: InputDecoration(
-                hintText: l10n.ccfddlSearchHint,
-                isDense: true,
-                filled: true,
-                fillColor: scheme.surfaceContainerHighest.withValues(
-                  alpha: 0.5,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: TextField(
+        controller: _searchController,
+        textInputAction: TextInputAction.search,
+        textAlignVertical: TextAlignVertical.center,
+        style: Theme.of(context).textTheme.bodyMedium,
+        onChanged: _provider.setSearchQuery,
+        decoration: InputDecoration(
+          hintText: l10n.ccfddlSearchHint,
+          hintMaxLines: 1,
+          isDense: true,
+          filled: true,
+          fillColor: scheme.surfaceContainerHigh,
+          border: border,
+          focusedBorder: border.copyWith(
+            borderSide: BorderSide(color: scheme.primary),
+          ),
+          contentPadding: const EdgeInsets.symmetric(vertical: 12),
+          prefixIcon: const Icon(Icons.search_rounded, size: 22),
+          suffixIcon: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (_searchController.text.isNotEmpty)
+                IconButton(
+                  tooltip: l10n.clear,
+                  icon: const Icon(Icons.close_rounded, size: 18),
+                  onPressed: _clearSearch,
                 ),
-                prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                suffixIcon: _searchController.text.isNotEmpty
-                    ? IconButton(
-                        tooltip: l10n.clear,
-                        icon: const Icon(Icons.close_rounded, size: 18),
-                        onPressed: _clearSearch,
-                      )
-                    : null,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppShapes.large),
-                  borderSide: BorderSide.none,
-                ),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 10,
+              const SizedBox(height: 20, child: VerticalDivider(width: 1)),
+              IconButton(
+                tooltip: l10n.ccfddlFilterTitle,
+                color: activeCount > 0
+                    ? scheme.primary
+                    : scheme.onSurfaceVariant,
+                onPressed: () => unawaited(_openFilterSheet()),
+                icon: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 4,
+                  children: [
+                    const Icon(Icons.tune_rounded, size: 22),
+                    if (activeCount > 0)
+                      Badge(
+                        backgroundColor: scheme.primary,
+                        textColor: scheme.onPrimary,
+                        label: Text('$activeCount'),
+                      ),
+                  ],
                 ),
               ),
-            ),
+            ],
           ),
-          const SizedBox(width: 8),
-          Badge(
-            isLabelVisible: activeCount > 0,
-            label: Text('$activeCount'),
-            child: IconButton.filledTonal(
-              tooltip: l10n.ccfddlFilterTitle,
-              icon: const Icon(Icons.tune_rounded),
-              onPressed: () => unawaited(_openFilterSheet()),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -367,7 +378,7 @@ class _CcfddlPageState extends State<CcfddlPage>
       child: ListView.builder(
         padding: EdgeInsets.fromLTRB(
           16,
-          12,
+          0,
           16,
           HomeDockInsets.bottomOf(context) + 24,
         ),
