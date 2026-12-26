@@ -107,6 +107,69 @@ void main() {
     });
   }
 
+  group('fetchAvailableForms', () {
+    test('只读学校目录，按返回总数翻页，排除下线、外链和其他系统的同号应用', () async {
+      final pages = <String>[];
+      final client = CookieClient(
+        inner: MockClient((request) async {
+          expect(request.method, 'GET');
+          expect(request.url.path, '/api/apps/service-list');
+          final page = request.url.queryParameters['p']!;
+          pages.add(page);
+          return jsonResponse({
+            'e': '0',
+            'd': {
+              'total': '6',
+              'data': page == '1'
+                  ? [
+                      {'id': 350, 'name': '离校请假', 'type': 1, 'is_online': '2'},
+                      {'id': 337, 'name': '外链', 'type': 4},
+                      {'id': 356, 'name': '预约', 'source_type': 1, 'type': 1},
+                    ]
+                  : [
+                      {
+                        'id': '447',
+                        'name': '学生不在校请假',
+                        'type': '1',
+                        'is_online': 0,
+                      },
+                      {'id': 0, 'name': '无效', 'type': 1},
+                      {
+                        'is_folder': 1,
+                        'apps': [
+                          {'id': 357, 'name': '留校登记', 'type': 1},
+                        ],
+                      },
+                    ],
+            },
+          }, request);
+        }),
+      );
+      final (_, service) = makeService([client]);
+      expect(await service.fetchAvailableForms(), {
+        '447': '学生不在校请假',
+        '357': '留校登记',
+      });
+      expect(pages, ['1', '2']);
+    });
+
+    test('异常响应不能当作空目录', () async {
+      final client = CookieClient(
+        inner: MockClient(
+          (request) async => jsonResponse({
+            'e': 0,
+            'd': {'data': null},
+          }, request),
+        ),
+      );
+      final (_, service) = makeService([client]);
+      await expectLater(
+        service.fetchAvailableForms(),
+        throwsA(isA<ServiceException>()),
+      );
+    });
+  });
+
   group('fetchFormSchema', () {
     test('appId 参数化：请求带对应 app_id 并解析 auth/data', () async {
       final requests = <http.Request>[];
@@ -161,6 +224,22 @@ void main() {
       expect(def.currform, [1419]);
       expect(auth.getClientCalls, 2);
       expect(auth.invalidations, 1);
+    });
+
+    test('未启用的事项不触发重新登录或重试', () async {
+      final client = CookieClient(
+        inner: MockClient(
+          (request) async =>
+              jsonResponse({'e': 1, 'm': '应用未启用', 'd': []}, request),
+        ),
+      );
+      final (auth, service) = makeService([client]);
+      await expectLater(
+        service.fetchFormSchema('350'),
+        throwsA(isA<ServiceMatterDisabledException>()),
+      );
+      expect(auth.getClientCalls, 1);
+      expect(auth.invalidations, 0);
     });
 
     test('e!=0 业务错误抛 ServiceException', () async {

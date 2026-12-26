@@ -2868,6 +2868,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get serviceHallLeaveDesc => 'Submit a leave request';
 
   @override
+  String get serviceHallPreviewDesc =>
+      'Review prefilled details and apply on the university website';
+
+  @override
+  String get serviceHallPreviewHint =>
+      'Check your details and complete the application on the university website.';
+
+  @override
+  String get serviceHallOpenOfficial => 'Open university service hall';
+
+  @override
+  String get serviceHallNoForms =>
+      'No leave or check-in forms are currently available for this account.';
+
+  @override
+  String get serviceFormDisabled =>
+      'This service is currently unavailable. Return to the service hall and refresh the list.';
+
+  @override
   String get serviceHallMyAppsTitle => 'My Applications';
 
   @override

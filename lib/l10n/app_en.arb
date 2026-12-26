@@ -1638,6 +1638,31 @@
     "description": "Description of the leave matter in the service hall.",
     "type": "text"
   },
+  "serviceHallPreviewDesc": "Review prefilled details and apply on the university website",
+  "@serviceHallPreviewDesc": {
+    "description": "Description of a form handled by the university website.",
+    "type": "text"
+  },
+  "serviceHallPreviewHint": "Check your details and complete the application on the university website.",
+  "@serviceHallPreviewHint": {
+    "description": "Instructions for the read-only form preview.",
+    "type": "text"
+  },
+  "serviceHallOpenOfficial": "Open university service hall",
+  "@serviceHallOpenOfficial": {
+    "description": "Opens the selected form in the university service hall.",
+    "type": "text"
+  },
+  "serviceHallNoForms": "No leave or check-in forms are currently available for this account.",
+  "@serviceHallNoForms": {
+    "description": "Shown when the service list contains no relevant forms.",
+    "type": "text"
+  },
+  "serviceFormDisabled": "This service is currently unavailable. Return to the service hall and refresh the list.",
+  "@serviceFormDisabled": {
+    "description": "Shown when the university has disabled this service.",
+    "type": "text"
+  },
   "serviceHallMyAppsTitle": "My Applications",
   "@serviceHallMyAppsTitle": {
     "description": "Name of the my-applications matter in the service hall.",

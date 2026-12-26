@@ -1,7 +1,7 @@
 /// 办事大厅事项目录与每事项覆盖配置。
 ///
-/// [kServiceAppCatalog] 静态列出可办理事项（appId + 图标 + 文案 + overrides），
-/// 驱动 [ServiceHallPage] 列表与 [ServiceFormPage] 通用表单页。
+/// [kServiceAppCatalog] 只定义已适配的事项，实际入口由 [availableServiceApps]
+/// 按当前登录用户的学校服务目录筛选。
 ///
 /// 条件显示、动态必填、DataSource 配对、日期校验均由服务端插件配置驱动
 /// （ShowHide/DataSource resultKey/Validate，已抓包确认）；[kApp350Overrides]
@@ -38,6 +38,9 @@ class ServiceAppInfo {
   /// 事项描述（l10n）。
   final String Function(AppLocalizations) desc;
 
+  /// 未适配的表单只展示预填信息，办理交给学校页面。
+  final bool previewOnly;
+
   /// 每事项覆盖配置。
   final ServiceAppOverrides overrides;
 
@@ -52,6 +55,7 @@ class ServiceAppInfo {
     required this.icon,
     required this.title,
     required this.desc,
+    this.previewOnly = false,
     this.overrides = const ServiceAppOverrides(),
     this.fallbackSchema,
   });
@@ -256,3 +260,22 @@ final kServiceAppCatalog = <ServiceAppInfo>[
     desc: (l) => l.serviceHallStayRegisterDesc,
   ),
 ];
+
+/// 不用相似名称推断原事项 id。新事项（如 447 学生不在校请假）即使
+/// 名称包含“请假”，也可能有不同的权限、必填字段和数据源。
+List<ServiceAppInfo> availableServiceApps(Map<String, String> forms) {
+  final known = {for (final app in kServiceAppCatalog) app.appId: app};
+  return [
+    for (final entry in forms.entries)
+      if (known[entry.key] case final app?)
+        app
+      else if (entry.value.contains(RegExp('请假|离校|返校|留校')))
+        ServiceAppInfo(
+          appId: entry.key,
+          icon: Icons.assignment_outlined,
+          title: (_) => entry.value,
+          desc: (l) => l.serviceHallPreviewDesc,
+          previewOnly: true,
+        ),
+  ];
+}

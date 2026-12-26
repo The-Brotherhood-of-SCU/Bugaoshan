@@ -12,6 +12,12 @@ import 'package:bugaoshan/scu_backend/service_hall/service_auth.dart';
 import 'package:bugaoshan/utils/app_log.dart';
 import 'package:bugaoshan/utils/app_logger.dart';
 import 'package:bugaoshan/utils/constants.dart';
+import 'package:bugaoshan/utils/json_utils.dart';
+
+/// 事项可能在目录加载后关闭。此时不能再用旧的表单元数据兜底。
+class ServiceMatterDisabledException extends ServiceException {
+  const ServiceMatterDisabledException() : super('应用未启用');
+}
 
 /// 网上办事大厅 API Service（第1层）
 ///
@@ -59,6 +65,7 @@ class ServiceApiService {
 
   /// 接口路径（350 已通过抓包确认；get-formv 来自前端代码分析）。
   static const Map<String, String> paths = {
+    'serviceList': '/api/apps/service-list',
     'formStartData': '/site/form/start-data',
     'processStartInfo': '/site/process/start-info',
     'processVariables': '/site/process/variables',
@@ -139,12 +146,68 @@ class ServiceApiService {
     if (json['e']?.toString() == '10042') {
       throw const UnauthenticatedException('办事大厅会话已失效');
     }
+    if (json['e']?.toString() == '1' && json['m'] == '应用未启用') {
+      throw const ServiceMatterDisabledException();
+    }
     // 业务错误按 business 分类记录，导出运行日志可查看 e/m
     if (json['e']?.toString() != '0') {
       final msg = '业务错误 e=${json['e']} m=${json['m']} status=$statusCode';
       _log.e(_tag, msg, category: LogCategory.business);
     }
     return json;
+  }
+
+  /// 学校服务目录中的在线表单（事项 id → 名称）。只读目录，不打开各项表单。
+  /// 目录按身份和开放时间变化，不跨会话缓存。
+  Future<Map<String, String>> fetchAvailableForms() async {
+    final forms = <String, String>{};
+    var received = 0;
+    // 防止服务端分页异常时持续拉取。
+    for (var page = 1; page <= 20; page++) {
+      final json = await _request((client) async {
+        final uri = Uri.parse('$_base${paths['serviceList']}').replace(
+          queryParameters: {'p': '$page', 'page_size': '100', 'keyword': ''},
+        );
+        final resp = await client.get(uri, headers: _jsonHeaders);
+        return _decodeResponse(resp.body, resp.statusCode);
+      });
+      final data = json['d'];
+      if (json['e']?.toString() != '0' ||
+          data is! Map ||
+          data['data'] is! List) {
+        throw const ServiceException('获取办事大厅目录失败');
+      }
+      final rows = data['data'] as List;
+      for (final row in rows.whereType<Map>()) {
+        if (safeInt(row['is_online']) == 2) continue;
+        if (safeInt(row['is_folder']) == 1) {
+          final children = row['apps'];
+          if (children is List) {
+            for (final child in children.whereType<Map>()) {
+              _addForm(forms, child);
+            }
+          }
+        } else {
+          _addForm(forms, row);
+        }
+      }
+      received += rows.length;
+      if (rows.isEmpty || received >= safeInt(data['total'])) return forms;
+    }
+    throw const ServiceException('办事大厅目录分页异常');
+  }
+
+  static void _addForm(Map<String, String> forms, Map row) {
+    // 与学校目录一致，is_online=2 禁止在线办理，0 可办理。
+    // 排除外链（type=4）、预约等其他系统的同号事项。
+    if (safeInt(row['is_online']) == 2 ||
+        safeInt(row['source_type']) != 0 ||
+        safeInt(row['type']) != 1) {
+      return;
+    }
+    final id = safeInt(row['id']);
+    final name = safeString(row['name']).trim();
+    if (id > 0 && name.isNotEmpty) forms['$id'] = name;
   }
 
   /// 获取事项的表单定义（字段 key、权限、已填数据）。

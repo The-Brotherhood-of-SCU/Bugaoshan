@@ -1569,6 +1569,31 @@
     "description": "办事大厅中请假事项的描述。",
     "type": "text"
   },
+  "serviceHallPreviewDesc": "查看预填信息，前往学校页面办理",
+  "@serviceHallPreviewDesc": {
+    "description": "未适配事项的入口说明。",
+    "type": "text"
+  },
+  "serviceHallPreviewHint": "请在学校办事大厅核对信息、填写并提交申请。",
+  "@serviceHallPreviewHint": {
+    "description": "只读预览中的办理提示。",
+    "type": "text"
+  },
+  "serviceHallOpenOfficial": "前往学校办事大厅",
+  "@serviceHallOpenOfficial": {
+    "description": "打开学校办事大厅的指定事项。",
+    "type": "text"
+  },
+  "serviceHallNoForms": "当前账号暂无可办理的请假或报备事项。",
+  "@serviceHallNoForms": {
+    "description": "学校服务目录中没有相关事项时显示。",
+    "type": "text"
+  },
+  "serviceFormDisabled": "学校暂未开放该事项，请返回办事大厅刷新列表。",
+  "@serviceFormDisabled": {
+    "description": "学校明确返回应用未启用时显示。",
+    "type": "text"
+  },
   "serviceHallMyAppsTitle": "我的申请",
   "@serviceHallMyAppsTitle": {
     "description": "办事大厅中我的申请事项的名称。",

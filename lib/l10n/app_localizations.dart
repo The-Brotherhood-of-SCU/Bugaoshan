@@ -5353,6 +5353,36 @@ abstract class AppLocalizations {
   /// **'Submit a leave request'**
   String get serviceHallLeaveDesc;
 
+  /// Description of a form handled by the university website.
+  ///
+  /// In en, this message translates to:
+  /// **'Review prefilled details and apply on the university website'**
+  String get serviceHallPreviewDesc;
+
+  /// Instructions for the read-only form preview.
+  ///
+  /// In en, this message translates to:
+  /// **'Check your details and complete the application on the university website.'**
+  String get serviceHallPreviewHint;
+
+  /// Opens the selected form in the university service hall.
+  ///
+  /// In en, this message translates to:
+  /// **'Open university service hall'**
+  String get serviceHallOpenOfficial;
+
+  /// Shown when the service list contains no relevant forms.
+  ///
+  /// In en, this message translates to:
+  /// **'No leave or check-in forms are currently available for this account.'**
+  String get serviceHallNoForms;
+
+  /// Shown when the university has disabled this service.
+  ///
+  /// In en, this message translates to:
+  /// **'This service is currently unavailable. Return to the service hall and refresh the list.'**
+  String get serviceFormDisabled;
+
   /// Name of the my-applications matter in the service hall.
   ///
   /// In en, this message translates to:

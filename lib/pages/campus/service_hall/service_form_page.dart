@@ -10,11 +10,10 @@ import 'package:bugaoshan/injection/injector.dart';
 import 'package:bugaoshan/l10n/app_localizations.dart';
 import 'package:bugaoshan/providers/scu_auth_provider.dart';
 import 'package:bugaoshan/scu_backend/service_hall/service_api_service.dart';
-import 'package:bugaoshan/scu_backend/service_hall/service_form_models.dart';
 import 'package:bugaoshan/scu_backend/service_hall/service_plugin_models.dart';
 import 'package:bugaoshan/scu_backend/core/scu_exceptions.dart';
-import 'package:bugaoshan/scu_backend/service_hall/service_auth.dart';
 import 'package:bugaoshan/utils/app_log.dart';
+import 'package:bugaoshan/utils/open_link.dart';
 import 'package:bugaoshan/widgets/common/login_required_widget.dart';
 import 'package:bugaoshan/widgets/common/service_region_picker.dart';
 import 'package:bugaoshan/widgets/common/styled_card.dart';
@@ -32,27 +31,46 @@ import 'package:bugaoshan/utils/system_insets.dart';
 /// 2. `start-info` 提供 bpmn_id 与 form 列表（form_id/version_id，不含插件）；
 /// 3. `get-formv?bpmn_id&id=<currform>` 提供字段插件定义（标签/类型/选项/
 ///    排序/DataSource 配置/ShowHide 显隐规则/Validate 校验规则）；
-/// 4. 任一环节失败 → [ServiceAppInfo.fallbackSchema]（仅 350）→
-///    失败封闭（错误 + 重试，绝不渲染猜测的表单）。
+/// 4. 未启用的事项直接提示。仅 350 在 start-data 成功、插件不可用时
+///    允许使用备用定义。未适配的事项只展示学校预填信息。
 ///
 /// 提交流程：校验（[ServiceFormController.validate]）→ 逐 File 字段上传
 /// 附件 → 组装 `form_data`（[ServiceFormController.buildFormData]，日志仅记录
 /// 字段数量）→ `POST /site/apps/launch`。
-class ServiceFormPage extends StatefulWidget {
-  static const String _tag = 'ServiceFormPage';
-
+class ServiceFormPage extends StatelessWidget {
   final ServiceAppInfo app;
 
   const ServiceFormPage({super.key, required this.app});
 
   @override
-  State<ServiceFormPage> createState() => _ServiceFormPageState();
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final auth = getIt<ScuAuthProvider>();
+    return Scaffold(
+      appBar: AppBar(title: Text(app.title(l10n))),
+      body: ListenableBuilder(
+        listenable: auth,
+        builder: (context, _) => auth.isLoggedIn
+            ? _SignedInForm(app: app)
+            : const LoginRequiredWidget(),
+      ),
+    );
+  }
 }
 
-class _ServiceFormPageState extends State<ServiceFormPage> {
-  /// 与外层Widget 同名常量，避免每处日志重复写字符串字面量。
-  static const String _tag = ServiceFormPage._tag;
+/// 登出时销毁整张表单，预填信息和在途响应不能跨账号复用。
+class _SignedInForm extends StatefulWidget {
+  final ServiceAppInfo app;
+  const _SignedInForm({required this.app});
 
+  @override
+  State<_SignedInForm> createState() => _ServiceFormPageState();
+}
+
+class _ServiceFormPageState extends State<_SignedInForm> {
+  static const String _tag = 'ServiceFormPage';
+
+  bool _disabled = false;
   ServiceFormSchema? _schema;
   ServiceFormController? _controller;
   bool _schemaLoading = false;
@@ -72,44 +90,20 @@ class _ServiceFormPageState extends State<ServiceFormPage> {
   @override
   void initState() {
     super.initState();
-    getIt<ScuAuthProvider>().addListener(_onAuthChanged);
-    getIt<ServiceAuth>().addListener(_onServiceAuthChanged);
-    // 省市区数据有本地 asset 兜底，无需登录即可加载。
-    unawaited(_loadRegions());
-    if (getIt<ScuAuthProvider>().isLoggedIn) {
-      unawaited(_loadSchema());
-    }
-  }
-
-  @override
-  void dispose() {
-    getIt<ScuAuthProvider>().removeListener(_onAuthChanged);
-    getIt<ServiceAuth>().removeListener(_onServiceAuthChanged);
-    super.dispose();
-  }
-
-  void _onAuthChanged() {
-    // 已加载过 schema 就不重复加载——重建 controller 会清空用户已填内容
-    if (getIt<ScuAuthProvider>().isLoggedIn && _schema == null) {
-      unawaited(_loadSchema());
-    }
-    if (mounted) setState(() {});
-  }
-
-  void _onServiceAuthChanged() {
-    if (getIt<ServiceAuth>().isReady && _schema == null) {
-      // SSO 就绪后加载表单（initState 时可能还没就绪，导致信息空白）
-      unawaited(_loadSchema());
-    }
-    if (mounted) setState(() {});
+    unawaited(_loadSchema());
   }
 
   /// 加载表单 schema（start-data + start-info → build → fallback 链）。
   Future<void> _loadSchema() async {
     if (!getIt<ScuAuthProvider>().isLoggedIn) return;
     if (_schemaLoading) return;
-    setState(() => _schemaLoading = true);
+    setState(() {
+      _schemaLoading = true;
+      _disabled = false;
+    });
     try {
+      _starterDepartId = await _loadStarterDepartId();
+      if (!mounted) return;
       final schema = await _fetchSchema();
       if (!mounted) return;
       setState(() {
@@ -119,40 +113,38 @@ class _ServiceFormPageState extends State<ServiceFormPage> {
           overrides: widget.app.overrides,
         );
       });
-      // schema 就绪后取各 DataSource 值（不阻塞渲染；
-      // starterDepartId 已在 _fetchSchema 中先行请求）
-      unawaited(_loadDataSources());
+      if (!widget.app.previewOnly) {
+        unawaited(_loadDataSources());
+        if (schema.editablePlugins.any(
+          (p) => p.type == ServiceFieldType.region,
+        )) {
+          unawaited(_loadRegions());
+        }
+      }
+    } on ServiceMatterDisabledException catch (e) {
+      AppLog.w(_tag, 'appId=${widget.app.appId} 事项未开放', error: e);
+      _disabled = true;
     } catch (e, logStackTrace) {
-      AppLog.e(_tag, '_loadSchema 失败', error: e, stackTrace: logStackTrace);
+      AppLog.e(
+        _tag,
+        'appId=${widget.app.appId} 加载表单失败',
+        error: e,
+        stackTrace: logStackTrace,
+      );
     } finally {
       if (mounted) setState(() => _schemaLoading = false);
     }
   }
 
-  /// schema 获取链（与前端一致）：start-data ∥ start-info（bpmn_id + form
-  /// 列表）→ get-formv（currform 的插件）→ 每事项 fallbackSchema。
-  ///
-  /// start-data 与 start-info 都只依赖 appId、互不输出了对方需要的值，
-  /// 并行发起省一次串行 RTT；仅 get-formv 必须等两者结果（currform + bpmn_id）。
+  /// 预填、插件和取数请求使用同一发起人部门。
   Future<ServiceFormSchema> _fetchSchema() async {
     final api = getIt<ServiceApiService>();
     final appId = widget.app.appId;
-    final startDataFuture = api.fetchFormSchema(appId);
-    final startInfoFuture = api.fetchStartInfo(appId);
-
-    // start-data 是 auth/data 的唯一来源，必须成功。
-    final ServiceFormDefinition startData;
-    try {
-      startData = await startDataFuture;
-    } catch (e) {
-      AppLog.w(_tag, '实时表单定义不可用，尝试备用定义', error: e);
-      // start-info 的结果已无人消费，吞掉避免悬空的 unhandled error
-      startInfoFuture.ignore();
-      rethrow;
-    }
-
-    // 先取发起人部门 id（get-formv 与 data-source 请求都带它）
-    unawaited(_loadStarterDepartId());
+    final dept = _starterDepartId ?? ServiceApiService.kDefaultStarterDepartId;
+    // start-info 若先失败，或 start-data 失败提前退出，也要立即接住异常。
+    // ignore 不改变原 Future 的结果，下面的 await 仍会拿到异常。
+    final startInfoFuture = api.fetchStartInfo(appId)..ignore();
+    final startData = await api.fetchFormSchema(appId, starterDepartId: dept);
 
     try {
       final startInfoD = await startInfoFuture;
@@ -167,32 +159,38 @@ class _ServiceFormPageState extends State<ServiceFormPage> {
       final formvD = await api.fetchFormPlugins(
         bpmnId: bpmnId,
         formId: formId,
-        starterDepartId:
-            _starterDepartId ?? ServiceApiService.kDefaultStarterDepartId,
+        starterDepartId: dept,
       );
       return ServiceFormSchema.build(
         appId: appId,
         formvD: formvD,
         startData: startData,
       );
+    } on ServiceMatterDisabledException {
+      rethrow;
+    } on UnauthenticatedException {
+      rethrow;
     } catch (e, logStackTrace) {
       AppLog.e(_tag, '_fetchSchema 失败', error: e, stackTrace: logStackTrace);
     }
     final fallback = widget.app.fallbackSchema;
-    if (fallback != null) {
+    if (fallback != null &&
+        startData.currform.firstOrNull?.toString() == '1419') {
       AppLog.w(_tag, 'appId=$appId 实时表单定义不可用，使用硬编码 fallback schema');
       return fallback(startData);
     }
     throw StateError('appId=$appId 无可用表单定义');
   }
 
-  Future<void> _loadStarterDepartId() async {
+  Future<String?> _loadStarterDepartId() async {
     try {
-      final id = await getIt<ServiceApiService>().fetchStarterDepartId(
+      return await getIt<ServiceApiService>().fetchStarterDepartId(
         widget.app.appId,
       );
-      if (!mounted || id == null) return;
-      setState(() => _starterDepartId = id);
+    } on ServiceMatterDisabledException {
+      rethrow;
+    } on UnauthenticatedException {
+      rethrow;
     } catch (e, logStackTrace) {
       AppLog.e(
         _tag,
@@ -200,6 +198,7 @@ class _ServiceFormPageState extends State<ServiceFormPage> {
         error: e,
         stackTrace: logStackTrace,
       );
+      return null;
     }
   }
 
@@ -268,7 +267,7 @@ class _ServiceFormPageState extends State<ServiceFormPage> {
   Future<void> _submit() async {
     final l10n = AppLocalizations.of(context)!;
     final controller = _controller;
-    if (controller == null) return;
+    if (controller == null || widget.app.previewOnly) return;
 
     // 校验：动态必填 + 服务端 Validate 规则 + 每事项附加校验
     final issue = controller.validate();
@@ -372,18 +371,29 @@ class _ServiceFormPageState extends State<ServiceFormPage> {
     );
   }
 
+  Future<void> _openOfficial() async {
+    final uri = Uri.https('service.scu.edu.cn', '/v2/matter/start', {
+      'id': widget.app.appId,
+    });
+    try {
+      if (await openUri(uri)) return;
+    } catch (e, stackTrace) {
+      AppLog.e(_tag, '打开学校办事大厅失败', error: e, stackTrace: stackTrace);
+    }
+    if (mounted) {
+      _showSnack(AppLocalizations.of(context)!.operationFailed, isError: true);
+    }
+  }
+
+  Widget _officialButton(AppLocalizations l10n) => FilledButton.icon(
+    onPressed: _openOfficial,
+    icon: const Icon(Icons.open_in_new),
+    label: Text(l10n.serviceHallOpenOfficial),
+  );
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return Scaffold(
-      appBar: AppBar(title: Text(widget.app.title(l10n))),
-      body: !getIt<ScuAuthProvider>().isLoggedIn
-          ? const LoginRequiredWidget()
-          : _buildBody(l10n),
-    );
-  }
-
-  Widget _buildBody(AppLocalizations l10n) {
     final schema = _schema;
     final controller = _controller;
     if (_schemaLoading && schema == null) {
@@ -391,6 +401,18 @@ class _ServiceFormPageState extends State<ServiceFormPage> {
     }
     if (schema == null || controller == null) {
       return _errorState(l10n);
+    }
+    if (widget.app.previewOnly) {
+      return ListView(
+        padding: withSystemBottomInset(context, const EdgeInsets.all(16)),
+        children: [
+          _buildInfoCard(l10n),
+          const SizedBox(height: 16),
+          Text(l10n.serviceHallPreviewHint),
+          const SizedBox(height: 16),
+          _officialButton(l10n),
+        ],
+      );
     }
     return ListView(
       padding: withSystemBottomInset(context, EdgeInsets.all(16)),
@@ -433,13 +455,22 @@ class _ServiceFormPageState extends State<ServiceFormPage> {
           ),
           const SizedBox(height: 12),
           Text(
-            l10n.serviceFormSchemaFailed,
+            _disabled ? l10n.serviceFormDisabled : l10n.serviceFormSchemaFailed,
+            textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
               color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
           ),
           const SizedBox(height: 12),
-          FilledButton.tonal(onPressed: _loadSchema, child: Text(l10n.retry)),
+          if (_disabled)
+            FilledButton.tonal(
+              onPressed: () => Navigator.maybePop(context),
+              child: Text(l10n.back),
+            )
+          else ...[
+            FilledButton.tonal(onPressed: _loadSchema, child: Text(l10n.retry)),
+            if (widget.app.previewOnly) _officialButton(l10n),
+          ],
         ],
       ),
     );
@@ -463,7 +494,7 @@ class _ServiceFormPageState extends State<ServiceFormPage> {
     // setplugin 分发型 DataSource 不在信息卡展示（其效果经目标字段呈现，
     // 如 337 的年级）；单值型（辅导员）正常展示
     final dsPlugins = schema.dataSourcePlugins.where(
-      (p) => p.dataSource?.isSetPlugin != true,
+      (p) => !widget.app.previewOnly && p.dataSource?.isSetPlugin != true,
     );
     if (infoPlugins.isEmpty && dsPlugins.isEmpty) {
       return const SizedBox.shrink();

@@ -2771,6 +2771,21 @@ class AppLocalizationsZh extends AppLocalizations {
   String get serviceHallLeaveDesc => '提交离校请假申请';
 
   @override
+  String get serviceHallPreviewDesc => '查看预填信息，前往学校页面办理';
+
+  @override
+  String get serviceHallPreviewHint => '请在学校办事大厅核对信息、填写并提交申请。';
+
+  @override
+  String get serviceHallOpenOfficial => '前往学校办事大厅';
+
+  @override
+  String get serviceHallNoForms => '当前账号暂无可办理的请假或报备事项。';
+
+  @override
+  String get serviceFormDisabled => '学校暂未开放该事项，请返回办事大厅刷新列表。';
+
+  @override
   String get serviceHallMyAppsTitle => '我的申请';
 
   @override
