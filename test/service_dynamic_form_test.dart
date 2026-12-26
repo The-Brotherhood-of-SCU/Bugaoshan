@@ -342,4 +342,144 @@ void main() {
       isFalse,
     );
   });
+
+  test('未知表达式即使处于短路分支也只能预览，带逻辑运算符的字面量照常识别', () {
+    for (final expression in [
+      'true || unsupported()',
+      'false && unsupported()',
+      '{p_Input_1}==unsupported()',
+      "false || {p_Input_1}.includes('x') && unsupported()",
+    ]) {
+      final c = _controller({
+        'Input_1': _plugin('dInput'),
+        'ShowHide_2': _plugin('dShowHide', {
+          'conditions': [
+            {'expression': expression},
+          ],
+          'controls': [_action(0, 'Input_1', false)],
+        }),
+        'Validate_3': _plugin('dValidate', {'type': 2, 'rule': expression}),
+      });
+      expect(
+        c.schema.unsupportedKeys,
+        containsAll(['ShowHide_2', 'Validate_3']),
+      );
+      expect(c.schema.supportsNativeForm, isFalse);
+    }
+    expect(
+      evalServiceShowHideExpression(
+        "false || {p_Input_1}=='甲 || 乙 && 丙' && true",
+        (_) => '甲 || 乙 && 丙',
+      ),
+      isTrue,
+    );
+    expect(
+      evalServiceShowHideExpression('true || false && false', (_) => null),
+      isTrue,
+    );
+  });
+
+  test('整批回填后按最终显隐清空，清空值继续影响下一条规则', () {
+    final c = _controller(
+      {
+        'Input_1': _plugin('dInput'),
+        'Input_2': _plugin('dInput'),
+        'Input_3': _plugin('dInput'),
+        'ShowHide_4': _plugin('dShowHide', {
+          'conditions': [
+            {'expression': "{p_Input_1}=='隐藏'"},
+            {'expression': "{p_Input_2}==''"},
+          ],
+          'controls': [
+            _action(0, 'Input_2', false),
+            _action(1, 'Input_3', false),
+          ],
+        }),
+      },
+      data: {'Input_1': '显示', 'Input_2': '甲', 'Input_3': '乙'},
+    );
+    expect(c.values['Input_3'], '乙');
+    expect(c.setValue('Input_1', '隐藏'), {'Input_1', 'Input_2', 'Input_3'});
+    expect(c.values.keys, ['Input_1']);
+    expect(c.isFieldVisible(c.schema.pluginByKey('Input_3')!), isFalse);
+    expect(c.buildFormFields()['Input_3'], '');
+    c.resetToPrefill();
+    expect(c.isFieldVisible(c.schema.pluginByKey('Input_3')!), isTrue);
+    expect(c.values['Input_3'], '乙');
+    expect(() => c.values['Input_1'] = '绕过规则', throwsUnsupportedError);
+  });
+
+  test('多选、地区、日期和国家在填值和回填之间使用相同的类型，选项更新保留有效选择', () {
+    final c = _controller({
+      'SelectV2_1': _plugin('dSelectV2', {'isMultiple': true}),
+      'Region_2': _plugin('dRegion'),
+      'Calendar_3': _plugin('dCalendar', {'datetype': 'date'}),
+      'CountryV2_4': _plugin('dCountryV2'),
+      'DataSource_5': _plugin('dDataSource', {
+        'sourceid': 5,
+        'resultKey': 'setplugin',
+        'mapConfig': {
+          'SelectV2_1': {'key': 'choices'},
+          'Region_2': {'key': 'region'},
+          'Calendar_3': {'key': 'date'},
+          'CountryV2_4': {'key': 'country'},
+        },
+      }),
+      'DataSource_6': _plugin('dDataSource', {
+        'sourceid': 6,
+        'resultKey': 'SelectV2_1',
+        'targetColumn': 2,
+      }),
+    });
+    c.applyDataSourceValue(c.schema.pluginByKey('DataSource_5')!, {
+      'choices': [
+        {'value': 1},
+        {'value': 2},
+      ],
+      'region': {'details': '地址'},
+      'date': '2026-02-28T16:00:00.000Z',
+      'country': [
+        {'id': '036', 'name': '澳大利亚'},
+      ],
+    });
+    final choices = c.values['SelectV2_1'] as Set<String>;
+    expect(choices, {'1', '2'});
+    expect(() => choices.add('3'), throwsUnsupportedError);
+    expect((c.values['Region_2'] as ServiceRegionSelection).details, '地址');
+    expect(c.values['Calendar_3'], DateTime(2026, 3));
+    expect((c.values['CountryV2_4'] as ServiceCountry).id, '036');
+    c.applyDataSourceValue(c.schema.pluginByKey('DataSource_6')!, [
+      {'id': 2, 'label': '乙'},
+    ]);
+    expect(c.values['SelectV2_1'], {'2'});
+    expect(c.buildFormFields()['SelectV2_1'], [
+      {'value': '2', 'name': '乙'},
+    ]);
+  });
+
+  test('显隐规则清空单值取数的目标后，配对的数据源也不会残留在提交体', () {
+    final c = _controller({
+      'Input_1': _plugin('dInput'),
+      'Input_2': _plugin('dInput'),
+      'DataSource_3': _plugin('dDataSource', {
+        'sourceid': 3,
+        'resultKey': 'Input_2',
+      }),
+      'ShowHide_4': _plugin('dShowHide', {
+        'conditions': [
+          {'expression': "{p_Input_1}=='隐藏'"},
+        ],
+        'controls': [_action(0, 'Input_2', false)],
+      }),
+    });
+    final source = c.schema.pluginByKey('DataSource_3')!;
+    c.applyDataSourceValue(source, '示例');
+    expect(c.buildFormFields()['DataSource_3'], {'list': '示例'});
+    c.setValue('Input_1', '隐藏');
+    c.applyDataSourceValue(source, '延迟回填');
+    expect(
+      c.buildFormFields().keys,
+      unorderedEquals(['Input_1', 'ShowHide_4']),
+    );
+  });
 }

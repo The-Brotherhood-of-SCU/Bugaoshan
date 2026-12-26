@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:bugaoshan/injection/injector.dart';
 import 'package:bugaoshan/l10n/app_localizations.dart';
+import 'package:bugaoshan/models/student_type.dart';
 import 'package:bugaoshan/pages/campus/service_hall/my_applications_page.dart';
 import 'package:bugaoshan/pages/campus/service_hall/service_form_page.dart';
 import 'package:bugaoshan/pages/campus_page/list_card.dart';
+import 'package:bugaoshan/providers/app_config_provider.dart';
 import 'package:bugaoshan/providers/scu_auth_provider.dart';
 import 'package:bugaoshan/scu_backend/service_hall/service_api_service.dart';
 import 'package:bugaoshan/utils/app_log.dart';
@@ -23,12 +25,16 @@ class ServiceHallPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final auth = getIt<ScuAuthProvider>();
+    final studentType = getIt<AppConfigProvider>().studentType;
     return Scaffold(
       appBar: AppBar(title: Text(l10n.serviceHallTitle)),
       body: ListenableBuilder(
-        listenable: auth,
+        listenable: Listenable.merge([auth, studentType]),
         builder: (context, _) => auth.isLoggedIn
-            ? const _ServiceList()
+            ? _ServiceList(
+                key: ValueKey(studentType.value),
+                studentType: studentType.value,
+              )
             : const LoginRequiredWidget(),
       ),
     );
@@ -36,7 +42,9 @@ class ServiceHallPage extends StatelessWidget {
 }
 
 class _ServiceList extends StatefulWidget {
-  const _ServiceList();
+  const _ServiceList({super.key, required this.studentType});
+
+  final StudentType studentType;
 
   @override
   State<_ServiceList> createState() => _ServiceListState();
@@ -57,7 +65,9 @@ class _ServiceListState extends State<_ServiceList> {
     if (_loading) return;
     setState(() => _loading = true);
     try {
-      final forms = await getIt<ServiceApiService>().fetchFormCatalog();
+      final forms = await getIt<ServiceApiService>().fetchFormCatalog(
+        studentType: widget.studentType,
+      );
       if (mounted) _catalog = forms;
     } catch (e, stackTrace) {
       AppLog.e(_tag, '加载办事大厅目录失败', error: e, stackTrace: stackTrace);

@@ -211,7 +211,7 @@ class ServiceCalendarField extends StatelessWidget {
               : null,
         ),
         trailing: const Icon(Icons.chevron_right),
-        contentPadding: EdgeInsets.zero,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12),
         onTap: () async {
           final picked = await showDatePicker(
             context: context,
@@ -249,7 +249,7 @@ class ServiceCalendarField extends StatelessWidget {
   }
 }
 
-/// 单行文本字段（Input）。内部持有 controller，通过 [onChanged] 上报。
+/// 单行和多行文本共用输入状态。只在外部回填时更新控制器，保留输入法组合区和光标。
 class ServiceInputField extends StatefulWidget {
   final ServiceFormPlugin plugin;
   final String initialValue;
@@ -278,62 +278,15 @@ class _ServiceInputFieldState extends State<ServiceInputField> {
   }
 
   @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return CardSection(
-      title: widget.plugin.label,
-      requiredMark: widget.isRequired,
-      icon: Icon(iconForServiceFieldType(widget.plugin.type)),
-      child: TextField(
-        controller: _controller,
-        maxLength: widget.plugin.maxLength > 0 ? widget.plugin.maxLength : null,
-        keyboardType: switch (widget.plugin.component) {
-          'dIntegerInput' || 'dNumericInput' => TextInputType.number,
-          'dPhoneNumber' => TextInputType.phone,
-          _ => TextInputType.text,
-        },
-        decoration: InputDecoration(
-          hintText: widget.plugin.hint,
-          border: const OutlineInputBorder(),
-          isDense: true,
-        ),
-        onChanged: widget.onChanged,
-      ),
-    );
-  }
-}
-
-/// 多行文本字段（MultiInput）。
-class ServiceMultiInputField extends StatefulWidget {
-  final ServiceFormPlugin plugin;
-  final String initialValue;
-  final bool isRequired;
-  final ValueChanged<String> onChanged;
-
-  const ServiceMultiInputField({
-    super.key,
-    required this.plugin,
-    this.initialValue = '',
-    required this.isRequired,
-    required this.onChanged,
-  });
-
-  @override
-  State<ServiceMultiInputField> createState() => _ServiceMultiInputFieldState();
-}
-
-class _ServiceMultiInputFieldState extends State<ServiceMultiInputField> {
-  late final TextEditingController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = TextEditingController(text: widget.initialValue);
+  void didUpdateWidget(ServiceInputField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final value = widget.initialValue;
+    if (_controller.text != value) {
+      _controller.value = TextEditingValue(
+        text: value,
+        selection: TextSelection.collapsed(offset: value.length),
+      );
+    }
   }
 
   @override
@@ -344,17 +297,26 @@ class _ServiceMultiInputFieldState extends State<ServiceMultiInputField> {
 
   @override
   Widget build(BuildContext context) {
+    final multiline = widget.plugin.type == ServiceFieldType.multiInput;
     return CardSection(
       title: widget.plugin.label,
       requiredMark: widget.isRequired,
       icon: Icon(iconForServiceFieldType(widget.plugin.type)),
       child: TextField(
         controller: _controller,
-        maxLines: 3,
+        maxLines: multiline ? 3 : 1,
         maxLength: widget.plugin.maxLength > 0 ? widget.plugin.maxLength : null,
+        keyboardType: multiline
+            ? TextInputType.multiline
+            : switch (widget.plugin.component) {
+                'dIntegerInput' || 'dNumericInput' => TextInputType.number,
+                'dPhoneNumber' => TextInputType.phone,
+                _ => TextInputType.text,
+              },
         decoration: InputDecoration(
           hintText: widget.plugin.hint,
           border: const OutlineInputBorder(),
+          isDense: !multiline,
         ),
         onChanged: widget.onChanged,
       ),

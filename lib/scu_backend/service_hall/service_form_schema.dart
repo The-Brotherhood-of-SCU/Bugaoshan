@@ -22,15 +22,20 @@ class ServiceFormSchema {
   /// 字段 key → 服务端预填值（学号/姓名等）。
   final Map<String, dynamic> data;
 
-  const ServiceFormSchema({
+  ServiceFormSchema({
     this.name = '',
     required this.appId,
     required this.formId,
     this.formVersionId = '',
-    required this.plugins,
-    required this.auth,
-    required this.data,
-  });
+    required List<ServiceFormPlugin> plugins,
+    required Map<String, String> auth,
+    required Map<String, dynamic> data,
+  }) : plugins = List.unmodifiable(plugins),
+       auth = Map.unmodifiable(auth),
+       data = Map.unmodifiable(data);
+
+  late final _byKey = {for (final p in plugins) p.key: p};
+  late final sourceGraph = ServiceSourceGraph(dataSourcePlugins);
 
   /// 占位类型：不渲染、提交时按规则给 `''` 或 `[]`（复现已验证的 350 行为：
   /// Variate_75/ShowHide_44/ShowHide_83/Validate_86 提交 `''`，
@@ -136,12 +141,7 @@ class ServiceFormSchema {
   bool get isRenderable => editablePlugins.isNotEmpty;
 
   /// 按 key 查插件。
-  ServiceFormPlugin? pluginByKey(String key) {
-    for (final p in plugins) {
-      if (p.key == key) return p;
-    }
-    return null;
-  }
+  ServiceFormPlugin? pluginByKey(String key) => _byKey[key];
 
   /// 从 get-formv 的 `d` 字段与 start-data 的 [ServiceFormDefinition] 合并
   /// 构建 schema。

@@ -22,7 +22,7 @@ library;
 
 import 'dart:convert';
 
-import 'package:bugaoshan/utils/json_utils.dart';
+import 'package:bugaoshan/utils/json_values.dart';
 import 'package:bugaoshan/scu_backend/service_hall/service_field_type.dart';
 import 'package:bugaoshan/scu_backend/service_hall/service_form_fields.dart'
     show ServiceFieldOption;
@@ -36,10 +36,12 @@ export 'package:bugaoshan/scu_backend/service_hall/service_showhide_rule.dart'
         ServiceShowHideCondition,
         ServiceShowHideControl,
         ServiceShowHideRule,
-        evalServiceShowHideExpression;
+        evalServiceShowHideExpression,
+        parseServiceDateTime;
 
 part 'service_field_constraints.dart';
 part 'service_form_schema.dart';
+part 'service_source_graph.dart';
 
 /// DataSource 字段的取数配置（`POST /site/data-source/detail`）。
 ///
@@ -137,15 +139,6 @@ String? _firstString(Map<dynamic, dynamic> map, List<String> keys) {
   return null;
 }
 
-// 拆分前与 service_showhide_rule.dart 共享同一个私有 helper；两边是
-// 各自 library 的同名私有副本，修改时务必同步。
-int _toInt(dynamic v, {int fallback = 0}) {
-  if (v is int) return v;
-  if (v is double) return v.toInt();
-  if (v is String) return int.tryParse(v) ?? fallback;
-  return fallback;
-}
-
 /// 单个表单字段（插件）。
 class ServiceFormPlugin {
   /// 字段 key（如 Radio_30）。
@@ -179,6 +172,9 @@ class ServiceFormPlugin {
   /// Validate 插件的日期顺序校验（type == validate 且 rule 匹配时非空）。
   final ServiceDateOrderRule? dateOrderRule;
 
+  /// 普通 Validate.type=2 规则。解析失败时仅允许预览。
+  final ServicePredicate? validationPredicate;
+
   /// ShowHide 插件的显隐规则（type == showHide 且解析成功时非空）。
   final ServiceShowHideRule? showHideRule;
 
@@ -197,6 +193,7 @@ class ServiceFormPlugin {
     this.component = '',
     this.dataSource,
     this.dateOrderRule,
+    this.validationPredicate,
     this.showHideRule,
     this.raw = const {},
   });
@@ -249,7 +246,7 @@ class ServiceFormPlugin {
         _firstString(data, const ['label', 'title', 'name']) ??
         '';
 
-    final sort = _toInt(json['sort'] ?? data['sort']);
+    final sort = safeInt(json['sort'] ?? data['sort']);
 
     final options = _parseOptions(data);
 
@@ -257,7 +254,7 @@ class ServiceFormPlugin {
 
     // maxNum 可能是数字（350 File_71: 0）或字符串（357 Ximage_64: "100"）；
     // 0/非法 → 默认 3。注意不要用 limitval（那是 Region 的层级深度）。
-    final maxCount = _toInt(data['maxNum'] ?? data['maxCount'], fallback: 0);
+    final maxCount = safeInt(data['maxNum'] ?? data['maxCount'], fallback: 0);
 
     ServiceDataSourceRef? dsRef;
     if (type == ServiceFieldType.dataSource) {
@@ -309,6 +306,12 @@ class ServiceFormPlugin {
           key.toLowerCase().startsWith('ximage_'),
       dataSource: dsRef,
       dateOrderRule: dateOrderRule,
+      validationPredicate:
+          type == ServiceFieldType.validate &&
+              dateOrderRule == null &&
+              safeInt(data['type']) == 2
+          ? compileServiceExpression(safeString(data['rule']))
+          : null,
       showHideRule: showHideRule,
       raw: data,
     );

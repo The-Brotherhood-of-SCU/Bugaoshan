@@ -1,6 +1,8 @@
 import 'package:bugaoshan/injection/injector.dart';
 import 'package:bugaoshan/l10n/app_localizations.dart';
+import 'package:bugaoshan/models/student_type.dart';
 import 'package:bugaoshan/pages/campus/service_hall/service_hall_page.dart';
+import 'package:bugaoshan/providers/app_config_provider.dart';
 import 'package:bugaoshan/providers/scu_auth_provider.dart';
 import 'package:bugaoshan/scu_backend/core/scu_exceptions.dart';
 import 'package:bugaoshan/scu_backend/service_hall/service_api_service.dart';
@@ -30,7 +32,8 @@ class _Api implements ServiceApiService {
   Map<String, String> unavailable = {};
   bool catalogError = false;
   bool disabled = false;
-  int catalogCalls = 0;
+  final catalogTypes = <StudentType>[];
+  int get catalogCalls => catalogTypes.length;
   Map<String, dynamic>? submitted;
   @override
   Future<void> submitMatter(
@@ -70,8 +73,10 @@ class _Api implements ServiceApiService {
   final unexpected = <Symbol>[];
 
   @override
-  Future<List<ServiceAppInfo>> fetchFormCatalog() async {
-    catalogCalls++;
+  Future<List<ServiceAppInfo>> fetchFormCatalog({
+    StudentType studentType = StudentType.undergraduate,
+  }) async {
+    catalogTypes.add(studentType);
     if (catalogError) throw const ServiceException('offline');
     return [
       for (final entry in forms.entries)
@@ -131,11 +136,12 @@ class _Api implements ServiceApiService {
       return ServiceFormDefinition(
         currform: [1514],
         auth: {
+          'Input_157': 'front_readonly',
           'CountryV2_192': 'require',
           'Region_105': 'writable',
           'ShowHide_197': 'writable',
         },
-        data: {},
+        data: {'Input_157': '示例老师'},
       );
     }
     final preview = appId == '999';
@@ -205,6 +211,7 @@ class _Api implements ServiceApiService {
       return {
         'id': formId,
         'plugins': {
+          'Input_157': {'description': '辅导员姓名'},
           'CountryV2_192': {
             'description': '国家',
             'attr': {
@@ -278,6 +285,9 @@ void main() {
     await getIt.reset();
     api = _Api();
     auth = _Auth();
+    getIt.registerSingleton<AppConfigProvider>(
+      AppConfigProvider(await SharedPreferences.getInstance()),
+    );
     getIt.registerSingleton<ServiceApiService>(api);
     getIt.registerSingleton<ScuAuthProvider>(auth);
   });
@@ -310,6 +320,9 @@ void main() {
     }
 
     await tap('学生不在校请假');
+    expect(find.text('辅导员'), findsOneWidget);
+    expect(find.text('辅导员姓名'), findsNothing);
+    expect(find.text('示例老师'), findsOneWidget);
     expect(find.text(l.serviceHallOpenOfficial), findsNothing);
     expect(find.text(l.regionProvince), findsNothing);
     await tap(l.serviceFormSelectHint);
@@ -324,6 +337,7 @@ void main() {
     expect(find.byType(TextField), findsNothing);
     await tap(l.leaveSubmit);
     expect(api.requests.last, 'mock submit 447 123');
+    expect(api.submitted!['1514']['Input_157'], '示例老师');
     expect(api.submitted!['1514']['CountryV2_192'], [
       {'id': 156, 'name': '中国'},
     ]);
@@ -483,6 +497,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(l.serviceHallUnavailable), findsNothing);
     expect(find.text('暑期项目报名'), findsNothing);
+  });
+
+  testWidgets('切换学生类型立即更新目录，下拉刷新继续使用当前类型', (tester) async {
+    await openHall(tester);
+    expect(api.catalogTypes, [StudentType.undergraduate]);
+    api.forms = {'711': '研究生事项'};
+    getIt<AppConfigProvider>().studentType.value = StudentType.graduate;
+    await tester.pumpAndSettle();
+    expect(find.text('学生不在校请假'), findsNothing);
+    expect(find.text('研究生事项'), findsOneWidget);
+    await tester.drag(find.byType(ListView), const Offset(0, 400));
+    await tester.pumpAndSettle();
+    expect(api.catalogTypes, [
+      StudentType.undergraduate,
+      StudentType.graduate,
+      StudentType.graduate,
+    ]);
   });
 
   testWidgets('目录失败可重试，空目录仍有我的申请，重新登录后重新读取目录', (tester) async {

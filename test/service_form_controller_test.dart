@@ -135,19 +135,19 @@ void main() {
   group('buildFormData 复现 350 已验证提交体', () {
     test('完整填写（事由=其它）逐字段相等', () {
       final c = makeController();
-      c.values['Radio_30'] = '3';
-      c.values['Radio_67'] = '7';
-      c.values['MultiInput_40'] = '参加婚礼';
-      c.values['Calendar_25'] = DateTime(2026, 8, 12);
-      c.values['Calendar_26'] = DateTime(2026, 8, 20);
-      c.values['Region_80'] = chengduRegion();
-      c.values['File_71'] = <ServiceAttachment>[
+      c.setValue('Radio_30', '3');
+      c.setValue('Radio_67', '7');
+      c.setValue('MultiInput_40', '参加婚礼');
+      c.setValue('Calendar_25', DateTime(2026, 8, 12));
+      c.setValue('Calendar_26', DateTime(2026, 8, 20));
+      c.setValue('Region_80', chengduRegion());
+      c.setValue('File_71', <ServiceAttachment>[
         const ServiceAttachment(
           name: '图片1.png',
           url: 'https://service.scu.edu.cn/site/attach/auth-download?file_id=1774464',
           id: '1774464',
         ),
-      ];
+      ]);
       // 辅导员取数（单值模式：本字段 + resultKey 配对 Input_84）
       c.applyDataSourceValue(c.schema.pluginByKey('DataSource_85')!, '张美成');
 
@@ -202,11 +202,11 @@ void main() {
 
     test('事由=回家(6)时 MultiInput_40 隐藏并提交空串', () {
       final c = makeController();
-      c.values['Radio_30'] = '1';
-      c.values['Radio_67'] = '6';
-      c.values['Calendar_25'] = DateTime(2026, 8, 12);
-      c.values['Calendar_26'] = DateTime(2026, 8, 20);
-      c.values['Region_80'] = chengduRegion();
+      c.setValue('Radio_30', '1');
+      c.setValue('Radio_67', '6');
+      c.setValue('Calendar_25', DateTime(2026, 8, 12));
+      c.setValue('Calendar_26', DateTime(2026, 8, 20));
+      c.setValue('Region_80', chengduRegion());
       c.applyDataSourceValue(c.schema.pluginByKey('DataSource_85')!, '张美成');
 
       final detail = c.schema.pluginByKey('MultiInput_40')!;
@@ -218,11 +218,11 @@ void main() {
 
     test('辅导员取数为空时省略 Input_84 / DataSource_85（已验证行为）', () {
       final c = makeController();
-      c.values['Radio_30'] = '3';
-      c.values['Radio_67'] = '6';
-      c.values['Calendar_25'] = DateTime(2026, 8, 12);
-      c.values['Calendar_26'] = DateTime(2026, 8, 20);
-      c.values['Region_80'] = chengduRegion();
+      c.setValue('Radio_30', '3');
+      c.setValue('Radio_67', '6');
+      c.setValue('Calendar_25', DateTime(2026, 8, 12));
+      c.setValue('Calendar_26', DateTime(2026, 8, 20));
+      c.setValue('Region_80', chengduRegion());
 
       final fields = c.buildFormData()['1419']!;
       expect(fields.containsKey('Input_84'), isFalse);
@@ -231,11 +231,11 @@ void main() {
 
     test('File_71 无附件时恒提交空数组', () {
       final c = makeController();
-      c.values['Radio_30'] = '3';
-      c.values['Radio_67'] = '6';
-      c.values['Calendar_25'] = DateTime(2026, 8, 12);
-      c.values['Calendar_26'] = DateTime(2026, 8, 20);
-      c.values['Region_80'] = chengduRegion();
+      c.setValue('Radio_30', '3');
+      c.setValue('Radio_67', '6');
+      c.setValue('Calendar_25', DateTime(2026, 8, 12));
+      c.setValue('Calendar_26', DateTime(2026, 8, 20));
+      c.setValue('Region_80', chengduRegion());
 
       final fields = c.buildFormData()['1419']!;
       expect(fields['File_71'], isA<List>());
@@ -247,10 +247,10 @@ void main() {
     test('Radio_67=7 → MultiInput_40 显示且必填；=6 → 隐藏非必填', () {
       final c = makeController();
       final detail = c.schema.pluginByKey('MultiInput_40')!;
-      c.values['Radio_67'] = '7';
+      c.setValue('Radio_67', '7');
       expect(c.isFieldVisible(detail), isTrue);
       expect(c.isFieldRequired('MultiInput_40'), isTrue);
-      c.values['Radio_67'] = '6';
+      c.setValue('Radio_67', '6');
       expect(c.isFieldVisible(detail), isFalse);
       expect(c.isFieldRequired('MultiInput_40'), isFalse);
     });
@@ -273,14 +273,14 @@ void main() {
 
     test('全部必填填写后通过', () {
       final c = makeController();
-      c.values.addAll(validValues());
+      c.setValues(validValues());
       expect(c.validate(), isNull);
     });
 
     test('缺少必填 Radio 返回 required 问题', () {
       final c = makeController();
-      c.values.addAll(validValues());
-      c.values.remove('Radio_30');
+      c.setValues(validValues());
+      c.setValue('Radio_30', null);
       final issue = c.validate();
       expect(issue, isNotNull);
       expect(issue!.kind, ServiceValidationKind.required);
@@ -289,15 +289,15 @@ void main() {
 
     test('缺少必填 Region 返回 required 问题', () {
       final c = makeController();
-      c.values.addAll(validValues());
-      c.values.remove('Region_80');
+      c.setValues(validValues());
+      c.setValue('Region_80', null);
       expect(c.validate()!.fieldKey, 'Region_80');
     });
 
     test('事由=其它(7)时其它事由为空 → 动态必填拦截', () {
       final c = makeController();
-      c.values.addAll(validValues());
-      c.values['Radio_67'] = '7';
+      c.setValues(validValues());
+      c.setValue('Radio_67', '7');
       final issue = c.validate();
       expect(issue, isNotNull);
       expect(issue!.kind, ServiceValidationKind.required);
@@ -306,8 +306,8 @@ void main() {
 
     test('返校时间早于离校时间触发服务端日期顺序校验', () {
       final c = makeController();
-      c.values.addAll(validValues());
-      c.values['Calendar_26'] = DateTime(2026, 8, 10);
+      c.setValues(validValues());
+      c.setValue('Calendar_26', DateTime(2026, 8, 10));
       final issue = c.validate();
       expect(issue, isNotNull);
       expect(issue!.kind, ServiceValidationKind.custom);
@@ -316,7 +316,7 @@ void main() {
 
     test('隐藏字段不阻塞提交', () {
       final c = makeController();
-      c.values.addAll(validValues());
+      c.setValues(validValues());
       // Radio_67=6 → MultiInput_40 隐藏
       expect(c.validate(), isNull);
     });
@@ -338,7 +338,7 @@ void main() {
       });
       final schema = _leaveSchema(startData);
       final c = ServiceFormController(schema);
-      c.values['Radio_30'] = '2';
+      c.setValue('Radio_30', '2');
       final fields = c.buildFormData()['1419']!;
       expect(fields['Conversion_99'], isA<List>());
       expect(fields['Variate_98'], '');

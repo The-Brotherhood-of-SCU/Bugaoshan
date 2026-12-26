@@ -3,7 +3,10 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:bugaoshan/injection/injector.dart';
+import 'package:bugaoshan/models/student_type.dart';
 import 'package:bugaoshan/scu_backend/core/api_request.dart';
+import 'package:bugaoshan/scu_backend/service_hall/service_form_fields.dart'
+    show ServiceAttachment;
 import 'package:bugaoshan/scu_backend/service_hall/service_form_models.dart';
 import 'package:bugaoshan/scu_backend/service_hall/service_plugin_models.dart';
 import 'package:bugaoshan/scu_backend/core/cookie_client.dart';
@@ -14,7 +17,11 @@ import 'package:bugaoshan/utils/app_logger.dart';
 import 'package:bugaoshan/utils/constants.dart';
 import 'package:bugaoshan/utils/json_utils.dart';
 
+export 'package:bugaoshan/scu_backend/service_hall/service_form_fields.dart'
+    show ServiceAttachment;
+
 part 'service_api_models.dart';
+part 'service_form_loader.dart';
 
 /// 事项可能在目录加载后关闭。此时不能再用旧的表单元数据兜底。
 class ServiceMatterDisabledException extends ServiceException {
@@ -145,16 +152,38 @@ class ServiceApiService {
     return json;
   }
 
-  /// 返回本次学校目录中的动态表单及其开放状态，不逐个请求表单。
-  /// 目录按身份和开放时间变化，不跨会话缓存。
-  Future<List<ServiceAppInfo>> fetchFormCatalog() async {
+  /// 与网页「服务角色」筛选一致。identity 仅筛选目录，不代表账号有申请权限。
+  Future<List<ServiceAppInfo>> fetchFormCatalog({
+    StudentType studentType = StudentType.undergraduate,
+  }) async {
+    // 学校 /api/apps/get-departs 的 identity 列表将硕士和博士分开。
+    final identities = switch (studentType) {
+      StudentType.undergraduate => const ['42'],
+      StudentType.graduate => const ['431', '432'],
+    };
+    final catalogs = await Future.wait(identities.map(_fetchRoleCatalog));
+    final forms = <String, ServiceAppInfo>{};
+    for (final catalog in catalogs) {
+      for (final form in catalog) {
+        if (forms[form.appId]?.available != true) forms[form.appId] = form;
+      }
+    }
+    return forms.values.toList(growable: false);
+  }
+
+  Future<List<ServiceAppInfo>> _fetchRoleCatalog(String identity) async {
     final forms = <String, ServiceAppInfo>{};
     var received = 0;
     // 防止服务端分页异常时持续拉取。
     for (var page = 1; page <= 20; page++) {
       final json = await _request((client) async {
         final uri = Uri.parse('$_base${paths['serviceList']}').replace(
-          queryParameters: {'p': '$page', 'page_size': '100', 'keyword': ''},
+          queryParameters: {
+            'p': '$page',
+            'page_size': '100',
+            'keyword': '',
+            'identity': identity,
+          },
         );
         final resp = await client.get(uri, headers: _jsonHeaders);
         return _decodeResponse(resp.body, resp.statusCode);

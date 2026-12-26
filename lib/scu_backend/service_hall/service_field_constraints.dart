@@ -91,6 +91,7 @@ extension ServiceFieldConstraints on ServiceFormPlugin {
     isImageUpload: isImageUpload,
     dataSource: dataSource,
     dateOrderRule: dateOrderRule,
+    validationPredicate: validationPredicate,
     showHideRule: showHideRule,
     raw: raw,
   );
@@ -166,6 +167,7 @@ extension ServiceFormSupport on ServiceFormSchema {
         yield key;
       }
     }
+    yield* sourceGraph.blockedKeys;
     final optionTargets = {
       for (final source in dataSourcePlugins)
         for (final key in source.targetFields)
@@ -182,29 +184,18 @@ extension ServiceFormSupport on ServiceFormSchema {
       if (p.type == ServiceFieldType.showHide) {
         final rule = p.showHideRule;
         if (rule == null ||
-            rule.conditions.any(
-              (condition) =>
-                  evalServiceShowHideExpression(
-                    condition.expression,
-                    (_) => DateTime(2000),
-                  ) ==
-                  null,
-            )) {
+            rule.conditions.any((condition) => condition.predicate == null)) {
           yield p.key;
         }
       }
       if (p.type == ServiceFieldType.validate && p.dateOrderRule == null) {
         final type = safeInt(p.raw['type']);
-        if (type == 1 &&
-            !serviceValidators.containsKey(safeInt(p.raw['method']))) {
-          yield p.key;
-        }
-        if (type == 2 &&
-            evalServiceShowHideExpression(
-                  safeString(p.raw['rule']),
-                  (_) => DateTime(2000),
-                ) ==
-                null) {
+        final supported = switch (type) {
+          1 => serviceValidators.containsKey(safeInt(p.raw['method'])),
+          2 => p.validationPredicate != null,
+          _ => false,
+        };
+        if (!supported) {
           yield p.key;
         }
       }

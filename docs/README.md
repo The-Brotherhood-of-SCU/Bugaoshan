@@ -12,6 +12,7 @@
 |---|---|---|
 | [认证架构](architecture/authentication.md) | SCU 根认证、子系统认证、重试、会话隔离和 DI | 当前实现 |
 | [运行日志](architecture/logging.md) | 认证与业务分类、错误覆盖、脱敏和导出 | 当前实现 |
+| [办事大厅动态表单](architecture/service-hall-forms.md) | 表单加载、字段规则、联动取数、预览与提交边界 | 当前实现 |
 | [通知 WebView 架构](architecture/notice-webview.md) | 三类通知来源、JS bridge、附件下载和平台边界 | 当前实现 |
 | [Linux 分发架构](architecture/linux-distribution.md) | 本地构建、网页视图边界、Flatpak、AUR 和 Debian 状态 | 当前实现 |
 | [HarmonyOS 构建隔离](../ohos/README.md) | 标准 Flutter / CPF 双入口、独立依赖锁、共享源码与平台适配器 | 当前实现，CPF HAP 构建已验证 |

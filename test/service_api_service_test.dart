@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:bugaoshan/injection/injector.dart';
+import 'package:bugaoshan/models/student_type.dart';
 import 'package:bugaoshan/scu_backend/service_hall/service_api_service.dart';
 import 'package:bugaoshan/scu_backend/service_hall/service_plugin_models.dart';
 import 'package:bugaoshan/scu_backend/core/cookie_client.dart';
@@ -114,6 +115,7 @@ void main() {
         inner: MockClient((request) async {
           expect(request.method, 'GET');
           expect(request.url.path, '/api/apps/service-list');
+          expect(request.url.queryParameters['identity'], '42');
           final page = request.url.queryParameters['p']!;
           pages.add(page);
           return jsonResponse({
@@ -185,6 +187,46 @@ void main() {
         (appId: '580', title: '下学期登记', available: false),
       ]);
       expect(pages, ['1', '2']);
+    });
+
+    test('研究生模式按硕士和博士角色分别查询，重复事项保留可在线办理的入口', () async {
+      final identities = <String>[];
+      final client = CookieClient(
+        inner: MockClient((request) async {
+          final identity = request.url.queryParameters['identity']!;
+          identities.add(identity);
+          final masters = identity == '431';
+          return jsonResponse({
+            'e': 0,
+            'd': {
+              'total': 2,
+              'data': [
+                {
+                  'id': masters ? 1 : 2,
+                  'name': masters ? '硕士事项' : '博士事项',
+                  'type': 1,
+                },
+                {
+                  'id': 3,
+                  'name': '共同事项',
+                  'type': 1,
+                  'is_online': masters ? 2 : 0,
+                },
+              ],
+            },
+          }, request);
+        }),
+      );
+      final (_, service) = makeService([client]);
+      final catalog = await service.fetchFormCatalog(
+        studentType: StudentType.graduate,
+      );
+      expect(identities, unorderedEquals(['431', '432']));
+      expect(catalog, [
+        (appId: '1', title: '硕士事项', available: true),
+        (appId: '3', title: '共同事项', available: true),
+        (appId: '2', title: '博士事项', available: true),
+      ]);
     });
 
     test('异常响应不能当作空目录', () async {

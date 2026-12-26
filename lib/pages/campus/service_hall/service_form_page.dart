@@ -1,8 +1,6 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -11,7 +9,6 @@ import 'package:bugaoshan/l10n/app_localizations.dart';
 import 'package:bugaoshan/providers/scu_auth_provider.dart';
 import 'package:bugaoshan/scu_backend/service_hall/service_api_service.dart';
 import 'package:bugaoshan/scu_backend/service_hall/service_plugin_models.dart';
-import 'package:bugaoshan/scu_backend/core/scu_exceptions.dart';
 import 'package:bugaoshan/utils/app_log.dart';
 import 'package:bugaoshan/utils/open_link.dart';
 import 'package:bugaoshan/widgets/common/login_required_widget.dart';
@@ -19,6 +16,7 @@ import 'package:bugaoshan/widgets/common/service_region_picker.dart';
 import 'package:bugaoshan/widgets/common/styled_card.dart';
 import 'package:bugaoshan/pages/campus/service_hall/service_field_widgets.dart';
 import 'package:bugaoshan/pages/campus/service_hall/service_form_controller.dart';
+import 'package:bugaoshan/pages/campus/service_hall/service_form_session.dart';
 import 'package:bugaoshan/utils/system_insets.dart';
 
 part 'service_country_field.dart';
@@ -27,18 +25,8 @@ part 'service_form_content.dart';
 
 /// 办事大厅通用动态表单页。
 ///
-/// 字段结构由服务端驱动（与前端发起页加载顺序一致，被动抓包确认；
-/// 其中 1、2 互不依赖，本实现并行发起）：
-/// 1. `start-data` 提供字段权限（require/writable/readable/front_readonly/
-///    hidden/forbidden）与预填值；
-/// 2. `start-info` 提供 bpmn_id 与 form 列表（form_id/version_id，不含插件）；
-/// 3. `get-formv?bpmn_id&id=<currform>` 提供字段插件定义（标签/类型/选项/
-///    排序/DataSource 配置/ShowHide 显隐规则/Validate 校验规则）；
-/// 4. 根据实际组件与规则判断能否原生编辑，不按事项编号套用旧表单。
-///
-/// 提交流程：校验（[ServiceFormController.validate]）→ 逐 File 字段上传
-/// 附件 → 组装 `form_data`（[ServiceFormController.buildFormData]，日志仅记录
-/// 字段数量）→ `POST /site/apps/launch`。
+/// [ServiceFormLoader] 合并发起权限与各张表单定义。所有表单均支持时才创建
+/// 编辑会话 [ServiceFormSession]，其余事项可预览已识别内容并打开学校网页。
 class ServiceFormPage extends StatelessWidget {
   final ServiceAppInfo app;
   final VoidCallback? onDisabled;
@@ -99,10 +87,13 @@ class _ServiceFormPageState extends State<_SignedInForm> {
       _unsupported = false;
     });
     try {
-      _starterDepartId =
-          await getIt<ServiceApiService>().fetchStarterDepartId(appId) ?? '';
+      final api = getIt<ServiceApiService>();
+      _starterDepartId = await api.fetchStarterDepartId(appId) ?? '';
       if (!mounted) return;
-      final schemas = await _fetchSchemas();
+      final schemas = await api.fetchActiveForms(
+        appId,
+        starterDepartId: _starterDepartId,
+      );
       if (!mounted) return;
       _unsupported = schemas.any((schema) => !schema.supportsNativeForm);
       _controllers = schemas.map(ServiceFormController.new).toList();
@@ -124,49 +115,6 @@ class _ServiceFormPageState extends State<_SignedInForm> {
     } finally {
       if (mounted) setState(() => _schemaLoading = false);
     }
-  }
-
-  /// 预填、插件和取数请求使用同一发起人部门。
-  Future<List<ServiceFormSchema>> _fetchSchemas() async {
-    final api = getIt<ServiceApiService>();
-    final appId = widget.app.appId;
-    // start-info 若先失败，或 start-data 失败提前退出，也要立即接住异常。
-    // ignore 不改变原 Future 的结果，下面的 await 仍会拿到异常。
-    final startInfoFuture = api.fetchStartInfo(appId)..ignore();
-    final startData = await api.fetchFormSchema(
-      appId,
-      starterDepartId: _starterDepartId,
-    );
-
-    final startInfo = await startInfoFuture;
-    final bpmnId = startInfo['bpmn_id']?.toString() ?? '';
-    if (startData.currform.isEmpty) throw UnsupportedError('没有可办理表单');
-    final definitions = [startData, ...startData.additionalForms];
-    if (definitions.length != startData.currform.length ||
-        startData.currform.map((id) => id.toString()).toSet().length !=
-            definitions.length) {
-      throw const FormatException('表单编号重复或缺少定义');
-    }
-    return Future.wait(
-      definitions.map((definition) async {
-        final formId = definition.currform.first.toString();
-        if (bpmnId.isEmpty || formId.isEmpty || definition.auth.isEmpty) {
-          throw const FormatException('缺少流程、表单编号或字段权限');
-        }
-        final formvD = await api.fetchFormPlugins(
-          bpmnId: bpmnId,
-          formId: formId,
-          starterDepartId: _starterDepartId,
-        );
-        final schema = ServiceFormSchema.build(
-          appId: appId,
-          formvD: formvD,
-          startData: definition,
-        );
-        if (schema.formId != formId) throw const FormatException('表单编号不匹配');
-        return schema;
-      }),
-    );
   }
 
   Future<void> _openOfficial() async {

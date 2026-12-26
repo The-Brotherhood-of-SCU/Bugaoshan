@@ -58,7 +58,7 @@ class _ServiceInfoCard extends StatelessWidget {
           SizedBox(
             width: 64,
             child: Text(
-              label,
+              label.trim() == '辅导员姓名' ? '辅导员' : label,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
@@ -263,12 +263,6 @@ class _ServiceFormField extends StatelessWidget {
         addLabel: p.isImageUpload
             ? l10n.leaveAttachmentAdd
             : l10n.serviceFormAddFile,
-        onChanged: onChanged,
-      ),
-      ServiceFieldType.multiInput => ServiceMultiInputField(
-        plugin: p,
-        initialValue: controller.values[p.key]?.toString() ?? '',
-        isRequired: required,
         onChanged: onChanged,
       ),
       _ => ServiceInputField(
