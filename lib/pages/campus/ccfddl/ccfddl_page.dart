@@ -27,6 +27,7 @@ class _CcfddlPageState extends State<CcfddlPage>
     with SingleTickerProviderStateMixin {
   final CcfddlProvider _provider = getIt<CcfddlProvider>();
   late final TabController _tabController;
+  late final PageController _pageController;
   late final TextEditingController _searchController;
   late final ValueNotifier<DateTime> _nowUtcNotifier;
   late final AppLifecycleListener _lifecycleListener;
@@ -35,7 +36,14 @@ class _CcfddlPageState extends State<CcfddlPage>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    const tabCount = 3;
+    final initialTab = _provider.service.loadLastTab(tabCount);
+    _tabController = TabController(
+      length: tabCount,
+      initialIndex: initialTab,
+      vsync: this,
+    )..addListener(_rememberTab);
+    _pageController = PageController(initialPage: initialTab, keepPage: false);
     _searchController = TextEditingController(text: _provider.searchQuery);
     _nowUtcNotifier = ValueNotifier<DateTime>(widget.now().toUtc());
     _startCountdownTimer();
@@ -46,6 +54,10 @@ class _CcfddlPageState extends State<CcfddlPage>
       onPause: _stopCountdownTimer,
     );
     unawaited(_provider.ensureLoaded());
+  }
+
+  void _rememberTab() {
+    unawaited(_provider.service.saveLastTab(_tabController.index));
   }
 
   void _startCountdownTimer() {
@@ -70,6 +82,7 @@ class _CcfddlPageState extends State<CcfddlPage>
     _lifecycleListener.dispose();
     _nowUtcNotifier.dispose();
     _searchController.dispose();
+    _pageController.dispose();
     _tabController.dispose();
     super.dispose();
   }
@@ -149,10 +162,18 @@ class _CcfddlPageState extends State<CcfddlPage>
       builder: (BuildContext context, Widget? child) {
         return Scaffold(
           appBar: AppBar(
-            title: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(l10n.ccfddlTitle, maxLines: 1),
+            title: LayoutBuilder(
+              builder: (context, constraints) => FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  constraints.maxWidth < 112
+                      ? l10n.dockLabelCcfddl
+                      : l10n.ccfddlTitle,
+                  semanticsLabel: l10n.ccfddlTitle,
+                  maxLines: 1,
+                ),
+              ),
             ),
             actions: <Widget>[
               CcfddlTimezoneChip(
@@ -295,6 +316,7 @@ class _CcfddlPageState extends State<CcfddlPage>
     final canReset =
         _provider.filter.isActive || _provider.searchQuery.isNotEmpty;
     return SwipePageView(
+      controller: _pageController,
       tabController: _tabController,
       keepPagesAlive: true,
       children: [

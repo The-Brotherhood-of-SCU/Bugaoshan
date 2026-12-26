@@ -87,26 +87,76 @@ class CcfddlTimezoneChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final AppLocalizations l10n = AppLocalizations.of(context)!;
-    final ColorScheme scheme = Theme.of(context).colorScheme;
+    final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 200);
+    const thumbSize = 24.0;
+    // 两种文案共用一段宽度，切换时不挤动标题和其他操作。
+    final labelWidth = (MediaQuery.textScalerOf(context).scale(12) * 4).clamp(
+      48.0,
+      68.0,
+    );
+    final label = displayUtc8 ? 'UTC+8' : l10n.ccfddlTimezoneOrigShort;
+    final thumb = AnimatedAlign(
+      duration: duration,
+      curve: AppCurves.ease,
+      alignment: displayUtc8 ? Alignment.centerRight : Alignment.centerLeft,
+      child: CircleAvatar(
+        radius: thumbSize / 2,
+        backgroundColor: scheme.primary,
+        child: Icon(
+          displayUtc8 ? Icons.schedule_rounded : Icons.language_rounded,
+          size: 16,
+          color: scheme.onPrimary,
+        ),
+      ),
+    );
+    final caption = AnimatedSwitcher(
+      duration: duration,
+      switchInCurve: const Interval(0.5, 1),
+      switchOutCurve: const Interval(0.5, 1),
+      child: Align(
+        key: ValueKey(displayUtc8),
+        alignment: displayUtc8 ? Alignment.centerLeft : Alignment.centerRight,
+        child: SizedBox(
+          width: labelWidth,
+          child: FittedBox(fit: BoxFit.scaleDown, child: Text(label)),
+        ),
+      ),
+    );
+
     return Padding(
-      padding: const EdgeInsets.only(right: 2),
+      padding: const EdgeInsets.only(right: 4),
       child: Tooltip(
         message: displayUtc8
             ? l10n.ccfddlTimezoneUtc8
             : l10n.ccfddlTimezoneOriginal,
-        child: ActionChip(
-          visualDensity: VisualDensity.compact,
-          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          labelPadding: const EdgeInsets.only(left: 2, right: 4),
-          avatar: Icon(Icons.schedule_rounded, size: 15, color: scheme.primary),
-          label: Text(
-            displayUtc8 ? 'UTC+8' : l10n.ccfddlTimezoneOrigShort,
-            style: Theme.of(context).textTheme.labelSmall
-                ?.copyWith(fontWeight: FontWeight.w700, color: scheme.primary),
-          ),
+        child: FilledButton.tonal(
           onPressed: onToggle,
+          style: FilledButton.styleFrom(
+            backgroundColor: displayUtc8
+                ? scheme.primaryContainer
+                : scheme.surfaceContainerHighest,
+            foregroundColor: displayUtc8
+                ? scheme.onPrimaryContainer
+                : scheme.onSurfaceVariant,
+            textStyle: theme.textTheme.labelMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+            minimumSize: Size.zero,
+            padding: const EdgeInsets.all(4),
+            visualDensity: VisualDensity.standard,
+            tapTargetSize: MaterialTapTargetSize.padded,
+            animationDuration: duration,
+          ),
+          child: SizedBox(
+            width: labelWidth + thumbSize,
+            height: thumbSize,
+            child: Stack(children: [caption, thumb]),
+          ),
         ),
       ),
     );

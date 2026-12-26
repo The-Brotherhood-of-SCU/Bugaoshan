@@ -114,6 +114,69 @@ void main() {
     expect(find.text('CCF A'), findsOneWidget);
   });
 
+  testWidgets('点击已收藏后再进入，页签和内容都恢复到已收藏', (tester) async {
+    await provider.toggleFavorite('SE/review');
+    await showPage(tester);
+    await tester.tap(find.text('已收藏'));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await showPage(tester);
+
+    expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 2);
+    expect(find.text('REVIEW'), findsOneWidget);
+    expect(find.text('CVPR'), findsNothing);
+  });
+
+  testWidgets('冷启动恢复收藏页，滑动切换后记住全部会议', (tester) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(CcfddlService.lastTabKey, 2);
+    await showPage(tester, deferLoad: true);
+    expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 2);
+    service.gate!.complete();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('暂无收藏会议'), findsOneWidget);
+
+    await tester.fling(find.byType(PageView), const Offset(260, 0), 800);
+    await tester.pumpAndSettle();
+    expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 1);
+    expect(prefs.getInt(CcfddlService.lastTabKey), 1);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await showPage(tester);
+    expect(find.text('CVPR'), findsOneWidget);
+    expect(find.text('REVIEW'), findsOneWidget);
+  });
+
+  testWidgets('保存的页签越界时回到即将截稿', (tester) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(CcfddlService.lastTabKey, 3);
+    await showPage(tester);
+    expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 0);
+    expect(find.text('摘要截稿'), findsOneWidget);
+  });
+
+  testWidgets('时区切换不挤动工具栏，列表和详情同步显示', (tester) async {
+    await showPage(tester);
+    final chip = find.byType(CcfddlTimezoneChip);
+    final bounds = tester.getRect(chip);
+    expect(find.text('UTC+8'), findsOneWidget);
+    expect(find.byIcon(Icons.schedule_rounded), findsOneWidget);
+
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(chip), bounds);
+    expect(find.text('原时区'), findsOneWidget);
+    expect(find.byIcon(Icons.language_rounded), findsOneWidget);
+    expect(find.text('2027-11-08 23:59:59 (UTC)'), findsOneWidget);
+
+    await tester.tap(find.text('CVPR'));
+    await tester.pumpAndSettle();
+    expect(find.text('原时区'), findsOneWidget);
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+    expect(find.text('UTC+8'), findsOneWidget);
+    expect(provider.displayUtc8, isTrue);
+  });
+
   testWidgets('详情默认选择卡片上的届次，并保留手动切换的年份', (tester) async {
     await showPage(tester);
     expect(find.text('2028'), findsOneWidget);

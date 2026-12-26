@@ -17,7 +17,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// CCFDDL 学术会议截止日期数据与日历导出服务。
 ///
 /// 通过 GitHub 或官网读取目录和录用率。原始 JSON 只在应用支持目录缓存，
-/// SharedPreferences 记录上次更新时间、收藏和时区偏好。
+/// SharedPreferences 记录上次更新时间、收藏、时区偏好和上次选中的页签。
 class CcfddlService {
   static const String _tag = 'CcfddlService';
 
@@ -34,6 +34,7 @@ class CcfddlService {
   static const String cacheTimestampKey = 'ccfddl_cached_timestamp_ms';
   static const String favoritesKey = 'ccfddl_favorite_keys';
   static const String displayUtc8Key = 'ccfddl_display_utc8';
+  static const String lastTabKey = 'ccfddl_last_tab';
 
   static const String _confCacheFileName = 'allconf.json';
   static const String _accCacheFileName = 'allacc.json';
@@ -85,6 +86,20 @@ class CcfddlService {
 
   Future<void> saveDisplayUtc8(bool value) async {
     await _prefs.setBool(displayUtc8Key, value);
+  }
+
+  int loadLastTab(int tabCount) => switch (_prefs.get(lastTabKey)) {
+    int index when index >= 0 && index < tabCount => index,
+    _ => 0,
+  };
+
+  Future<void> saveLastTab(int index) async {
+    if (_prefs.get(lastTabKey) == index) return;
+    try {
+      await _prefs.setInt(lastTabKey, index);
+    } catch (error, stackTrace) {
+      AppLog.e(_tag, '保存会议页签失败', error: error, stackTrace: stackTrace);
+    }
   }
 
   /// 异步读取本地文件缓存并在后台 Isolate 解码（无网络开销，不卡主线程）。
