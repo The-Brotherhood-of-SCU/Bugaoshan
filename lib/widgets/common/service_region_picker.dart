@@ -117,19 +117,51 @@ class ServiceRegionSelection {
     this.details = '',
   });
 
+  factory ServiceRegionSelection.fromFormData(Map data) {
+    ServiceRegionNode? node(String key) {
+      final row = data[key];
+      if (row is! Map<String, dynamic> || (row['value'] ?? '') == '') {
+        return null;
+      }
+      return ServiceRegionNode.fromJson(row);
+    }
+
+    return ServiceRegionSelection(
+      province: node('province'),
+      city: node('city'),
+      area: node('area'),
+      details: data['details']?.toString() ?? '',
+    );
+  }
+
   bool get isEmpty =>
       province == null && city == null && area == null && details.isEmpty;
 
+  /// 服务器的 limitval 限制选择层级。直辖市的区在字典中直接属于省级节点。
+  bool isComplete(int depth) {
+    final p = province;
+    if (p == null) return false;
+    if (depth >= 2 && p.hasChildren) {
+      if (depth == 2 || !p.isMunicipality) {
+        if (city == null) return false;
+        if (depth >= 3 && city!.hasChildren && area == null) return false;
+      } else if (area == null) {
+        return false;
+      }
+    }
+    return depth < 4 || details.trim().isNotEmpty;
+  }
+
   /// 组装成办事大厅 Region_80 的提交结构。
-  Map<String, dynamic> toRegionData() {
+  Map<String, dynamic> toRegionData({int depth = 4}) {
     final p = province?.label ?? '';
-    final c = city?.label ?? '';
-    final a = area?.label ?? '';
-    final d = details.trim();
+    final c = depth >= 2 ? city?.label ?? '' : '';
+    final a = depth >= 3 ? area?.label ?? '' : '';
+    final d = depth == 4 ? details.trim() : '';
     return {
       'province': {'label': p, 'value': province?.value ?? ''},
-      'city': {'label': c, 'value': city?.value ?? ''},
-      'area': {'label': a, 'value': area?.value ?? ''},
+      'city': {'label': c, 'value': depth >= 2 ? city?.value ?? '' : ''},
+      'area': {'label': a, 'value': depth >= 3 ? area?.value ?? '' : ''},
       'details': d,
       'address': [
         if (p.isNotEmpty) p,
@@ -186,12 +218,16 @@ class ServiceRegionPicker extends StatefulWidget {
     this.initial,
     this.onChanged,
     this.labels = const ServiceRegionLabels(),
+    this.depth = 4,
   });
 
   final List<ServiceRegionNode> provinces;
   final ServiceRegionSelection? initial;
   final ValueChanged<ServiceRegionSelection>? onChanged;
   final ServiceRegionLabels labels;
+
+  /// limitval=2 只取前两级。直辖市的区是第二级，按网页规则填入 city。
+  final int depth;
 
   @override
   State<ServiceRegionPicker> createState() => _ServiceRegionPickerState();
@@ -257,21 +293,27 @@ class _ServiceRegionPickerState extends State<ServiceRegionPicker> {
   /// 是否需要显示"市"列：普通省（省有 children 且非直辖市）。
   bool get _needsCity {
     final p = _province;
-    return p != null && p.hasChildren && !_isMunicipality;
+    return widget.depth >= 2 &&
+        p != null &&
+        p.hasChildren &&
+        (widget.depth == 2 || !_isMunicipality);
   }
 
   /// 是否需要显示"区"列：
   /// - 直辖市：需要（省.children 就是区）
   /// - 普通省：已选市且市有 children（排除直筒子市，如东莞/中山/济源）
-  bool get _needsArea => _isMunicipality || (_city?.hasChildren ?? false);
+  bool get _needsArea =>
+      widget.depth >= 3 && (_isMunicipality || (_city?.hasChildren ?? false));
 
   Future<void> _pickCity() async {
     final p = _province;
-    if (p == null || p.children.isEmpty || p.isMunicipality) return;
+    if (p == null || !_needsCity) return;
     final sel = await showModalBottomSheet<ServiceRegionNode>(
       context: context,
       builder: (ctx) => _RegionListSheet(
-        title: widget.labels.pickCity,
+        title: _isMunicipality
+            ? widget.labels.pickArea
+            : widget.labels.pickCity,
         nodes: p.children,
         selectedValue: _city?.value,
       ),
@@ -338,7 +380,7 @@ class _ServiceRegionPickerState extends State<ServiceRegionPicker> {
         if (_needsCity) ...[
           const SizedBox(height: 8),
           _SelectorTile(
-            label: widget.labels.city,
+            label: _isMunicipality ? widget.labels.area : widget.labels.city,
             value: _city?.label,
             selectHint: widget.labels.selectHint,
             onTap: _pickCity,
@@ -353,15 +395,17 @@ class _ServiceRegionPickerState extends State<ServiceRegionPicker> {
             onTap: _pickArea,
           ),
         ],
-        const SizedBox(height: 12),
-        TextField(
-          controller: _detailsController,
-          decoration: InputDecoration(
-            hintText: widget.labels.detailHint,
-            border: const OutlineInputBorder(),
-            isDense: true,
+        if (widget.depth == 4) ...[
+          const SizedBox(height: 12),
+          TextField(
+            controller: _detailsController,
+            decoration: InputDecoration(
+              hintText: widget.labels.detailHint,
+              border: const OutlineInputBorder(),
+              isDense: true,
+            ),
           ),
-        ),
+        ],
       ],
     );
   }

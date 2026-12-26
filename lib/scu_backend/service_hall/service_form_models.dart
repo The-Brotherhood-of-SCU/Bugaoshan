@@ -2,18 +2,7 @@ import 'dart:convert';
 
 /// 办事大厅动态表单定义（`/site/form/start-data` 响应）
 ///
-/// 服务端动态下发字段 key、权限和已填数据。字段的**中文标签和选项**不在
-/// 此接口中，需由 UI 层从表单渲染截图/字段配置接口获取后映射。
-///
-/// 真实响应样例（app_id=350 离校请假）：
-/// ```json
-/// {"e":0,"m":"操作成功","d":{
-///   "steps":[], "currstep":0, "currform":[1419],
-///   "auth":{"1419":{ "User_21":"require", "Calendar_25":"require", ... }},
-///   "data":{"1419":{ "User_21":"2025141230072", ... }},
-///   "draft":0, "draftAuth":[]
-/// }}
-/// ```
+/// 权限和预填值按表单编号隔离。组件定义由 get-formv 返回。
 class ServiceFormDefinition {
   /// 当前生效的表单 id 列表（如 [1419]）。
   final List<dynamic> currform;
@@ -25,44 +14,40 @@ class ServiceFormDefinition {
   /// 字段 key → 已填值（如用户自动带出的学号、姓名等）。
   final Map<String, dynamic> data;
 
+  /// 同一发起节点还需填写的其他表单，各自拥有独立字段命名空间。
+  final List<ServiceFormDefinition> additionalForms;
+
   ServiceFormDefinition({
     required this.currform,
+    this.additionalForms = const [],
     required this.auth,
     required this.data,
   });
 
   /// 解析 start-data 的 `d` 字段。
   factory ServiceFormDefinition.fromJson(Map<String, dynamic> json) {
-    // 取第一个当前表单 id 对应的 auth/data；多表单场景需按 currform 遍历。
-    // 注意：currform 里的元素是 int（如 1419），而 auth/data 的 key 是 String "1419"，
-    // 必须转成 String 才能查到。
-    final rawFormId = (json['currform'] as List?)?.isNotEmpty == true
-        ? json['currform'][0]
-        : json['currform'];
-    final formId = rawFormId?.toString();
+    final raw = json['currform'];
+    final forms = raw is List
+        ? raw.whereType<Object>().toList()
+        : const <Object>[];
     final auth = json['auth'];
     final data = json['data'];
+    Map<String, dynamic> fields(Object? source, Object? id) {
+      final inner = source is Map ? source[id.toString()] : null;
+      if (inner is! Map) return {};
+      return inner.map((k, v) => MapEntry(k.toString(), v));
+    }
 
-    Map<String, String> authMap = {};
-    Map<String, dynamic> dataMap = {};
-    if (auth is Map) {
-      if (formId != null && auth[formId] is Map) {
-        final inner = auth[formId] as Map;
-        authMap = inner.map((k, v) => MapEntry(k.toString(), v.toString()));
-      }
-    }
-    if (data is Map) {
-      if (formId != null && data[formId] is Map) {
-        dataMap = (data[formId] as Map).map(
-          (k, v) => MapEntry(k.toString(), v),
+    ServiceFormDefinition read(Object? id, {bool first = false}) =>
+        ServiceFormDefinition(
+          currform: first ? forms : [id],
+          auth: fields(auth, id).map((k, v) => MapEntry(k, v.toString())),
+          data: fields(data, id),
+          additionalForms: first
+              ? [for (final other in forms.skip(1)) read(other)]
+              : const [],
         );
-      }
-    }
-    return ServiceFormDefinition(
-      currform: (json['currform'] as List?) ?? const [],
-      auth: authMap,
-      data: dataMap,
-    );
+    return read(forms.firstOrNull, first: true);
   }
 
   /// 字段是否必填。
@@ -86,7 +71,7 @@ class ServiceFormDefinition {
 
   @override
   String toString() =>
-      'ServiceFormDefinition(currform=$currform, auth=$auth, data=$data)';
+      'ServiceFormDefinition(currform=$currform, fields=${auth.length})';
 }
 
 /// 便捷：从原始 JSON 字符串解析。

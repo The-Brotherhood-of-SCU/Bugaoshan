@@ -1,0 +1,345 @@
+import 'dart:convert';
+
+import 'package:bugaoshan/injection/injector.dart';
+import 'package:bugaoshan/pages/campus/service_hall/service_form_controller.dart';
+import 'package:bugaoshan/scu_backend/service_hall/service_api_service.dart';
+import 'package:bugaoshan/scu_backend/service_hall/service_form_models.dart';
+import 'package:bugaoshan/scu_backend/service_hall/service_plugin_models.dart';
+import 'package:bugaoshan/widgets/common/service_region_picker.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+Map<String, dynamic> _plugin(
+  String type, [
+  Map<String, dynamic> data = const {},
+]) => {
+  'type': type,
+  'attr': {'data': data},
+};
+
+Map<String, dynamic> _action(int condition, String target, bool show) => {
+  'conkey': condition,
+  'setInfo': {
+    'plugins': [target],
+    'isShow': show ? 1 : 0,
+    'isRequired': show ? 1 : 0,
+    'isEmpty': show ? 2 : 1,
+  },
+};
+
+ServiceFormController _controller(
+  Map<String, dynamic> plugins, {
+  String app = '900',
+  int form = 777,
+  Map<String, String> auth = const {},
+  Map<String, dynamic> data = const {},
+}) => ServiceFormController(
+  ServiceFormSchema.build(
+    appId: app,
+    formvD: {
+      'id': form,
+      'form_version_id': 1,
+      'plugins': jsonEncode({'plugins': plugins}),
+    },
+    startData: ServiceFormDefinition.fromJson({
+      'currform': [form],
+      'auth': {
+        '$form': {for (final k in plugins.keys) k: 'writable', ...auth},
+      },
+      'data': {'$form': data},
+    }),
+  ),
+);
+
+void main() {
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    await getIt.reset();
+  });
+  tearDown(() async => getIt.reset());
+
+  test('447 真实字段形态：校历日期、国家和地区、其他原因、证明图片及两类预填', () {
+    final dates = {
+      'datetype': 'date',
+      'disableType': 'absolute',
+      'beforeTime': '2025-12-31T16:00:00.000Z',
+      'laterTime': '2026-12-30T16:00:00.000Z',
+    };
+    final c = _controller(
+      {
+        'User_24': _plugin('dUser', {'ischange': '否'}),
+        'User_156': _plugin('dUser', {'ischange': '是'}),
+        'Input_157': _plugin('dInput'),
+        'DataSource_163': _plugin('dDataSource', {
+          'sourceid': 11,
+          'resultKey': 'setplugin',
+          'mapConfig': {
+            'User_156': {'key': 'grade'},
+          },
+        }),
+        'DataSource_139': _plugin('dDataSource', {
+          'sourceid': 8,
+          'resultKey': 'Input_157',
+        }),
+        'Calendar_196': _plugin('dCalendar', dates),
+        'Calendar_86': _plugin('dCalendar', dates),
+        'SelectV2_186': _plugin('dSelectV2', {
+          'options': [
+            {'value': '1', 'name': '校外实习'},
+            {'value': '5', 'name': '其他原因'},
+          ],
+        }),
+        'Input_188': _plugin('dInput'),
+        'CountryV2_192': _plugin('dCountryV2', {
+          'multiple': false,
+          'hideCountry': [344, 446, 158],
+        }),
+        'Region_105': _plugin('dRegion', {'limitval': '2', 'verifyFull': true}),
+        'Ximage_181': _plugin('dXImage', {
+          'maxNum': '5',
+          'size': 10,
+          'islimit': true,
+          'Haslimit': ['jpg', 'png'],
+        }),
+        'ShowHide_197': _plugin('dShowHide', {
+          'conditions': {
+            '0': {'expression': 'true'},
+            '1': {'expression': "{p_CountryV2_192}=='中国'"},
+          },
+          'controls': [
+            _action(0, 'Region_105', false),
+            _action(1, 'Region_105', true),
+          ],
+        }),
+        'ShowHide_189': _plugin('dShowHide', {
+          'conditions': [
+            {'expression': 'true'},
+            {'expression': '{p_SelectV2_186}[0].value==5'},
+          ],
+          'controls': [
+            _action(0, 'Input_188', false),
+            _action(1, 'Input_188', true),
+          ],
+        }),
+      },
+      app: '447',
+      form: 1514,
+      auth: {
+        'User_24': 'require',
+        'User_156': 'require',
+        'Input_157': 'front_readonly',
+        'CountryV2_192': 'require',
+        'Ximage_181': 'require',
+        'Calendar_86': 'require',
+        'Calendar_196': 'require',
+        'SelectV2_186': 'require',
+      },
+      data: {'User_24': '示例', 'Calendar_196': '2025-12-31T16:00:00.000Z'},
+    );
+    ServiceFormPlugin field(String key) => c.schema.pluginByKey(key)!;
+    expect(c.schema.supportsNativeForm, isTrue);
+    expect(c.values['Calendar_196'], DateTime(2026));
+    expect(field('Calendar_196').lastDate, DateTime(2026, 12, 31));
+    c.applyDataSourceValue(field('DataSource_163'), {'grade': '2026'});
+    c.applyDataSourceValue(field('DataSource_139'), '辅导员示例');
+    c.setValue('Calendar_86', DateTime(2027));
+    expect(c.validate()!.kind, ServiceValidationKind.dateRange);
+    c.setValue('Calendar_86', DateTime(2026, 12, 31));
+    c.setValue('SelectV2_186', '5');
+    expect(c.validate()!.fieldKey, 'Input_188');
+    c.setValue('Input_188', '示例原因');
+    expect(c.validate()!.fieldKey, 'CountryV2_192');
+    expect(
+      field(
+        'CountryV2_192',
+      ).allowsCountry(ServiceCountry.tryParse({'id': '344', 'name': '被隐藏'})!),
+      isFalse,
+    );
+    c.setValue(
+      'CountryV2_192',
+      ServiceCountry.tryParse({'id': 156, 'name': '中国'}),
+    );
+    expect(c.validate()!.fieldKey, 'Region_105');
+    const city = ServiceRegionNode(label: '成都市', value: '510100');
+    const province = ServiceRegionNode(
+      label: '四川省',
+      value: '510000',
+      children: [city],
+    );
+    c.setValue('Region_105', const ServiceRegionSelection(province: province));
+    expect(c.validate()!.fieldKey, 'Region_105');
+    c.setValue(
+      'Region_105',
+      const ServiceRegionSelection(
+        province: province,
+        city: city,
+        details: '不应上传',
+      ),
+    );
+    expect(c.validate()!.fieldKey, 'Ximage_181');
+    const image = ServiceAttachment(
+      name: 'demo.jpg',
+      url: 'https://example.invalid/demo',
+      id: '7',
+    );
+    c.setValue('Ximage_181', [image]);
+    expect(c.validate(), isNull);
+    final attachment = field('Ximage_181');
+    expect(attachment.maxCount, 5);
+    expect(attachment.acceptsImage('demo.JPG', 10 * 1024 * 1024), isTrue);
+    expect(attachment.acceptsImage('demo.jpg', 10 * 1024 * 1024 + 1), isFalse);
+    expect(attachment.acceptsImage('demo.pdf', 128), isFalse);
+    final fields = c.buildFormData()['1514']!;
+    expect(fields['User_156'], '2026');
+    expect(fields['Input_157'], '辅导员示例');
+    expect(fields['Calendar_86'], '2026-12-30T16:00:00.000Z');
+    expect(fields['CountryV2_192'], [
+      {'id': 156, 'name': '中国'},
+    ]);
+    expect(fields['Region_105']['address'], '四川省/成都市');
+    expect(fields['Region_105']['details'], '');
+    expect(fields['Ximage_181'], [image.url]);
+    expect(fields['SelectV2_186'], [
+      {'value': '5', 'name': '其他原因'},
+    ]);
+    c.setValue(
+      'CountryV2_192',
+      ServiceCountry.tryParse({'id': '036', 'name': '澳大利亚'}),
+    );
+    c.setValue('SelectV2_186', '1');
+    expect(c.values.containsKey('Region_105'), isFalse);
+    expect(c.values.containsKey('Input_188'), isFalse);
+    expect(c.validate(), isNull);
+    final updated = c.buildFormFields();
+    expect(updated['Input_188'], '');
+    expect(updated['Region_105'], '');
+    expect(updated['CountryV2_192'], [
+      {'id': '036', 'name': '澳大利亚'},
+    ]);
+  });
+
+  test('稀疏条件编号能同时命中多条控制指令，未授权插件不展示', () {
+    final c = _controller(
+      {
+        'Radio_1': _plugin('dRadio', {
+          'options': [
+            {'value': 1, 'name': '是'},
+          ],
+        }),
+        'Input_2': _plugin('dInput'),
+        'Input_3': _plugin('dInput'),
+        'ShowHide_4': _plugin('dShowHide', {
+          'conditions': {
+            '7': {'expression': '{p_Radio_1}==1'},
+          },
+          'controls': [
+            _action(7, 'Input_2', true),
+            _action(7, 'Input_3', false),
+          ],
+        }),
+        'Future_5': _plugin('dFuture'),
+      },
+      auth: {'Future_5': 'forbidden'},
+      data: {
+        'Radio_1': {'value': '1', 'name': '是'},
+      },
+    );
+    expect(c.schema.supportsNativeForm, isTrue);
+    expect(c.isFieldRequired('Input_2'), isTrue);
+    expect(c.isFieldVisible(c.schema.pluginByKey('Input_3')!), isFalse);
+    expect(c.displayPlugins.map((p) => p.key), isNot(contains('Future_5')));
+  });
+
+  test('来自数据源的级联选项与写值分离，更换上级同时清空下游', () {
+    Map<String, dynamic> source(String target, String? parent) =>
+        _plugin('dDataSource', {
+          'sourceid': 42,
+          'resultKey': 'setplugin',
+          'targetColumn': 1,
+          'mapConfig': {
+            target: {'key': 'rows', 'targetColumn': 2},
+          },
+          'conditions': [
+            if (parent != null) {'key': 'parent', 'type': 1, 'value': parent},
+          ],
+        });
+    final c = _controller({
+      'SelectV2_1': _plugin('dSelectV2'),
+      'SelectV2_2': _plugin('dSelectV2'),
+      'SelectV2_3': _plugin('dSelectV2'),
+      'DataSource_4': source('SelectV2_1', null),
+      'DataSource_5': source('SelectV2_2', 'SelectV2_1'),
+      'DataSource_6': source('SelectV2_3', 'SelectV2_2'),
+    });
+    final sources = c.schema.dataSourcePlugins;
+    expect(c.schema.supportsNativeForm, isTrue);
+    expect(c.sourceArguments(sources[1]), isNull);
+    c.applyDataSourceValue(sources[0], {
+      'rows': [
+        {'name': '甲', 'value': 'a'},
+        {'name': '乙', 'value': 'b'},
+      ],
+    });
+    c.setValue('SelectV2_1', 'a');
+    expect(c.sourceArguments(sources[1]), {
+      'parent': [
+        {'value': 'a', 'name': '甲'},
+      ],
+    });
+    c.applyDataSourceValue(sources[1], {
+      'rows': ['选项'],
+    });
+    c.setValue('SelectV2_2', '选项');
+    c.setValue('SelectV2_1', 'b');
+    expect(c.invalidateDependents('SelectV2_1'), [sources[1], sources[2]]);
+    expect(c.sourceArguments(sources[2]), isNull);
+    expect(
+      c.displayPlugins.firstWhere((p) => p.key == 'SelectV2_2').options,
+      isEmpty,
+    );
+    expect(c.buildFormFields()['SelectV2_1'], [
+      {'value': 'b', 'name': '乙'},
+    ]);
+  });
+
+  test('校验规则按元数据执行，未知必填组件和任意脚本不能走原生提交', () {
+    final plugins = {
+      'User_1': _plugin('dUser', {'ischange': '是'}),
+      'Validate_2': _plugin('dValidate', {
+        'type': 1,
+        'validateKey': 'User_1',
+        'method': 4,
+        'alert': '检查手机号',
+      }),
+      'Validate_3': _plugin('dValidate', {
+        'type': 2,
+        'rule': "{p_User_1}.indexOf('000')!=-1",
+        'alert': '请核对',
+      }),
+    };
+    final c = _controller(plugins);
+    c.setValue('User_1', '1');
+    expect(c.validate()!.message, '检查手机号');
+    c.setValue('User_1', '10000000000');
+    expect(c.validate()!.message, '请核对');
+    c.setValue('User_1', '12345678901');
+    expect(c.validate(), isNull);
+    expect(
+      _controller(
+        {...plugins, 'Future_4': _plugin('dFuture')},
+        auth: {'Future_4': 'require'},
+      ).schema.supportsNativeForm,
+      isFalse,
+    );
+    expect(
+      _controller({
+        ...plugins,
+        'Validate_4': _plugin('dValidate', {
+          'type': 2,
+          'rule': 'unsupported()',
+        }),
+      }).schema.supportsNativeForm,
+      isFalse,
+    );
+  });
+}

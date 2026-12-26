@@ -119,7 +119,7 @@ void main() {
           return jsonResponse({
             'e': '0',
             'd': {
-              'total': '6',
+              'total': '10',
               'data': page == '1'
                   ? [
                       {'id': 350, 'name': '离校请假', 'type': 1, 'is_online': '2'},
@@ -134,6 +134,10 @@ void main() {
                         'is_online': 0,
                       },
                       {'id': 0, 'name': '无效', 'type': 1},
+                      {'id': 9, 'name': '测试云打印', 'type': 1},
+                      {'id': 10, 'name': '场地预约', 'type': 1},
+                      {'id': 11, 'name': 'TEST', 'type': 1},
+                      {'id': 431, 'name': '信息录入', 'type': 1},
                       {
                         'is_folder': 1,
                         'apps': [
@@ -148,6 +152,7 @@ void main() {
       final (_, service) = makeService([client]);
       expect(await service.fetchAvailableForms(), {
         '447': '学生不在校请假',
+        '431': '信息录入',
         '357': '留校登记',
       });
       expect(pages, ['1', '2']);
@@ -374,6 +379,81 @@ void main() {
     });
   });
 
+  test('CountryV2 字典保留前导零和数字 id，忽略脏数据', () async {
+    final (_, service) = makeService([
+      CookieClient(
+        inner: MockClient((request) async {
+          expect(request.method, 'GET');
+          expect(request.url.path, '/api/country/search');
+          return jsonResponse({
+            'e': 0,
+            'd': [
+              {'id': 156, 'name': '中国'},
+              {'id': '036', 'name': '澳大利亚'},
+              {},
+              null,
+            ],
+          }, request);
+        }),
+      ),
+    ]);
+    final countries = await service.fetchCountries();
+    expect(countries.map((c) => c.id), [156, '036']);
+  });
+
+  test('关联选项按网页的表单索引编码，不覆盖组件和表单编号', () async {
+    final (_, service) = makeService([
+      CookieClient(
+        inner: MockClient((request) async {
+          final params = Uri.splitQueryString(request.body);
+          expect(params['params[parent][0][value]'], '1');
+          expect(params['params[parent][0][name]'], '甲');
+          expect(params['params[pluginKey]'], 'DataSource_1');
+          return jsonResponse({
+            'e': 0,
+            'd': {'list': {}},
+          }, request);
+        }),
+      ),
+    ]);
+    await service.fetchDataSourceValue(
+      appId: '101',
+      ref: const ServiceDataSourceRef(
+        id: '1',
+        formId: '11',
+        formVersionId: '22',
+        component: 'DataSource_1',
+      ),
+      arguments: {
+        'parent': [
+          {'name': '甲', 'value': '1'},
+        ],
+        'pluginKey': 'bad',
+      },
+    );
+  });
+
+  test('提交传输异常或响应为空时不会自动重放', () async {
+    for (final empty in [true, false]) {
+      var sent = 0;
+      final (_, service) = makeService([
+        CookieClient(
+          inner: MockClient((request) async {
+            sent++;
+            if (empty) return http.Response('', 200, request: request);
+            throw http.ClientException('lost response');
+          }),
+          innerFactory: () => throw StateError('unexpected retry'),
+        ),
+      ]);
+      await expectLater(
+        service.submitMatter('447', {'1514': {}}),
+        throwsA(isA<Exception>()),
+      );
+      expect(sent, 1);
+    }
+  });
+
   group('submitMatter', () {
     test('data JSON 含参数化的 app_id 与 form_data', () async {
       String? body;
@@ -388,10 +468,10 @@ void main() {
         '1500': {
           'Radio_1': {'value': '1', 'name': '选项'},
         },
-      });
+      }, starterDepartId: '123');
       final params = Uri.splitQueryString(body!);
       expect(params['step'], '0');
-      expect(params['starter_depart_id'], '395876');
+      expect(params['starter_depart_id'], '123');
       final data = jsonDecode(params['data']!) as Map<String, dynamic>;
       expect(data['app_id'], '357');
       expect(data['node_id'], '');
@@ -478,6 +558,10 @@ void main() {
       expect(captured, isNotNull);
       // Referer 带参数化 appId
       expect(captured!.headers['Referer'], contains('id=337'));
+      expect(captured!.url.queryParameters['category'], 'all');
+      await service.uploadAttachment(tmp, appId: '447', imageOnly: true);
+      expect(captured!.url.queryParameters, {'category': 'image'});
+      expect(captured!.headers['Referer'], contains('id=447'));
     });
   });
 

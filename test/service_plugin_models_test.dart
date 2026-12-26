@@ -292,11 +292,14 @@ void main() {
       final showHide = schema.pluginByKey('ShowHide_44')!;
       expect(showHide.showHideRule, isNotNull);
       expect(showHide.showHideRule!.conditions.length, 3);
-      expect(showHide.showHideRule!.controls['1']!.isShow, isTrue);
-      expect(showHide.showHideRule!.controls['1']!.isRequired, isTrue);
-      expect(showHide.showHideRule!.controls['0']!.isShow, isFalse);
-      expect(showHide.showHideRule!.controls['0']!.isRequired, isFalse);
-      expect(showHide.showHideRule!.controls['2']!.clearWhenHidden, isTrue);
+      expect(showHide.showHideRule!.controls['1']!.single.isShow, isTrue);
+      expect(showHide.showHideRule!.controls['1']!.single.isRequired, isTrue);
+      expect(showHide.showHideRule!.controls['0']!.single.isShow, isFalse);
+      expect(showHide.showHideRule!.controls['0']!.single.isRequired, isFalse);
+      expect(
+        showHide.showHideRule!.controls['2']!.single.clearWhenHidden,
+        isTrue,
+      );
     });
 
     test('editable/readonly/dataSource 视图按 auth 过滤（含 hidden/forbidden）', () {

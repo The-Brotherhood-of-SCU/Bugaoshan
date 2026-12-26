@@ -2,11 +2,11 @@ part of 'service_form_page.dart';
 
 /// 只有已适配的事项才构建编辑器，预览页不会启动辅助取数、上传或提交。
 class _ServiceFormEditor extends StatefulWidget {
-  final ServiceFormController controller;
+  final List<ServiceFormController> controllers;
   final String starterDepartId;
 
   const _ServiceFormEditor({
-    required this.controller,
+    required this.controllers,
     required this.starterDepartId,
   });
 
@@ -18,45 +18,89 @@ class _ServiceFormEditorState extends State<_ServiceFormEditor> {
   static const String _tag = 'ServiceFormEditor';
   List<ServiceRegionNode> _regions = const [];
   bool _submitting = false;
+  bool _prefilling = false;
   int _resetCounter = 0;
+  final _sourceVersions = <String, int>{};
+  final _pending = <String>{};
+  final _failed = <ServiceFormPlugin, ServiceFormController>{};
 
   @override
   void initState() {
     super.initState();
-    unawaited(_loadDataSources());
-    if (widget.controller.schema.editablePlugins.any(
-      (p) => p.type == ServiceFieldType.region,
-    )) {
+    unawaited(_prefill());
+    if (widget.controllers
+        .expand((c) => c.schema.editablePlugins)
+        .any((p) => p.type == ServiceFieldType.region)) {
       unawaited(_loadRegions());
     }
   }
 
-  /// 逐个 DataSource 字段取数（如辅导员），经
-  /// [ServiceFormController.applyDataSourceValue] 分发：
-  /// 单值 → 本字段 + resultKey 配对字段；setplugin → mapConfig 多列分发。
-  /// 失败不阻塞（提交时整字段省略，350 已验证行为）。
-  Future<void> _loadDataSources() async {
-    final controller = widget.controller;
-    for (final p in controller.schema.dataSourcePlugins) {
-      if (!mounted) return;
-      try {
-        final d = await getIt<ServiceApiService>().fetchDataSourceValue(
-          appId: controller.schema.appId,
-          ref: p.dataSource!,
-          starterDepartId: widget.starterDepartId,
-        );
-        if (!mounted) return;
-        if (d == null) continue;
-        setState(() => controller.applyDataSourceValue(p, d['list']));
-      } catch (e, logStackTrace) {
-        AppLog.e(
-          _tag,
-          '_loadDataSources 失败',
-          error: e,
-          stackTrace: logStackTrace,
-        );
+  Future<void> _prefill() async {
+    if (widget.controllers.every((c) => c.schema.dataSourcePlugins.isEmpty)) {
+      return;
+    }
+    _prefilling = true;
+    try {
+      for (final controller in widget.controllers) {
+        for (final source in controller.schema.dataSourcePlugins) {
+          if (!mounted) return;
+          await _loadSource(controller, source);
+        }
+      }
+    } finally {
+      if (mounted) setState(() => _prefilling = false);
+    }
+  }
+
+  void _change(ServiceFormController controller, String key, Object? value) {
+    setState(() => controller.setValue(key, value));
+    for (final source in controller.invalidateDependents(key)) {
+      unawaited(_loadSource(controller, source));
+    }
+  }
+
+  /// 版本号按数据源独立递增，快速切换上级选项时丢弃旧请求的结果。
+  Future<void> _loadSource(
+    ServiceFormController controller,
+    ServiceFormPlugin source,
+  ) async {
+    final key = '${controller.schema.formId}:${source.key}';
+    final version = _sourceVersions[key] = (_sourceVersions[key] ?? 0) + 1;
+    _pending.remove(key);
+    _failed.remove(source);
+    final args = controller.sourceArguments(source);
+    if (args == null) return;
+    _pending.add(key);
+    try {
+      final response = await getIt<ServiceApiService>().fetchDataSourceValue(
+        appId: controller.schema.appId,
+        ref: source.dataSource!,
+        arguments: args,
+        starterDepartId: widget.starterDepartId,
+      );
+      if (!mounted || version != _sourceVersions[key]) return;
+      if (response == null) {
+        _failed[source] = controller;
+      } else {
+        controller.applyDataSourceValue(source, response['list']);
+      }
+    } catch (e, stack) {
+      AppLog.e(_tag, '表单数据源加载失败', error: e, stackTrace: stack);
+      if (mounted && version == _sourceVersions[key]) {
+        _failed[source] = controller;
+      }
+    } finally {
+      if (mounted && version == _sourceVersions[key]) {
+        setState(() => _pending.remove(key));
       }
     }
+  }
+
+  void _retrySources() {
+    for (final entry in _failed.entries.toList()) {
+      unawaited(_loadSource(entry.value, entry.key));
+    }
+    setState(() {});
   }
 
   /// 从本地 asset 加载省市区数据（在线接口优先，失败回退）。
@@ -88,78 +132,67 @@ class _ServiceFormEditorState extends State<_ServiceFormEditor> {
   }
 
   Future<void> _submit() async {
-    if (_submitting) return;
+    if (_submitting || _prefilling || _pending.isNotEmpty) return;
     final l10n = AppLocalizations.of(context)!;
-    final controller = widget.controller;
-
-    // 校验：动态必填 + 服务端 Validate 规则 + 每事项附加校验
-    final issue = controller.validate();
-    if (issue != null) {
-      if (issue.kind == ServiceValidationKind.required) {
-        final p = controller.schema.pluginByKey(issue.fieldKey);
-        _showSnack(
-          l10n.serviceFormRequired(
-            p == null ? issue.fieldKey : controller.labelOf(p),
-          ),
-          isError: true,
-        );
-      } else {
-        // Validate 插件的服务端 alert 原文优先（如 356/357 的日期提示），
-        // 缺省回退 350 的日期顺序文案
-        _showSnack(issue.message ?? l10n.leaveEndAfterStart, isError: true);
+    for (final controller in widget.controllers) {
+      final issue = controller.validate();
+      if (issue != null) {
+        final plugin = controller.schema.pluginByKey(issue.fieldKey);
+        final label = plugin == null
+            ? issue.fieldKey
+            : controller.labelOf(plugin);
+        final message = switch (issue.kind) {
+          ServiceValidationKind.required => l10n.serviceFormRequired(label),
+          ServiceValidationKind.dateRange => l10n.serviceFormDateRange(label),
+          ServiceValidationKind.invalid =>
+            issue.message ?? l10n.serviceFormInvalid(label),
+          ServiceValidationKind.custom =>
+            issue.message ?? l10n.leaveEndAfterStart,
+        };
+        _showSnack(message, isError: true);
+        return;
       }
-      return;
     }
-
     setState(() => _submitting = true);
     try {
       final api = getIt<ServiceApiService>();
-      final appId = controller.schema.appId;
-
-      // 逐 File 字段上传附件，本地 File 列表临时替换为已上传附件列表；
-      // 提交失败时恢复本地列表（否则附件缩略图会从 UI 消失）
-      final fileBackups = <String, Object?>{};
-      for (final p in _editableFilePlugins()) {
-        final files = controller.values[p.key];
-        fileBackups[p.key] = files;
-        final uploaded = <ServiceAttachment>[];
-        if (files is List) {
-          for (final f in files) {
-            if (f is File) {
-              uploaded.add(await api.uploadAttachment(f, appId: appId));
-              if (!mounted) return;
-            }
+      final appId = widget.controllers.first.schema.appId;
+      final formData = <String, Map<String, dynamic>>{};
+      for (final controller in widget.controllers) {
+        // 临时上传结果与本地选择隔离，某个附件上传失败后仍能继续编辑。
+        final uploads = <String, List<ServiceAttachment>>{};
+        for (final p in _editableFilePlugins(controller)) {
+          final files = controller.values[p.key];
+          if (files is! List) continue;
+          for (final file in files.whereType<File>()) {
+            final attachment = await api.uploadAttachment(
+              file,
+              appId: appId,
+              imageOnly: p.isImageUpload,
+            );
+            if (!mounted) return;
+            (uploads[p.key] ??= []).add(attachment);
           }
         }
-        controller.values[p.key] = uploaded;
-      }
-
-      final formData = controller.buildFormData();
-      // 仅记录字段数量，避免导出日志包含表单个人数据。
-      AppLog.i(_tag, 'submit appId=$appId fieldCount=${formData.length}');
-      try {
-        await api.submitMatter(
-          appId,
-          formData,
-          starterDepartId: widget.starterDepartId,
+        formData[controller.schema.formId] = controller.buildFormFields(
+          uploads: uploads,
         );
-      } catch (logError, logStackTrace) {
-        AppLog.e(
-          _tag,
-          '_submit 失败',
-          error: logError,
-          stackTrace: logStackTrace,
-        );
-        // 恢复本地 File 列表，保持附件 UI 不变
-        fileBackups.forEach((k, v) => controller.values[k] = v);
-        rethrow;
       }
+      AppLog.i(_tag, 'submit appId=$appId formCount=${formData.length}');
+      await api.submitMatter(
+        appId,
+        formData,
+        starterDepartId: widget.starterDepartId,
+      );
       if (!mounted) return;
       _showSnack(l10n.leaveSubmitSuccess);
       setState(() {
-        controller.resetToPrefill();
+        for (final controller in widget.controllers) {
+          controller.resetToPrefill();
+        }
         _resetCounter++;
       });
+      unawaited(_prefill());
     } on UnauthenticatedException catch (logError, logStackTrace) {
       AppLog.e(_tag, '_submit 失败', error: logError, stackTrace: logStackTrace);
       if (mounted) _showSnack(l10n.loginRequired, isError: true);
@@ -173,8 +206,9 @@ class _ServiceFormEditorState extends State<_ServiceFormEditor> {
   }
 
   /// 当前可见的 File 类型可编辑字段。
-  Iterable<ServiceFormPlugin> _editableFilePlugins() {
-    final controller = widget.controller;
+  Iterable<ServiceFormPlugin> _editableFilePlugins(
+    ServiceFormController controller,
+  ) {
     return controller.schema.editablePlugins.where(
       (p) => p.type == ServiceFieldType.file && controller.isFieldVisible(p),
     );
@@ -195,39 +229,67 @@ class _ServiceFormEditorState extends State<_ServiceFormEditor> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final controller = widget.controller;
-    return ListView(
-      padding: withSystemBottomInset(context, const EdgeInsets.all(16)),
-      children: [
-        _ServiceInfoCard(controller: controller),
-        const SizedBox(height: 12),
-        for (final p in controller.displayPlugins) ...[
-          if (controller.isFieldVisible(p)) ...[
-            _ServiceFormField(
-              key: ValueKey('${p.key}#$_resetCounter'),
-              plugin: p,
-              controller: controller,
-              regions: _regions,
-              onChanged: (value) =>
-                  setState(() => controller.values[p.key] = value),
+    if (_prefilling) return const Center(child: CircularProgressIndicator());
+    return AbsorbPointer(
+      absorbing: _submitting,
+      child: ListView(
+        padding: withSystemBottomInset(context, const EdgeInsets.all(16)),
+        children: [
+          if (_pending.isNotEmpty) const LinearProgressIndicator(),
+          if (_failed.isNotEmpty)
+            ListTile(
+              title: Text(l10n.serviceFormSourceFailed),
+              trailing: TextButton(
+                onPressed: _retrySources,
+                child: Text(l10n.retry),
+              ),
             ),
+          for (final controller in widget.controllers) ...[
+            if (widget.controllers.length > 1 &&
+                controller.schema.name.isNotEmpty)
+              Text(
+                controller.schema.name,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+            for (final notice in controller.schema.notices)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(notice),
+              ),
+            _ServiceInfoCard(controller: controller),
             const SizedBox(height: 12),
+            for (final p in controller.displayPlugins) ...[
+              if (controller.isFieldVisible(p)) ...[
+                _ServiceFormField(
+                  key: ValueKey(
+                    '${controller.schema.formId}:${p.key}#$_resetCounter',
+                  ),
+                  plugin: p,
+                  controller: controller,
+                  regions: _regions,
+                  onChanged: (value) => _change(controller, p.key, value),
+                ),
+                const SizedBox(height: 12),
+              ],
+            ],
           ],
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            onPressed: _submitting || _pending.isNotEmpty ? null : _submit,
+            icon: _submitting
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.send),
+            label: Text(l10n.leaveSubmit),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(48),
+            ),
+          ),
         ],
-        const SizedBox(height: 12),
-        FilledButton.icon(
-          onPressed: _submitting ? null : _submit,
-          icon: _submitting
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.send),
-          label: Text(l10n.leaveSubmit),
-          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-        ),
-      ],
+      ),
     );
   }
 }

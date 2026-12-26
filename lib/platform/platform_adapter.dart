@@ -43,8 +43,8 @@ class PlatformAdapter {
     required List<String> allowedExtensions,
   }) async {
     final files = await FilePicker.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: allowedExtensions,
+      type: allowedExtensions.isEmpty ? FileType.any : FileType.custom,
+      allowedExtensions: allowedExtensions.isEmpty ? null : allowedExtensions,
     );
     return files
         .map((file) => SelectedFile(name: file.name, path: file.path))

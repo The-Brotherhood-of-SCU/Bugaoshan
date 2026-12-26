@@ -13,30 +13,17 @@ class _ServiceInfoCard extends StatelessWidget {
     final schema = controller.schema;
     final infoPlugins = schema.plugins.where(
       (p) =>
-          p.type == ServiceFieldType.user &&
-          !schema.isSuppressed(p.key) &&
-          ((controller.values[p.key] ?? schema.data[p.key])
-                  ?.toString()
-                  .isNotEmpty ??
-              false),
+          schema.auth.containsKey(p.key) &&
+          controller.isFieldVisible(p) &&
+          (schema.isReadOnly(p.key) ||
+              (p.type == ServiceFieldType.user &&
+                  (!p.editableUser || previewOnly))) &&
+          !ServiceFormSchema.placeholderTypes.contains(p.type) &&
+          (controller.values[p.key] ?? '').toString().isNotEmpty,
     );
-    // setplugin 分发型 DataSource 不在信息卡展示（其效果经目标字段呈现，
-    // 如 337 的年级）；单值型（辅导员）正常展示
-    final dsPlugins = schema.dataSourcePlugins.where(
-      (p) => !previewOnly && p.dataSource?.isSetPlugin != true,
-    );
-    if (infoPlugins.isEmpty && dsPlugins.isEmpty) {
+    if (infoPlugins.isEmpty) {
       return const SizedBox.shrink();
     }
-    String dsLabel(ServiceFormPlugin p) {
-      final ref = p.dataSource;
-      if (ref != null && ref.resultKey.isNotEmpty && !ref.isSetPlugin) {
-        final target = schema.pluginByKey(ref.resultKey);
-        if (target != null && target.label.isNotEmpty) return target.label;
-      }
-      return controller.labelOf(p);
-    }
-
     return CardWithTitle(
       title: l10n.leaveInfo,
       icon: const Icon(Icons.badge_outlined),
@@ -49,13 +36,6 @@ class _ServiceInfoCard extends StatelessWidget {
               controller.values[p.key]?.toString() ??
                   schema.data[p.key]?.toString() ??
                   '',
-              iconForServiceFieldType(p.type),
-            ),
-          for (final p in dsPlugins)
-            _readonlyRow(
-              context,
-              dsLabel(p),
-              controller.values[p.key]?.toString() ?? '',
               iconForServiceFieldType(p.type),
             ),
         ],
@@ -116,48 +96,50 @@ class _ServiceFormField extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final p = plugin;
     final required = controller.isFieldRequired(p.key);
-    // 标签：服务端 label > override > key（labelOf 结果回填，卡片直接展示）
-    final display = ServiceFormPlugin(
-      key: p.key,
-      type: p.type,
-      label: controller.labelOf(p),
-      sort: p.sort,
-      options: p.options,
-      hint: p.hint,
-      maxCount: p.maxCount,
-      dataSource: p.dataSource,
-      raw: p.raw,
-    );
     return switch (p.type) {
       ServiceFieldType.radio => ServiceRadioField(
-        plugin: display,
+        plugin: p,
         value: controller.values[p.key]?.toString(),
+        isRequired: required,
+        onChanged: onChanged,
+      ),
+      ServiceFieldType.countryV2 => _ServiceCountryField(
+        plugin: p,
+        value: controller.values[p.key] as ServiceCountry?,
+        isRequired: required,
+        onChanged: onChanged,
+      ),
+      ServiceFieldType.selectV2 when p.multipleSelect => ServiceCheckboxField(
+        plugin: p,
+        values: (controller.values[p.key] as Set<String>?) ?? const <String>{},
         isRequired: required,
         onChanged: onChanged,
       ),
       ServiceFieldType.select ||
       ServiceFieldType.selectV2 => ServiceSelectField(
-        plugin: display,
+        plugin: p,
         value: controller.values[p.key]?.toString(),
         isRequired: required,
         hint: l10n.serviceFormSelectHint,
         onChanged: onChanged,
       ),
       ServiceFieldType.checkbox => ServiceCheckboxField(
-        plugin: display,
+        plugin: p,
         values: (controller.values[p.key] as Set<String>?) ?? const <String>{},
         isRequired: required,
         onChanged: onChanged,
       ),
       ServiceFieldType.calendar => ServiceCalendarField(
-        plugin: display,
+        plugin: p,
         value: controller.values[p.key] as DateTime?,
         isRequired: required,
-        format: (d) => DateFormat('yyyy-MM-dd').format(d),
+        format: (d) =>
+            DateFormat(p.withTime ? 'yyyy-MM-dd HH:mm' : 'yyyy-MM-dd')
+                .format(d),
         onChanged: onChanged,
       ),
       ServiceFieldType.region => ServiceRegionField(
-        plugin: display,
+        plugin: p,
         value: controller.values[p.key] as ServiceRegionSelection?,
         isRequired: required,
         provinces: regions,
@@ -174,23 +156,30 @@ class _ServiceFormField extends StatelessWidget {
         onChanged: onChanged,
       ),
       ServiceFieldType.file => ServiceFileField(
-        plugin: display,
+        plugin: p,
         files:
             (controller.values[p.key] as List?)?.whereType<File>().toList() ??
             const [],
         isRequired: required,
-        hint: l10n.leaveAttachmentHint,
-        addLabel: l10n.leaveAttachmentAdd,
+        hint: [
+          l10n.serviceFormFileCount(p.maxCount),
+          if (p.maxImageMB > 0) l10n.serviceFormFileSize(p.maxImageMB),
+          if (p.imageExtensions.isNotEmpty)
+            p.imageExtensions.join(' / ').toUpperCase(),
+        ].join(' · '),
+        addLabel: p.isImageUpload
+            ? l10n.leaveAttachmentAdd
+            : l10n.serviceFormAddFile,
         onChanged: onChanged,
       ),
       ServiceFieldType.multiInput => ServiceMultiInputField(
-        plugin: display,
+        plugin: p,
         initialValue: controller.values[p.key]?.toString() ?? '',
         isRequired: required,
         onChanged: onChanged,
       ),
       _ => ServiceInputField(
-        plugin: display,
+        plugin: p,
         initialValue: controller.values[p.key]?.toString() ?? '',
         isRequired: required,
         onChanged: onChanged,

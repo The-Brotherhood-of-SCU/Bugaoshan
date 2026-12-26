@@ -2771,16 +2771,44 @@ class AppLocalizationsZh extends AppLocalizations {
   String get serviceHallLeaveDesc => '提交离校请假申请';
 
   @override
-  String get serviceHallPreviewDesc => '查看预填信息，前往学校页面办理';
+  String get serviceFormSourceFailed => '部分表单数据加载失败';
 
   @override
-  String get serviceHallPreviewHint => '请在学校办事大厅核对信息、填写并提交申请。';
+  String serviceFormFileCount(int count) {
+    return '最多 $count 个文件';
+  }
+
+  @override
+  String serviceFormFileSize(int size) {
+    return '每个不超过 $size MB';
+  }
+
+  @override
+  String serviceFormFileInvalid(String hint) {
+    return '文件不符合要求。$hint';
+  }
+
+  @override
+  String get serviceFormAddFile => '添加附件';
+
+  @override
+  String serviceFormInvalid(String label) {
+    return '请检查$label';
+  }
+
+  @override
+  String serviceFormDateRange(String label) {
+    return '请在允许的日期范围内选择$label';
+  }
+
+  @override
+  String get serviceHallPreviewHint => '当前表单包含暂不支持的字段或规则，请前往学校办事大厅办理。';
 
   @override
   String get serviceHallOpenOfficial => '前往学校办事大厅';
 
   @override
-  String get serviceHallNoForms => '当前账号暂无可办理的请假或报备事项。';
+  String get serviceHallNoForms => '当前账号暂无可办理的事项。';
 
   @override
   String get serviceHallUnavailable => '暂不可用';
@@ -2792,7 +2820,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get serviceHallMyAppsTitle => '我的申请';
 
   @override
-  String get serviceHallMyAppsDesc => '查看请假、报备等申请记录';
+  String get serviceHallMyAppsDesc => '查看已提交的申请记录';
 
   @override
   String get serviceHallReturnTitle => '返校报备';
@@ -2824,7 +2852,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get serviceFormSelectHint => '请选择';
 
   @override
-  String get leaveDesc => '办事大厅内可在线办理请假、报备等事项';
+  String get leaveDesc => '办理校内事项，查看申请记录';
 
   @override
   String get reservationTitle => '活动室预约';
@@ -2976,13 +3004,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get leaveEndAfterStart => '结束时间需晚于开始时间';
 
   @override
-  String get leaveSubmitSuccess => '请假申请已提交';
+  String get leaveSubmitSuccess => '申请已提交';
 
   @override
   String get leaveSubmitFailed => '提交失败，请稍后重试';
 
   @override
-  String get leaveInfo => '学生信息';
+  String get leaveInfo => '预填信息';
 
   @override
   String get leaveAttachmentHint => '可上传 1-3 张图片作为请假证明（非必填）';
@@ -3015,7 +3043,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get regionPickArea => '选择区县';
 
   @override
-  String get leaveNoApplications => '暂无请假记录';
+  String get leaveNoApplications => '暂无申请记录';
 
   @override
   String get leaveSubmitTime => '提交时间';

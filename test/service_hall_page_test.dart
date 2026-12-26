@@ -5,6 +5,7 @@ import 'package:bugaoshan/providers/scu_auth_provider.dart';
 import 'package:bugaoshan/scu_backend/core/scu_exceptions.dart';
 import 'package:bugaoshan/scu_backend/service_hall/service_api_service.dart';
 import 'package:bugaoshan/scu_backend/service_hall/service_form_models.dart';
+import 'package:bugaoshan/scu_backend/service_hall/service_plugin_models.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -22,12 +23,47 @@ class _Auth extends ChangeNotifier implements ScuAuthProvider {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// 仅实现表单初始化的四个 GET。记录其余请求，防止只读预览误用写接口。
+/// 所有请求使用本地假数据，模拟提交仅保存到内存。
 class _Api implements ServiceApiService {
-  Map<String, String> forms = {'447': '学生不在校请假', '444': '其他服务'};
+  Map<String, String> forms = {'447': '学生不在校请假', '999': '证明申请'};
   bool catalogError = false;
   bool disabled = false;
   int catalogCalls = 0;
+  Map<String, dynamic>? submitted;
+  @override
+  Future<void> submitMatter(
+    String appId,
+    Map<String, dynamic> formData, {
+    String starterDepartId = '',
+  }) async {
+    requests.add('mock submit $appId $starterDepartId');
+    submitted = formData;
+  }
+
+  @override
+  Future<List<ServiceCountry>> fetchCountries() async => [
+    ServiceCountry.tryParse({'id': 156, 'name': '中国'})!,
+    ServiceCountry.tryParse({'id': 344, 'name': '隐藏地区'})!,
+    ServiceCountry.tryParse({'id': '036', 'name': '澳大利亚'})!,
+  ];
+
+  @override
+  Future<List<dynamic>> fetchProvinces() async => [
+    {
+      'label': '四川省',
+      'value': '510000',
+      'children': {
+        '1': {
+          'label': '成都市',
+          'value': '510100',
+          'children': [
+            {'label': '武侯区', 'value': '510107'},
+          ],
+        },
+      },
+    },
+  ];
+
   final requests = <String>[];
   final unexpected = <Symbol>[];
 
@@ -58,14 +94,37 @@ class _Api implements ServiceApiService {
   }) async {
     requests.add('data $appId $starterDepartId');
     await Future<void>.delayed(const Duration(milliseconds: 10));
-    final preview = appId == '447';
+    if (appId == '502') {
+      return ServiceFormDefinition.fromJson({
+        'currform': [71, 72],
+        'auth': {
+          for (final id in ['71', '72']) id: {'Input_1': 'require'},
+        },
+        'data': {
+          '71': {'Input_1': '甲'},
+          '72': {'Input_1': '乙'},
+        },
+      });
+    }
+    if (appId == '447') {
+      return ServiceFormDefinition(
+        currform: [1514],
+        auth: {
+          'CountryV2_192': 'require',
+          'Region_105': 'writable',
+          'ShowHide_197': 'writable',
+        },
+        data: {},
+      );
+    }
+    final preview = appId == '999';
     return ServiceFormDefinition(
-      currform: [preview ? 1514 : 1419],
+      currform: [preview ? 9999 : 1419],
       auth: {
         'User_24': 'require',
         'User_25': 'hidden',
         'Input_1': 'writable',
-        if (preview) 'CountryV2_192': 'require',
+        if (preview) 'Unknown_192': 'require',
       },
       data: {'User_24': '预填示例', 'User_25': '隐藏示例'},
     );
@@ -78,14 +137,56 @@ class _Api implements ServiceApiService {
     String starterDepartId = '',
   }) async {
     requests.add('plugins $formId $bpmnId $starterDepartId');
+    if (formId == '1514') {
+      return {
+        'id': formId,
+        'plugins': {
+          'CountryV2_192': {
+            'description': '国家',
+            'attr': {
+              'data': {
+                'hideCountry': [344],
+              },
+            },
+          },
+          'Region_105': {
+            'description': '所在地',
+            'attr': {
+              'data': {'limitval': '2', 'verifyFull': true},
+            },
+          },
+          'ShowHide_197': {
+            'attr': {
+              'data': {
+                'conditions': [
+                  {'expression': 'true'},
+                  {'expression': "{p_CountryV2_192}=='中国'"},
+                ],
+                'controls': [
+                  for (var i = 0; i < 2; i++)
+                    {
+                      'conkey': i,
+                      'setInfo': {
+                        'isShow': i,
+                        'isRequired': i,
+                        'plugins': ['Region_105'],
+                      },
+                    },
+                ],
+              },
+            },
+          },
+        },
+      };
+    }
     return {
       'id': formId,
       'plugins': {
         'User_24': {'description': '姓名'},
         'User_25': {'description': '学号'},
         'Input_1': {'description': '说明'},
-        if (formId == '1514') ...{
-          'CountryV2_192': {'description': '国家'},
+        if (formId == '9999') ...{
+          'Unknown_192': {'description': '不支持的必填组件'},
           'Region_105': {'description': '地区'},
           'DataSource_139': {
             'attr': {
@@ -135,19 +236,66 @@ void main() {
     return AppLocalizations.of(tester.element(find.byType(ServiceHallPage)))!;
   }
 
-  testWidgets('447 按学校名称展示，只在打开时加载预填，不套用旧表单', (tester) async {
+  testWidgets('447 在应用内选择国家，国内地址只选到市，模拟请求包含学校字段', (tester) async {
     final l = await openHall(tester);
-    expect(find.text('其他服务'), findsNothing);
+    Future<void> tap(String value) async {
+      final target = find.text(value).first;
+      await tester.ensureVisible(target);
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await tap('学生不在校请假');
+    expect(find.text(l.serviceHallOpenOfficial), findsNothing);
+    expect(find.text(l.regionProvince), findsNothing);
+    await tap(l.serviceFormSelectHint);
+    expect(find.text('隐藏地区'), findsNothing);
+    await tap('中国');
+    expect(find.text(l.regionProvince), findsOneWidget);
+    await tap(l.serviceFormSelectHint);
+    await tap('四川省');
+    await tap(l.serviceFormSelectHint);
+    await tap('成都市');
+    expect(find.text(l.regionArea), findsNothing);
+    expect(find.byType(TextField), findsNothing);
+    await tap(l.leaveSubmit);
+    expect(api.requests.last, 'mock submit 447 123');
+    expect(api.submitted!['1514']['CountryV2_192'], [
+      {'id': 156, 'name': '中国'},
+    ]);
+    expect(api.submitted!['1514']['Region_105']['address'], '四川省/成都市');
+  });
+
+  testWidgets('多张活动表共享字段键时预填与模拟提交按表单编号隔离', (tester) async {
+    api.forms = {'502': '多表事项'};
+    final l = await openHall(tester);
+    await tester.tap(find.text('多表事项'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNWidgets(2));
+    expect(find.text('甲'), findsOneWidget);
+    expect(find.text('乙'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, '新值');
+    await tester.tap(find.text(l.leaveSubmit));
+    await tester.pumpAndSettle();
+    expect(api.submitted, {
+      '71': {'Input_1': '甲'},
+      '72': {'Input_1': '新值'},
+    });
+  });
+
+  testWidgets('未知必填组件只预览，目录不按事项名称过滤', (tester) async {
+    final l = await openHall(tester);
+    expect(find.text('学生不在校请假'), findsOneWidget);
     expect(find.text(l.serviceHallMyAppsTitle), findsOneWidget);
     expect(api.requests, isEmpty);
 
-    await tester.tap(find.text('学生不在校请假'));
+    await tester.tap(find.text('证明申请'));
     await tester.pumpAndSettle();
     expect(api.requests, [
-      'department 447',
-      'info 447',
-      'data 447 123',
-      'plugins 1514 77 123',
+      'department 999',
+      'info 999',
+      'data 999 123',
+      'plugins 9999 77 123',
     ]);
     expect(find.text('预填示例'), findsOneWidget);
     expect(find.text('隐藏示例'), findsNothing);
@@ -160,6 +308,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('预填示例'), findsNothing);
     expect(find.text(l.loginRequired), findsOneWidget);
+  });
+
+  testWidgets('未注册的新事项同样使用原生编辑器，按服务端标题和字段显示', (tester) async {
+    api.forms = {'501': '学生证明', '447': '学生不在校请假'};
+    final l = await openHall(tester);
+    await tester.tap(find.text('学生证明'));
+    await tester.pumpAndSettle();
+    expect(find.text('说明'), findsOneWidget);
+    expect(find.text(l.leaveSubmit), findsOneWidget);
+    expect(find.text(l.serviceHallOpenOfficial), findsNothing);
+    expect(api.requests, contains('data 501 123'));
   });
 
   testWidgets('已知事项暂不可用时在我的申请下方置灰，刷新开放后移回可用区', (tester) async {

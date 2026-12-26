@@ -45,7 +45,7 @@ class _ServiceList extends StatefulWidget {
 
 class _ServiceListState extends State<_ServiceList> {
   static const String _tag = 'ServiceHallPage';
-  List<ServiceAppInfo>? _apps;
+  Map<String, String>? _apps;
   bool _loading = false;
 
   @override
@@ -59,7 +59,7 @@ class _ServiceListState extends State<_ServiceList> {
     setState(() => _loading = true);
     try {
       final forms = await getIt<ServiceApiService>().fetchAvailableForms();
-      if (mounted) _apps = availableServiceApps(forms);
+      if (mounted) _apps = forms;
     } catch (e, stackTrace) {
       AppLog.e(_tag, '加载办事大厅目录失败', error: e, stackTrace: stackTrace);
       _apps = null;
@@ -75,8 +75,8 @@ class _ServiceListState extends State<_ServiceList> {
     // 只有目录加载成功后，才能判断哪些已知事项当前不可用。
     final unavailable = [
       if (apps != null)
-        for (final app in kServiceAppCatalog)
-          if (!apps.any((entry) => entry.appId == app.appId)) app,
+        for (final entry in historicalServices(l10n).entries)
+          if (!apps.containsKey(entry.key)) entry.value,
     ];
     final chevron = Icon(
       Icons.chevron_right,
@@ -98,14 +98,17 @@ class _ServiceListState extends State<_ServiceList> {
           else if (apps.isEmpty)
             Text(l10n.serviceHallNoForms)
           else
-            for (final app in apps) ...[
+            for (final app in apps.entries) ...[
               CampusListCard(
-                icon: app.icon,
-                title: app.title(l10n),
-                desc: app.desc(l10n),
+                icon: Icons.assignment_outlined,
+                title: app.value,
                 trailing: chevron,
                 onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => ServiceFormPage(app: app)),
+                  MaterialPageRoute(
+                    builder: (_) => ServiceFormPage(
+                      app: (appId: app.key, title: app.value),
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(height: 12),
@@ -129,11 +132,11 @@ class _ServiceListState extends State<_ServiceList> {
             StyledCard(
               child: Column(
                 children: [
-                  for (final app in unavailable)
+                  for (final (title, icon) in unavailable)
                     ListTile(
                       enabled: false,
-                      leading: Icon(app.icon),
-                      title: Text(app.title(l10n)),
+                      leading: Icon(icon),
+                      title: Text(title),
                     ),
                 ],
               ),

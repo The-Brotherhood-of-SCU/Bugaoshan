@@ -9,10 +9,12 @@ library;
 class ServiceShowHideCondition {
   final String name;
   final String expression;
+  final String key;
 
   const ServiceShowHideCondition({
     required this.name,
     required this.expression,
+    required this.key,
   });
 }
 
@@ -24,8 +26,7 @@ class ServiceShowHideControl {
   /// 目标字段是否必填（isRequired: 1 → 必填，0/2 → 非必填；null → 不动）。
   final bool? isRequired;
 
-  /// 隐藏时是否清空值（isEmpty: 1 → 清空）。提交组装对隐藏字段统一给空值，
-  /// 效果等价，故仅作记录。
+  /// 隐藏时是否清空值（isEmpty: 1 → 清空）。
   final bool clearWhenHidden;
 
   /// 作用目标字段 key 列表。
@@ -44,7 +45,7 @@ class ServiceShowHideControl {
 /// 表达式支持形态见 [evalServiceShowHideExpression]。
 class ServiceShowHideRule {
   final List<ServiceShowHideCondition> conditions;
-  final Map<String, ServiceShowHideControl> controls;
+  final Map<String, List<ServiceShowHideControl>> controls;
 
   const ServiceShowHideRule({required this.conditions, required this.controls});
 
@@ -55,16 +56,16 @@ class ServiceShowHideRule {
     if (rawConds == null || rawControls == null) return null;
 
     // conditions 可能是 List 或 Map（{"0": {...}, "1": {...}}）
-    final condEntries = <(String, ServiceShowHideCondition)>[];
+    final conditions = <ServiceShowHideCondition>[];
     void addCond(dynamic key, dynamic v) {
       if (v is! Map) return;
-      condEntries.add((
-        key.toString(),
+      conditions.add(
         ServiceShowHideCondition(
+          key: key.toString(),
           name: v['name']?.toString() ?? '',
           expression: v['expression']?.toString() ?? '',
         ),
-      ));
+      );
     }
 
     if (rawConds is List) {
@@ -76,22 +77,19 @@ class ServiceShowHideRule {
         addCond(e.key, e.value);
       }
     }
-    if (condEntries.isEmpty) return null;
+    if (conditions.isEmpty) return null;
 
-    final controls = <String, ServiceShowHideControl>{};
+    final controls = <String, List<ServiceShowHideControl>>{};
     if (rawControls is List) {
       for (final c in rawControls) {
         if (c is! Map) continue;
         final conkey = c['conkey']?.toString();
         final setInfo = c['setInfo'];
         if (conkey == null || setInfo is! Map) continue;
-        controls[conkey] = _parseControl(setInfo);
+        (controls[conkey] ??= []).add(_parseControl(setInfo));
       }
     }
-    return ServiceShowHideRule(
-      conditions: [for (final (_, c) in condEntries) c],
-      controls: controls,
-    );
+    return ServiceShowHideRule(conditions: conditions, controls: controls);
   }
 
   static ServiceShowHideControl _parseControl(Map<dynamic, dynamic> setInfo) {
@@ -130,15 +128,22 @@ bool? evalServiceShowHideExpression(
   if (expr.isEmpty) return null;
   if (expr == 'true') return true;
   if (expr == 'false') return false;
-  // || 复合（JS 中 && 优先级更高，但实表只出现 ||，逐段求值即可）
+  // 先按 || 拆分，递归求值优先级较高的 &&。
   if (expr.contains('||')) {
-    var any = false;
     for (final part in expr.split('||')) {
       final r = evalServiceShowHideExpression(part, valueOf);
       if (r == true) return true;
       if (r == null) return null; // 有未知段则不妄断
     }
-    return any;
+    return false;
+  }
+
+  if (expr.contains('&&')) {
+    for (final part in expr.split('&&')) {
+      final result = evalServiceShowHideExpression(part, valueOf);
+      if (result != true) return result;
+    }
+    return true;
   }
 
   String norm(Object? v) {
@@ -165,13 +170,13 @@ bool? evalServiceShowHideExpression(
   }
 
   // {p_K}.indexOf(v)!==-1 / ==-1
-  m = RegExp(r'^\{p_([A-Za-z0-9_]+)\}\.indexOf\(([^)]+)\)\s*(!==-1|==-1)$')
+  m = RegExp(r'^\{p_([A-Za-z0-9_]+)\}\.indexOf\(([^)]+)\)\s*(!==?|===?)\s*-1$')
       .firstMatch(expr);
   if (m != null) {
-    final v = norm(valueOf(m.group(1)!));
+    final v = valueOf(m.group(1)!);
     final needle = unquote(m.group(2)!);
-    final hit = needle.isNotEmpty && v.contains(needle);
-    return m.group(3) == '!==-1' ? hit : !hit;
+    final hit = v is Iterable ? v.contains(needle) : norm(v).contains(needle);
+    return m.group(3)!.startsWith('!') ? hit : !hit;
   }
 
   // {p_K}.includes('s')
@@ -186,9 +191,9 @@ bool? evalServiceShowHideExpression(
   m = RegExp(r'^\{p_([A-Za-z0-9_]+)\}\[0\](?:\.value)?\s*(==|!=)\s*(\S+)$')
       .firstMatch(expr);
   if (m != null) {
-    final v = norm(valueOf(m.group(1)!));
+    final raw = valueOf(m.group(1)!);
+    final v = norm(raw is List ? raw.firstOrNull : raw);
     final target = unquote(m.group(3)!);
-    // SelectV2 值在本应用中存为单个 value 字符串；[0] 语义即"所选值"
     final hit = v == target;
     return m.group(2) == '==' ? hit : !hit;
   }

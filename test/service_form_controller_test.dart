@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:bugaoshan/pages/campus/service_hall/service_app_catalog.dart';
 import 'package:bugaoshan/pages/campus/service_hall/service_form_controller.dart';
 import 'package:bugaoshan/scu_backend/service_hall/service_api_service.dart';
 import 'package:bugaoshan/scu_backend/service_hall/service_form_fields.dart'
@@ -52,9 +51,72 @@ ServiceFormDefinition realStartData350() {
   });
 }
 
+/// 旧表单同样通过 get-formv 解析，生产代码无需保留任何事项的字段表。
+ServiceFormSchema _leaveSchema(ServiceFormDefinition start) {
+  Map<String, dynamic> plugin(int sort, Map<String, dynamic> data) => {
+    'sort': sort,
+    'attr': {'data': data},
+  };
+  return ServiceFormSchema.build(
+    appId: '350',
+    startData: start,
+    formvD: {
+      'id': 1419,
+      'form_version_id': 2357,
+      'plugins': {
+        for (var n = 21; n <= 24; n++) 'User_$n': {},
+        'Calendar_25': plugin(4, {}),
+        'Calendar_26': plugin(5, {}),
+        'Radio_30': {
+          'description': '离开校区',
+          ...plugin(1, {
+            'options': [
+              {'value': 1, 'name': '望江校区'},
+              {'value': 2, 'name': '华西校区'},
+              {'value': 3, 'name': '江安校区'},
+            ],
+          }),
+        },
+        'Radio_67': plugin(2, {
+          'options': [
+            {'value': 6, 'name': '回家'},
+            {'value': 7, 'name': '其它'},
+          ],
+        }),
+        'MultiInput_40': plugin(3, {}),
+        'Region_80': plugin(6, {}),
+        'File_71': plugin(7, {}),
+        'Input_84': plugin(8, {}),
+        'DataSource_85': plugin(9, {'sourceid': 8, 'resultKey': 'Input_84'}),
+        'ShowHide_44': plugin(10, {
+          'conditions': [
+            {'expression': 'true'},
+            {'expression': '{p_Radio_67}.indexOf(7)!==-1'},
+          ],
+          'controls': [
+            for (var i = 0; i < 2; i++)
+              {
+                'conkey': i,
+                'setInfo': {
+                  'isShow': i,
+                  'isRequired': i,
+                  'plugins': ['MultiInput_40'],
+                },
+              },
+          ],
+        }),
+        'Validate_86': plugin(11, {
+          'rule': '{f_dateDayMinus}({p_Calendar_25},{p_Calendar_26})<0',
+          'alert': '返校时间需晚于离校时间',
+        }),
+      },
+    },
+  );
+}
+
 ServiceFormController makeController() {
-  final schema = buildLeaveFallbackSchema(realStartData350());
-  return ServiceFormController(schema, overrides: kApp350Overrides);
+  final schema = _leaveSchema(realStartData350());
+  return ServiceFormController(schema);
 }
 
 ServiceRegionSelection chengduRegion() {
@@ -121,7 +183,7 @@ void main() {
         },
       ]);
       // DataSource → {list: name} + resultKey 配对 Input（resultKey 来自
-      // 插件配置，fallback schema 已内置 Input_84）
+      // 插件配置，测试表单 已内置 Input_84）
       expect(fields['DataSource_85'], {'list': '张美成'});
       expect(fields['Input_84'], '张美成');
       // 占位字段 '' / []
@@ -181,7 +243,7 @@ void main() {
     });
   });
 
-  group('ShowHide 动态显隐与必填（fallback 内置真实规则）', () {
+  group('ShowHide 动态显隐与必填（服务端规则）', () {
     test('Radio_67=7 → MultiInput_40 显示且必填；=6 → 隐藏非必填', () {
       final c = makeController();
       final detail = c.schema.pluginByKey('MultiInput_40')!;
@@ -194,8 +256,8 @@ void main() {
     });
 
     test('readable 的 ShowHide_68（审批侧）不参与发起节点显隐', () {
-      final schema = buildLeaveFallbackSchema(realStartData350());
-      // fallback 未收录 ShowHide_68 的规则；即使收录也应被 auth=readable 过滤
+      final schema = _leaveSchema(realStartData350());
+      // 测试表单未收录 ShowHide_68 的规则；即使收录也应被 auth=readable 过滤
       expect(schema.activeShowHidePlugins.map((p) => p.key), ['ShowHide_44']);
     });
   });
@@ -242,7 +304,7 @@ void main() {
       expect(issue.fieldKey, 'MultiInput_40');
     });
 
-    test('返校时间早于离校时间触发自定义校验', () {
+    test('返校时间早于离校时间触发服务端日期顺序校验', () {
       final c = makeController();
       c.values.addAll(validValues());
       c.values['Calendar_26'] = DateTime(2026, 8, 10);
@@ -274,8 +336,8 @@ void main() {
         },
         'data': {'1419': {}},
       });
-      final schema = buildLeaveFallbackSchema(startData);
-      final c = ServiceFormController(schema, overrides: kApp350Overrides);
+      final schema = _leaveSchema(startData);
+      final c = ServiceFormController(schema);
       c.values['Radio_30'] = '2';
       final fields = c.buildFormData()['1419']!;
       expect(fields['Conversion_99'], isA<List>());
@@ -376,11 +438,10 @@ void main() {
     });
   });
 
-  group('displayPlugins（350 用 fieldOrder 修正异常 sort）', () {
-    test('按 override 顺序排列，未列出的按 sort 排后', () {
+  group('displayPlugins（插件顺序）', () {
+    test('按服务端 sort 排列', () {
       final c = makeController();
       final order = c.displayPlugins.map((p) => p.key).toList();
-      // kApp350Overrides.fieldOrder 的前几位
       final r30 = order.indexOf('Radio_30');
       final r67 = order.indexOf('Radio_67');
       final mi40 = order.indexOf('MultiInput_40');
@@ -394,7 +455,7 @@ void main() {
   });
 
   group('labelOf', () {
-    test('服务端 label 优先，缺失时 override，最后 key', () {
+    test('服务端 label 优先，缺失时回退 key', () {
       final c = makeController();
       final radio = c.schema.pluginByKey('Radio_30')!;
       expect(c.labelOf(radio), '离开校区');

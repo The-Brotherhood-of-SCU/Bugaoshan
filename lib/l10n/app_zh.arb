@@ -1569,12 +1569,49 @@
     "description": "办事大厅中请假事项的描述。",
     "type": "text"
   },
-  "serviceHallPreviewDesc": "查看预填信息，前往学校页面办理",
-  "@serviceHallPreviewDesc": {
-    "description": "未适配事项的入口说明。",
-    "type": "text"
+  "serviceFormSourceFailed": "部分表单数据加载失败",
+  "serviceFormFileCount": "最多 {count} 个文件",
+  "@serviceFormFileCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
-  "serviceHallPreviewHint": "请在学校办事大厅核对信息、填写并提交申请。",
+  "serviceFormFileSize": "每个不超过 {size} MB",
+  "@serviceFormFileSize": {
+    "placeholders": {
+      "size": {
+        "type": "int"
+      }
+    }
+  },
+  "serviceFormFileInvalid": "文件不符合要求。{hint}",
+  "@serviceFormFileInvalid": {
+    "placeholders": {
+      "hint": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceFormAddFile": "添加附件",
+  "serviceFormInvalid": "请检查{label}",
+  "@serviceFormInvalid": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceFormDateRange": "请在允许的日期范围内选择{label}",
+  "@serviceFormDateRange": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceHallPreviewHint": "当前表单包含暂不支持的字段或规则，请前往学校办事大厅办理。",
   "@serviceHallPreviewHint": {
     "description": "只读预览中的办理提示。",
     "type": "text"
@@ -1584,7 +1621,7 @@
     "description": "打开学校办事大厅的指定事项。",
     "type": "text"
   },
-  "serviceHallNoForms": "当前账号暂无可办理的请假或报备事项。",
+  "serviceHallNoForms": "当前账号暂无可办理的事项。",
   "@serviceHallNoForms": {
     "description": "学校服务目录中没有相关事项时显示。",
     "type": "text"
@@ -1604,7 +1641,7 @@
     "description": "办事大厅中我的申请事项的名称。",
     "type": "text"
   },
-  "serviceHallMyAppsDesc": "查看请假、报备等申请记录",
+  "serviceHallMyAppsDesc": "查看已提交的申请记录",
   "@serviceHallMyAppsDesc": {
     "description": "办事大厅中我的申请事项的描述。",
     "type": "text"
@@ -1660,7 +1697,7 @@
     "description": "办事大厅表单下拉字段的提示文案。",
     "type": "text"
   },
-  "leaveDesc": "办事大厅内可在线办理请假、报备等事项",
+  "leaveDesc": "办理校内事项，查看申请记录",
   "@leaveDesc": {
     "description": "校园入口卡片上显示的办事大厅功能描述。",
     "type": "text"
@@ -1908,9 +1945,9 @@
     "type": "text"
   },
   "leaveEndAfterStart": "结束时间需晚于开始时间",
-  "leaveSubmitSuccess": "请假申请已提交",
+  "leaveSubmitSuccess": "申请已提交",
   "leaveSubmitFailed": "提交失败，请稍后重试",
-  "leaveInfo": "学生信息",
+  "leaveInfo": "预填信息",
   "leaveAttachmentHint": "可上传 1-3 张图片作为请假证明（非必填）",
   "leaveAttachmentAdd": "添加图片",
   "regionProvince": "省",
@@ -1921,7 +1958,7 @@
   "regionPickProvince": "选择省份",
   "regionPickCity": "选择城市",
   "regionPickArea": "选择区县",
-  "leaveNoApplications": "暂无请假记录",
+  "leaveNoApplications": "暂无申请记录",
   "leaveSubmitTime": "提交时间",
   "leaveStatusProcessing": "审批中",
   "leaveStatusDraft": "草稿",

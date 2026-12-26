@@ -14,6 +14,8 @@ import 'package:bugaoshan/utils/app_logger.dart';
 import 'package:bugaoshan/utils/constants.dart';
 import 'package:bugaoshan/utils/json_utils.dart';
 
+part 'service_api_models.dart';
+
 /// 事项可能在目录加载后关闭。此时不能再用旧的表单元数据兜底。
 class ServiceMatterDisabledException extends ServiceException {
   const ServiceMatterDisabledException() : super('应用未启用');
@@ -26,11 +28,11 @@ class ServiceMatterDisabledException extends ServiceException {
 ///
 /// # 真实接口（app_id=350 已通过抓包确认，其余事项同一引擎）
 ///
-/// 所有事项（350 离校请假 / 337 返校报备 / 356 暑假离校 / 357 留校登记）
-/// 共用同一套动态表单引擎：
-/// - 流程信息（含表单插件定义）：`GET /site/process/start-info?app_id=X`
+/// 从学校服务目录获取事项，由同一套动态表单引擎处理：
+/// - 目录：`GET /api/apps/service-list`
+/// - 流程信息（含表单编号）：`GET /site/process/start-info?app_id=X`
 /// - 表单 schema（权限+预填）：`GET /site/form/start-data?app_id=X`
-/// - 表单插件（备用来源）：`GET /site/form/get-formv?bpmn_id=X&id=Y`
+/// - 表单插件：`GET /site/form/get-formv?bpmn_id=X&id=Y`
 /// - 数据源取数（如辅导员）：`POST /site/data-source/detail`
 /// - 省市区字典：`GET /api/dictionary/province`
 /// - 附件上传：`POST /site/attach/auth-upload`
@@ -60,8 +62,8 @@ class ServiceApiService {
   /// 留校登记事项 id。
   static const String stayRegisterAppId = '357';
 
-  /// 默认发起人部门 id（350 抓包值；select-department 接口确认前作为兜底）。
-  static const String kDefaultStarterDepartId = '395876';
+  /// 未指定发起部门时交由学校按当前登录人选择。
+  static const String kDefaultStarterDepartId = '';
 
   /// 接口路径（350 已通过抓包确认；get-formv 来自前端代码分析）。
   static const Map<String, String> paths = {
@@ -72,14 +74,12 @@ class ServiceApiService {
     'selectDepartment': '/site/user/select-department',
     'dataSourceDetail': '/site/data-source/detail',
     'attachUpload': '/site/attach/auth-upload',
+    'countrySearch': '/api/country/search',
     'provinceDict': '/api/dictionary/province',
     'formPlugins': '/site/form/get-formv',
     'launch': '/site/apps/launch',
     'instList': '/site/process/inst-list',
   };
-
-  /// DataSource_85（辅导员数据源）的配置 id（来自抓包 curl：id=8）。
-  static const String tutorDataSourceId = '8';
 
   Future<T> _request<T>(Future<T> Function(CookieClient client) fn) {
     return retryOnUnauthenticated(
@@ -149,9 +149,9 @@ class ServiceApiService {
     if (json['e']?.toString() == '1' && json['m'] == '应用未启用') {
       throw const ServiceMatterDisabledException();
     }
-    // 业务错误按 business 分类记录，导出运行日志可查看 e/m
+    // 业务错误可能回显输入内容，仅记录错误码。
     if (json['e']?.toString() != '0') {
-      final msg = '业务错误 e=${json['e']} m=${json['m']} status=$statusCode';
+      final msg = '业务错误 e=${json['e']} status=$statusCode';
       _log.e(_tag, msg, category: LogCategory.business);
     }
     return json;
@@ -178,36 +178,11 @@ class ServiceApiService {
         throw const ServiceException('获取办事大厅目录失败');
       }
       final rows = data['data'] as List;
-      for (final row in rows.whereType<Map>()) {
-        if (safeInt(row['is_online']) == 2) continue;
-        if (safeInt(row['is_folder']) == 1) {
-          final children = row['apps'];
-          if (children is List) {
-            for (final child in children.whereType<Map>()) {
-              _addForm(forms, child);
-            }
-          }
-        } else {
-          _addForm(forms, row);
-        }
-      }
+      _addAvailableForms(forms, rows);
       received += rows.length;
       if (rows.isEmpty || received >= safeInt(data['total'])) return forms;
     }
     throw const ServiceException('办事大厅目录分页异常');
-  }
-
-  static void _addForm(Map<String, String> forms, Map row) {
-    // 与学校目录一致，is_online=2 禁止在线办理，0 可办理。
-    // 排除外链（type=4）、预约等其他系统的同号事项。
-    if (safeInt(row['is_online']) == 2 ||
-        safeInt(row['source_type']) != 0 ||
-        safeInt(row['type']) != 1) {
-      return;
-    }
-    final id = safeInt(row['id']);
-    final name = safeString(row['name']).trim();
-    if (id > 0 && name.isNotEmpty) forms['$id'] = name;
   }
 
   /// 获取事项的表单定义（字段 key、权限、已填数据）。
@@ -228,7 +203,7 @@ class ServiceApiService {
       final resp = await client.get(uri, headers: _jsonHeaders);
       return _decodeResponse(resp.body, resp.statusCode);
     });
-    if (json['e'] == 0 && json['d'] != null) {
+    if (json['e']?.toString() == '0' && json['d'] != null) {
       return ServiceFormDefinition.fromJson(json['d'] as Map<String, dynamic>);
     }
     throw ServiceException(json['m'] ?? '获取表单定义失败');
@@ -240,10 +215,7 @@ class ServiceApiService {
 
   /// 获取事项的流程信息（`start-info`）。
   ///
-  /// 返回原始 `d` 字段：含 `bpmn_id`、`type`、`nodes` 与 `form`（数组，
-  /// 每个 form 带 `form_id` / `version_id` / `plugins` JSON 字符串，
-  /// 插件描述字段标签、类型、选项、排序、数据源配置）。
-  /// 由 [ServiceFormSchema.build] 解析。
+  /// 返回流程编号、节点和关联表单编号；字段定义通过 [fetchFormPlugins] 获取。
   Future<Map<String, dynamic>> fetchStartInfo(String appId) async {
     final json = await _request((client) async {
       final uri = Uri.parse('$_base${paths['processStartInfo']}')
@@ -251,7 +223,7 @@ class ServiceApiService {
       final resp = await client.get(uri, headers: _jsonHeaders);
       return _decodeResponse(resp.body, resp.statusCode);
     });
-    if (json['e'] == 0 && json['d'] is Map<String, dynamic>) {
+    if (json['e']?.toString() == '0' && json['d'] is Map<String, dynamic>) {
       return json['d'] as Map<String, dynamic>;
     }
     throw ServiceException(json['m'] ?? '获取流程信息失败');
@@ -283,7 +255,7 @@ class ServiceApiService {
       final resp = await client.get(uri, headers: _jsonHeaders);
       return _decodeResponse(resp.body, resp.statusCode);
     });
-    if (json['e'] == 0 && json['d'] is Map<String, dynamic>) {
+    if (json['e']?.toString() == '0' && json['d'] is Map<String, dynamic>) {
       return json['d'] as Map<String, dynamic>;
     }
     throw ServiceException(json['m'] ?? '获取表单插件失败');
@@ -302,55 +274,8 @@ class ServiceApiService {
       final resp = await client.get(uri, headers: _jsonHeaders);
       return _decodeResponse(resp.body, resp.statusCode);
     });
-    if (json['e'] != 0 || json['d'] == null) return null;
+    if (json['e']?.toString() != '0' || json['d'] == null) return null;
     return _extractDepartId(json['d']);
-  }
-
-  /// 从 select-department 响应中提取部门 id：
-  /// `d.depart` 列表中 select==1 项的 college；兜底首项 college / 各候选键。
-  String? _extractDepartId(dynamic d) {
-    String? pickCollege(dynamic item) {
-      if (item is! Map) return null;
-      for (final k in const [
-        'college',
-        'depart_id',
-        'department_id',
-        'value',
-        'id',
-      ]) {
-        final v = item[k];
-        if (v != null && v.toString().isNotEmpty && v.toString() != '0') {
-          return v.toString();
-        }
-      }
-      return null;
-    }
-
-    if (d is Map) {
-      final depart = d['depart'];
-      if (depart is List && depart.isNotEmpty) {
-        for (final item in depart) {
-          if (item is Map && _toIntSelect(item['select']) == 1) {
-            final id = pickCollege(item);
-            if (id != null) return id;
-          }
-        }
-        return pickCollege(depart.first);
-      }
-      final direct = pickCollege(d);
-      if (direct != null) return direct;
-      final list = d['list'] ?? d['data'];
-      if (list is List && list.isNotEmpty) return pickCollege(list.first);
-    } else if (d is List && d.isNotEmpty) {
-      return pickCollege(d.first);
-    }
-    return null;
-  }
-
-  int _toIntSelect(dynamic v) {
-    if (v is int) return v;
-    if (v is String) return int.tryParse(v) ?? -1;
-    return -1;
   }
 
   /// 获取 DataSource 字段的原始结果（如辅导员）。
@@ -365,6 +290,7 @@ class ServiceApiService {
   Future<Map<String, dynamic>?> fetchDataSourceValue({
     required String appId,
     required ServiceDataSourceRef ref,
+    Map<String, Object?> arguments = const {},
     String starterDepartId = kDefaultStarterDepartId,
   }) async {
     final json = await _request((client) async {
@@ -382,6 +308,10 @@ class ServiceApiService {
         for (final entry in ref.configure.entries)
           'configure[${entry.key}]': entry.value,
       };
+      for (final entry in arguments.entries) {
+        if (entry.key == 'formId' || entry.key == 'pluginKey') continue;
+        _encodeParameter(params, 'params[${entry.key}]', entry.value);
+      }
       final body = Uri(queryParameters: params).query;
       final resp = await client.post(
         Uri.parse('$_base${paths['dataSourceDetail']}'),
@@ -390,10 +320,10 @@ class ServiceApiService {
       );
       return _decodeResponse(resp.body, resp.statusCode);
     });
-    if (json['e'] != 0 || json['d'] == null) {
+    if (json['e']?.toString() != '0' || json['d'] == null) {
       _log.e(
         _tag,
-        'fetchDataSourceValue 失败 e=${json['e']} m=${json['m']}',
+        'fetchDataSourceValue 失败 e=${json['e']}',
         category: LogCategory.business,
       );
       return null;
@@ -409,6 +339,22 @@ class ServiceApiService {
     return null;
   }
 
+  /// CountryV2 与学校网页使用同一份国家/地区字典，过滤规则由插件下发。
+  Future<List<ServiceCountry>> fetchCountries() async {
+    final json = await _request((client) async {
+      final uri = Uri.parse('$_base${paths['countrySearch']}');
+      final resp = await client.get(uri, headers: _jsonHeaders);
+      return _decodeResponse(resp.body, resp.statusCode);
+    });
+    final data = json['d'];
+    if (json['e']?.toString() != '0' || data is! List) {
+      throw const ServiceException('获取国家和地区失败');
+    }
+    final countries = [for (final row in data) ?ServiceCountry.tryParse(row)];
+    if (countries.isEmpty) throw const ServiceException('国家和地区列表为空');
+    return countries;
+  }
+
   /// 获取省市区字典（去往地址 Region_80）。
   ///
   /// 接口：`GET /api/dictionary/province?agent_uid=&starter_depart_id=395876`
@@ -416,15 +362,18 @@ class ServiceApiService {
   Future<List<dynamic>> fetchProvinces() async {
     final json = await _request((client) async {
       final uri = Uri.parse('$_base${paths['provinceDict']}').replace(
-        queryParameters: {'agent_uid': '', 'starter_depart_id': '395876'},
+        queryParameters: {
+          'agent_uid': '',
+          'starter_depart_id': kDefaultStarterDepartId,
+        },
       );
       final resp = await client.get(uri, headers: _jsonHeaders);
       return _decodeResponse(resp.body, resp.statusCode);
     });
-    if (json['e'] != 0 || json['d'] == null) {
+    if (json['e']?.toString() != '0' || json['d'] == null) {
       _log.e(
         _tag,
-        'fetchProvinces 失败 e=${json['e']} m=${json['m']}',
+        'fetchProvinces 失败 e=${json['e']}',
         category: LogCategory.business,
       );
       return const [];
@@ -447,16 +396,20 @@ class ServiceApiService {
   /// FormData 字段名 `upfile`。返回上传后的附件信息，用于组装 File 字段：
   /// `[{"name": 文件名, "url": "…/auth-download?file_id=<id>", "id": <id>}]`
   ///
+  /// [imageOnly] 为 dXImage 使用单独的图片上传类别。
   /// [file] 本地图片文件。[fileName] 上传后的显示名（默认取文件 basename）。
   /// [appId] 仅用于 Referer 头（模拟对应事项的发起页）。
   Future<ServiceAttachment> uploadAttachment(
     File file, {
     String? fileName,
     String appId = leaveAppId,
+    bool imageOnly = false,
   }) async {
     return _request((client) async {
-      final uri = Uri.parse(
-        '$_base${paths['attachUpload']}?category=all&inst_id=0',
+      final uri = Uri.parse('$_base${paths['attachUpload']}').replace(
+        queryParameters: imageOnly
+            ? const {'category': 'image'}
+            : const {'category': 'all', 'inst_id': '0'},
       );
       final request = http.MultipartRequest('POST', uri)
         ..headers.addAll({
@@ -474,8 +427,9 @@ class ServiceApiService {
           ),
         );
 
-      final streamed = await client.send(request);
+      final streamed = await client.sendOnce(request);
       final body = await streamed.stream.bytesToString();
+      if (body.trim().isEmpty) throw const ServiceException('上传响应为空');
       _checkSessionExpiry(body, streamed.statusCode);
       // 上传接口响应是 `{url, size, title, original, state, type, id}` 结构，
       // **没有 `e` 字段**！不能用 _decodeResponse（会误判业务错误），也不能用
@@ -504,7 +458,7 @@ class ServiceApiService {
         throw ServiceException('上传失败');
       }
       final uploadOk =
-          json['url'] != null || json['state']?.toString() == 'SUCCESS';
+          json['state'] == 'SUCCESS' || (!imageOnly && json['url'] != null);
       if (!uploadOk || json['id'] == null) {
         _log.e(
           _tag,
@@ -525,11 +479,7 @@ class ServiceApiService {
         url: '$_base$downloadPath?file_id=$id',
         id: id,
       );
-      _log.i(
-        _tag,
-        'uploadAttachment -> id=$id',
-        category: LogCategory.business,
-      );
+      _log.i(_tag, '附件上传完成', category: LogCategory.business);
       return attachment;
     });
   }
@@ -559,14 +509,18 @@ class ServiceApiService {
       },
     ).query;
     await _request((client) async {
-      final resp = await client.post(
-        Uri.parse('$_base${paths['launch']}'),
-        headers: _headers,
-        body: body,
+      // 传输中断或空响应不能证明申请未送达，不能自动重放。
+      final request =
+          http.Request('POST', Uri.parse('$_base${paths['launch']}'))
+            ..headers.addAll(_headers)
+            ..body = body;
+      final resp = await http.Response.fromStream(
+        await client.sendOnce(request),
       );
+      if (resp.body.trim().isEmpty) throw const ServiceException('申请响应为空');
       final json = _decodeResponse(resp.body, resp.statusCode);
-      if (json['e'] != 0) {
-        throw ServiceException(json['m'] ?? '提交失败');
+      if (json['e']?.toString() != '0') {
+        throw ServiceException('提交失败，业务码 ${json['e']}');
       }
     });
   }
@@ -606,7 +560,7 @@ class ServiceApiService {
       final resp = await client.get(uri, headers: _jsonHeaders);
       return _decodeResponse(resp.body, resp.statusCode);
     });
-    if (json['e'] == 0 && json['d'] != null) {
+    if (json['e']?.toString() == '0' && json['d'] != null) {
       final d = json['d'];
       if (d is Map && d['list'] is List) {
         return (d['list'] as List).cast<Map<String, dynamic>>();
@@ -615,22 +569,4 @@ class ServiceApiService {
     }
     return const [];
   }
-}
-
-/// 上传附件信息（对应 File_71 数组元素）。
-///
-/// 真实结构：`{"name": "图片1.png", "url": "https://service.scu.edu.cn/site/attach/auth-download?file_id=1774464", "id": 1774464}`
-class ServiceAttachment {
-  final String name;
-  final String url;
-  final String id;
-
-  const ServiceAttachment({
-    required this.name,
-    required this.url,
-    required this.id,
-  });
-
-  /// 组装成 File_71 提交数组元素。
-  Map<String, dynamic> toFormData() => {'name': name, 'url': url, 'id': id};
 }

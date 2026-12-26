@@ -11,9 +11,14 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'package:bugaoshan/scu_backend/service_hall/service_plugin_models.dart';
+import 'package:bugaoshan/l10n/app_localizations.dart';
+import 'package:bugaoshan/platform/platform_adapter.dart';
+import 'package:bugaoshan/utils/app_log.dart';
 import 'package:bugaoshan/theme_shape.dart';
 import 'package:bugaoshan/widgets/common/service_region_picker.dart';
 import 'package:bugaoshan/widgets/common/styled_card.dart';
+
+part 'service_file_field.dart';
 
 /// 字段类型的默认图标（服务端不下发图标，按类型给 Material 默认）。
 IconData iconForServiceFieldType(ServiceFieldType type) {
@@ -125,6 +130,7 @@ class ServiceSelectField extends StatelessWidget {
       isRequired: isRequired,
       icon: iconForServiceFieldType(plugin.type),
       child: DropdownButtonFormField<String>(
+        isExpanded: true,
         initialValue: plugin.options.any((o) => o.value == value)
             ? value
             : null,
@@ -211,6 +217,9 @@ class ServiceCalendarField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
+    final first = plugin.firstDate ?? DateTime(1900);
+    final last = plugin.lastDate ?? DateTime(2100, 12, 31);
+    final initial = value ?? now;
     return ServiceFieldCard(
       label: plugin.label,
       isRequired: isRequired,
@@ -218,7 +227,10 @@ class ServiceCalendarField extends StatelessWidget {
       child: ListTile(
         leading: const Icon(Icons.event_outlined),
         title: Text(
-          value == null ? (plugin.hint ?? '') : format(value!),
+          value == null
+              ? (plugin.hint ??
+                    AppLocalizations.of(context)!.serviceFormSelectHint)
+              : format(value!),
           style: value == null
               ? Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -230,11 +242,34 @@ class ServiceCalendarField extends StatelessWidget {
         onTap: () async {
           final picked = await showDatePicker(
             context: context,
-            initialDate: value ?? now,
-            firstDate: now.subtract(const Duration(days: 365 * 2)),
-            lastDate: now.add(const Duration(days: 365 * 2)),
+            initialDate: initial.isBefore(first)
+                ? first
+                : initial.isAfter(last)
+                ? last
+                : initial,
+            firstDate: first,
+            lastDate: last,
           );
-          if (picked != null) onChanged(picked);
+          if (picked == null || !context.mounted) return;
+          if (!plugin.withTime) {
+            onChanged(picked);
+            return;
+          }
+          final time = await showTimePicker(
+            context: context,
+            initialTime: TimeOfDay.fromDateTime(initial),
+          );
+          if (time != null && context.mounted) {
+            onChanged(
+              DateTime(
+                picked.year,
+                picked.month,
+                picked.day,
+                time.hour,
+                time.minute,
+              ),
+            );
+          }
         },
       ),
     );
@@ -283,6 +318,12 @@ class _ServiceInputFieldState extends State<ServiceInputField> {
       icon: iconForServiceFieldType(widget.plugin.type),
       child: TextField(
         controller: _controller,
+        maxLength: widget.plugin.maxLength > 0 ? widget.plugin.maxLength : null,
+        keyboardType: switch (widget.plugin.component) {
+          'dIntegerInput' || 'dNumericInput' => TextInputType.number,
+          'dPhoneNumber' => TextInputType.phone,
+          _ => TextInputType.text,
+        },
         decoration: InputDecoration(
           hintText: widget.plugin.hint,
           border: const OutlineInputBorder(),
@@ -337,7 +378,7 @@ class _ServiceMultiInputFieldState extends State<ServiceMultiInputField> {
       child: TextField(
         controller: _controller,
         maxLines: 3,
-        maxLength: 500,
+        maxLength: widget.plugin.maxLength > 0 ? widget.plugin.maxLength : null,
         decoration: InputDecoration(
           hintText: widget.plugin.hint,
           border: const OutlineInputBorder(),
@@ -375,135 +416,10 @@ class ServiceRegionField extends StatelessWidget {
       icon: iconForServiceFieldType(plugin.type),
       child: ServiceRegionPicker(
         provinces: provinces,
+        depth: plugin.regionDepth,
         initial: value,
         labels: labels,
         onChanged: onChanged,
-      ),
-    );
-  }
-}
-
-/// 附件字段（File，image_picker 选图，最多 [ServiceFormPlugin.maxCount] 张）。
-class ServiceFileField extends StatelessWidget {
-  final ServiceFormPlugin plugin;
-  final List<File> files;
-  final bool isRequired;
-  final String hint;
-  final String addLabel;
-  final ValueChanged<List<File>> onChanged;
-
-  const ServiceFileField({
-    super.key,
-    required this.plugin,
-    required this.files,
-    required this.isRequired,
-    required this.hint,
-    required this.addLabel,
-    required this.onChanged,
-  });
-
-  Future<void> _pick() async {
-    if (files.length >= plugin.maxCount) return;
-    final picked = await ImagePicker().pickImage(source: ImageSource.gallery);
-    if (picked == null) return;
-    final file = File(picked.path);
-    if (!await file.exists()) return;
-    onChanged([...files, file]);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return ServiceFieldCard(
-      label: plugin.label,
-      isRequired: isRequired,
-      icon: iconForServiceFieldType(plugin.type),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (files.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Text(
-                hint,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-            )
-          else
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (var i = 0; i < files.length; i++) _thumb(i, context),
-                if (files.length < plugin.maxCount) _addTile(context),
-              ],
-            ),
-          if (files.isEmpty)
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                onPressed: _pick,
-                icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
-                label: Text(addLabel),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _thumb(int index, BuildContext context) {
-    return Stack(
-      children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(AppShapes.small),
-          child: Image.file(
-            files[index],
-            width: 72,
-            height: 72,
-            fit: BoxFit.cover,
-          ),
-        ),
-        Positioned(
-          top: 0,
-          right: 0,
-          child: InkWell(
-            onTap: () {
-              final next = [...files]..removeAt(index);
-              onChanged(next);
-            },
-            child: Container(
-              decoration: const BoxDecoration(
-                color: Colors.black54,
-                shape: BoxShape.circle,
-              ),
-              padding: const EdgeInsets.all(2),
-              child: const Icon(Icons.close, size: 14, color: Colors.white),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _addTile(BuildContext context) {
-    return InkWell(
-      onTap: _pick,
-      borderRadius: BorderRadius.circular(AppShapes.small),
-      child: Container(
-        width: 72,
-        height: 72,
-        decoration: BoxDecoration(
-          border: Border.all(
-            color: Theme.of(context).colorScheme.outlineVariant,
-          ),
-          borderRadius: BorderRadius.circular(AppShapes.small),
-        ),
-        child: Icon(
-          Icons.add,
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
       ),
     );
   }
