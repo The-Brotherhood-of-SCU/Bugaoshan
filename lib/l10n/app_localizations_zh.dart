@@ -2783,6 +2783,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get serviceHallNoForms => '当前账号暂无可办理的请假或报备事项。';
 
   @override
+  String get serviceHallUnavailable => '暂不可用';
+
+  @override
   String get serviceFormDisabled => '学校暂未开放该事项，请返回办事大厅刷新列表。';
 
   @override

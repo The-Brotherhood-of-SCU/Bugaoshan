@@ -1658,6 +1658,11 @@
     "description": "Shown when the service list contains no relevant forms.",
     "type": "text"
   },
+  "serviceHallUnavailable": "Temporarily unavailable",
+  "@serviceHallUnavailable": {
+    "description": "Heading for known services currently unavailable to this account.",
+    "type": "text"
+  },
   "serviceFormDisabled": "This service is currently unavailable. Return to the service hall and refresh the list.",
   "@serviceFormDisabled": {
     "description": "Shown when the university has disabled this service.",

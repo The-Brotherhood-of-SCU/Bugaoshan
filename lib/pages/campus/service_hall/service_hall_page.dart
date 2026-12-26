@@ -12,6 +12,8 @@ import 'package:bugaoshan/utils/app_log.dart';
 import 'package:bugaoshan/utils/system_insets.dart';
 import 'package:bugaoshan/widgets/common/login_required_widget.dart';
 import 'package:bugaoshan/widgets/common/retryable_error_widget.dart';
+import 'package:bugaoshan/widgets/common/section_title.dart';
+import 'package:bugaoshan/widgets/common/styled_card.dart';
 import 'package:flutter/material.dart';
 
 /// 目录仅在登录期间保留，“我的申请”不依赖目录加载结果。
@@ -70,6 +72,12 @@ class _ServiceListState extends State<_ServiceList> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final apps = _apps;
+    // 只有目录加载成功后，才能判断哪些已知事项当前不可用。
+    final unavailable = [
+      if (apps != null)
+        for (final app in kServiceAppCatalog)
+          if (!apps.any((entry) => entry.appId == app.appId)) app,
+    ];
     final chevron = Icon(
       Icons.chevron_right,
       color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -112,6 +120,25 @@ class _ServiceListState extends State<_ServiceList> {
               MaterialPageRoute(builder: (_) => const MyApplicationsPage()),
             ),
           ),
+          if (unavailable.isNotEmpty) ...[
+            const SizedBox(height: 24),
+            Semantics(
+              header: true,
+              child: SectionTitle(title: l10n.serviceHallUnavailable),
+            ),
+            StyledCard(
+              child: Column(
+                children: [
+                  for (final app in unavailable)
+                    ListTile(
+                      enabled: false,
+                      leading: Icon(app.icon),
+                      title: Text(app.title(l10n)),
+                    ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );

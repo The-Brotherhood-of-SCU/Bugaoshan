@@ -2883,6 +2883,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'No leave or check-in forms are currently available for this account.';
 
   @override
+  String get serviceHallUnavailable => 'Temporarily unavailable';
+
+  @override
   String get serviceFormDisabled =>
       'This service is currently unavailable. Return to the service hall and refresh the list.';
 

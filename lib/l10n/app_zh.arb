@@ -1589,6 +1589,11 @@
     "description": "学校服务目录中没有相关事项时显示。",
     "type": "text"
   },
+  "serviceHallUnavailable": "暂不可用",
+  "@serviceHallUnavailable": {
+    "description": "办事大厅中当前账号暂不可办理的已知事项分区标题。",
+    "type": "text"
+  },
   "serviceFormDisabled": "学校暂未开放该事项，请返回办事大厅刷新列表。",
   "@serviceFormDisabled": {
     "description": "学校明确返回应用未启用时显示。",

@@ -137,7 +137,6 @@ void main() {
 
   testWidgets('447 按学校名称展示，只在打开时加载预填，不套用旧表单', (tester) async {
     final l = await openHall(tester);
-    expect(find.text(l.serviceHallLeaveTitle), findsNothing);
     expect(find.text('其他服务'), findsNothing);
     expect(find.text(l.serviceHallMyAppsTitle), findsOneWidget);
     expect(api.requests, isEmpty);
@@ -163,16 +162,55 @@ void main() {
     expect(find.text(l.loginRequired), findsOneWidget);
   });
 
+  testWidgets('已知事项暂不可用时在我的申请下方置灰，刷新开放后移回可用区', (tester) async {
+    final l = await openHall(tester);
+    final heading = find.text(l.serviceHallUnavailable);
+    expect(
+      tester.getTopLeft(heading).dy,
+      greaterThan(tester.getBottomLeft(find.text(l.serviceHallMyAppsTitle)).dy),
+    );
+    final titles = [
+      l.serviceHallLeaveTitle,
+      l.serviceHallReturnTitle,
+      l.serviceHallSummerLeaveTitle,
+      l.serviceHallStayRegisterTitle,
+    ];
+    for (final title in titles) {
+      final tile = find.widgetWithText(ListTile, title);
+      expect(tester.widget<ListTile>(tile).enabled, isFalse);
+      expect(
+        tester.getTopLeft(tile).dy,
+        greaterThan(tester.getBottomLeft(heading).dy),
+      );
+    }
+    await tester.tap(find.text(l.serviceHallLeaveTitle));
+    await tester.pumpAndSettle();
+    expect(api.requests, isEmpty);
+
+    api.forms = {'350': '离校请假', '337': '返校报备', '356': '暑假离校', '357': '留校登记'};
+    await tester.drag(find.byType(ListView), const Offset(0, 400));
+    await tester.pumpAndSettle();
+    expect(api.catalogCalls, 2);
+    expect(heading, findsNothing);
+    for (final title in titles) {
+      expect(find.text(title), findsOneWidget);
+    }
+    expect(api.requests, isEmpty);
+  });
+
   testWidgets('目录失败可重试，空目录仍有我的申请，重新登录后重新读取目录', (tester) async {
     api.catalogError = true;
     final l = await openHall(tester);
     expect(find.text(l.serviceHallMyAppsTitle), findsOneWidget);
     expect(find.text(l.serviceHallNoForms), findsNothing);
+    expect(find.text(l.serviceHallUnavailable), findsNothing);
+    expect(find.text(l.serviceHallLeaveTitle), findsNothing);
     api.catalogError = false;
     api.forms = {};
     await tester.tap(find.text(l.retry));
     await tester.pumpAndSettle();
     expect(find.text(l.serviceHallNoForms), findsOneWidget);
+    expect(find.text(l.serviceHallUnavailable), findsOneWidget);
     expect(find.text(l.serviceHallMyAppsTitle), findsOneWidget);
 
     auth.changeLogin(false);
@@ -181,6 +219,11 @@ void main() {
     auth.changeLogin(true);
     await tester.pumpAndSettle();
     expect(api.catalogCalls, 3);
+    expect(find.text(l.serviceHallLeaveTitle), findsOneWidget);
+    expect(
+      find.widgetWithText(ListTile, l.serviceHallReturnTitle),
+      findsOneWidget,
+    );
     await tester.tap(find.text(l.serviceHallLeaveTitle));
     await tester.pumpAndSettle();
     expect(find.text(l.leaveSubmit), findsOneWidget);

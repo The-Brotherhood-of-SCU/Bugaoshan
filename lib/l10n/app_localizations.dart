@@ -5377,6 +5377,12 @@ abstract class AppLocalizations {
   /// **'No leave or check-in forms are currently available for this account.'**
   String get serviceHallNoForms;
 
+  /// Heading for known services currently unavailable to this account.
+  ///
+  /// In en, this message translates to:
+  /// **'Temporarily unavailable'**
+  String get serviceHallUnavailable;
+
   /// Shown when the university has disabled this service.
   ///
   /// In en, this message translates to:
