@@ -92,6 +92,10 @@ class CcfddlMilestone {
 
   bool get isTbd => rawLocalTime.trim().toUpperCase() == 'TBD';
 
+  bool get isSubmission =>
+      kind == CcfddlMilestoneKind.abstractDeadline ||
+      kind == CcfddlMilestoneKind.submissionDeadline;
+
   /// 非 TBD 但因时区未支持或夏令时边界等原因未能解析出精确 UTC 时间。
   bool get isUnresolved => !isTbd && utcTime == null;
 }
@@ -166,14 +170,15 @@ class CcfddlEdition {
     );
   }
 
-  /// 获取距离 [nowUtc] 最近的未来投稿/摘要截止节点（优先投稿全文/摘要）。
+  /// 仅用于展示原始时间，不参与倒计时、排序或日历导出。
+  CcfddlMilestone? get unresolvedSubmission =>
+      milestones.where((m) => m.isSubmission && m.isUnresolved).firstOrNull;
+
+  /// 获取距离 [nowUtc] 最近的未来投稿/摘要截止节点。
   CcfddlMilestone? nextUpcomingSubmission(DateTime nowUtc) {
     CcfddlMilestone? best;
     for (final m in milestones) {
-      if (m.kind != CcfddlMilestoneKind.abstractDeadline &&
-          m.kind != CcfddlMilestoneKind.submissionDeadline) {
-        continue;
-      }
+      if (!m.isSubmission) continue;
       final utc = m.utcTime;
       if (utc == null || !utc.isAfter(nowUtc)) continue;
       if (best == null || utc.isBefore(best.utcTime!)) {

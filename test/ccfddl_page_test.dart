@@ -44,6 +44,7 @@ class _PageService extends CcfddlService {
     : super(prefs, GithubResourceService(config));
 
   Completer<void>? gate;
+  String catalog = _catalog;
 
   @override
   DateTime get lastUpdated => DateTime.now();
@@ -54,7 +55,7 @@ class _PageService extends CcfddlService {
   @override
   Future<List<CcfddlConference>> fetchRemoteConferences({DateTime? now}) async {
     if (gate != null) await gate!.future;
-    return CcfddlService.parseConferencesJson(_catalog);
+    return CcfddlService.parseConferencesJson(catalog);
   }
 }
 
@@ -201,6 +202,32 @@ void main() {
     expect(find.text('UTC+8'), findsOneWidget);
     expect(provider.displayUtc8, isTrue);
   });
+
+  for (final tab in ['全部会议', '已收藏']) {
+    testWidgets('$tab 在无法解析时区时保留原始投稿时间，不误报已截止', (tester) async {
+      service.catalog = '''
+        [{
+          "conference_key": "AI/example", "title": "Example",
+          "confs": [{
+            "year": 2028, "timezone": "America/New_York",
+            "timeline": [{"deadline": "2028-05-15 23:59:59"}]
+          }]
+        }]
+      ''';
+      await provider.toggleFavorite('AI/example');
+      await showPage(tester);
+      // 无法确定时间先后的节点不参与即将截稿排序。
+      expect(find.byType(CcfddlConferenceCard), findsNothing);
+      await tester.tap(find.text(tab));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('2028-05-15 23:59:59 (America/New_York)'),
+        findsOneWidget,
+      );
+      expect(find.text('已截止'), findsNothing);
+      expect(find.text('TBD'), findsNothing);
+    });
+  }
 
   testWidgets('详情默认选择卡片上的届次，并保留手动切换的年份', (tester) async {
     await showPage(tester);

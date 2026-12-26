@@ -386,12 +386,14 @@ class _CcfddlPageState extends State<CcfddlPage>
         itemBuilder: (context, index) {
           final item = items[index];
           final key = item.conference.conferenceKey;
+          final milestone =
+              item.nextMilestone ?? item.edition?.unresolvedSubmission;
           return CcfddlConferenceCard(
             conference: item.conference,
             edition: item.edition,
-            milestone: item.nextMilestone,
+            milestone: milestone,
             isTbd:
-                item.nextMilestone == null &&
+                milestone == null &&
                 (item.edition?.hasPendingTbd(nowUtc) ?? false),
             isFavorite: _provider.isFavorite(key),
             displayUtc8: _provider.displayUtc8,

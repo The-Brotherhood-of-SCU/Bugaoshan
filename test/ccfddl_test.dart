@@ -171,6 +171,8 @@ void main() {
       expect(edition.milestones[0].utcTime, isNull);
       expect(edition.milestones[0].isTbd, isFalse);
       expect(edition.milestones[0].isUnresolved, isTrue);
+      expect(edition.unresolvedSubmission, same(edition.milestones.first));
+      expect(edition.nextUpcomingSubmission(DateTime.utc(2026)), isNull);
       expect(edition.milestones[1].isTbd, isTrue);
       expect(edition.milestones[1].isUnresolved, isFalse);
     });
@@ -747,19 +749,27 @@ void main() {
       expect(restored.isFavorite('AI/neurips'), isTrue);
     });
 
-    test('录用率返回 HTML 或无效结构时拒绝覆盖本地缓存并沿用旧录用率', () async {
+    test('录用率忽略无效记录，保留零录用率和按篇数计算的比例', () {
+      final confs = CcfddlService.parseConferencesJson(sampleAllConf);
+      final attached = CcfddlService.attachAcceptanceJson(confs, '''
+        [{"conference_key":"AI/neurips","accept_rates":[
+          {}, {"rate":0.5}, {"year":2027, "rate":1.5},
+          {"year":2026, "rate":0}, {"year":2025, "submitted":100, "accepted":20}
+        ]}]
+      ''');
+      expect(attached.first.acceptanceRates.map((r) => r.ratePercent), [0, 20]);
+    });
+
+    test('录用率无效或无法匹配时，刷新和离线重读均沿用有效缓存', () async {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       final AppConfigProvider appConfig = await createAppConfig(prefs);
-      bool returnBadAcc = false;
+      var accBody = sampleAllAcc;
 
       final _FakeHttpClient githubClient = _FakeHttpClient((req) async {
         if (req.url.toString().contains('allconf.json')) {
           return http.Response.bytes(utf8.encode(sampleAllConf), 200);
         }
-        final String body = returnBadAcc
-            ? '<html><body>404 Not Found</body></html>'
-            : sampleAllAcc;
-        return http.Response.bytes(utf8.encode(body), 200);
+        return http.Response.bytes(utf8.encode(accBody), 200);
       });
 
       final CcfddlService service = CcfddlService(
@@ -768,29 +778,33 @@ void main() {
         cacheDirectoryProvider: () async => tempCacheDir,
       );
 
-      // 首次拉取有效录用率并落盘
       final first = await service.fetchRemoteConferences();
-      expect(
-        first
-            .firstWhere((c) => c.conferenceKey == 'AI/neurips')
-            .acceptanceRates,
-        hasLength(1),
-      );
-
-      // 第二次录用率返回 200 HTML：不得覆盖 allacc.json，且本次结果仍保留旧录用率
-      returnBadAcc = true;
-      final second = await service.fetchRemoteConferences();
-      expect(
-        second
-            .firstWhere((c) => c.conferenceKey == 'AI/neurips')
-            .acceptanceRates,
-        hasLength(1),
-      );
-      final String persistedAcc = await File(
-        '${tempCacheDir.path}/ccfddl/allacc.json',
-      ).readAsString();
-      expect(persistedAcc, contains('accept_rates'));
-      expect(persistedAcc, isNot(contains('<html>')));
+      final cache = File('${tempCacheDir.path}/ccfddl/allacc.json');
+      expect(first.first.latestAcceptance?.ratePercent, 25);
+      expect(await cache.readAsString(), sampleAllAcc);
+      for (final invalid in [
+        '<html><body>404 Not Found</body></html>',
+        '[]',
+        '[{"conference_key":"AI/neurips","accept_rates":[{}]}]',
+        '[{"conference_key":"AI/neurips","accept_rates":[{"year":2026}]}]',
+        '[{"conference_key":"DB/unrelated","accept_rates":[{"year":2026,"rate":0.5}]}]',
+        '[{"conference_key":"DB/unrelated","title":"NeurIPS","accept_rates":[{"year":2026,"rate":0.5}]}]',
+      ]) {
+        accBody = invalid;
+        final refreshed = await service.fetchRemoteConferences();
+        final offline = await service.loadCachedConferences();
+        expect(
+          refreshed.first.latestAcceptance?.ratePercent,
+          25,
+          reason: invalid,
+        );
+        expect(
+          offline?.first.latestAcceptance?.ratePercent,
+          25,
+          reason: invalid,
+        );
+        expect(await cache.readAsString(), sampleAllAcc, reason: invalid);
+      }
     });
 
     test('后台解析与同步解析的录用率关联结果一致', () async {

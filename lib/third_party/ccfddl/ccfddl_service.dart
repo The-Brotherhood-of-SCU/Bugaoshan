@@ -284,7 +284,7 @@ class CcfddlService {
         .toList();
   }
 
-  /// 解析 `allacc.json` 并按 `conference_key`（无重名时允许回退 `title`）关联到会议。
+  /// 优先按 `conference_key` 关联，仅在缺少键且会议名唯一时按名称匹配。
   static List<CcfddlConference> attachAcceptanceJson(
     List<CcfddlConference> conferences,
     String rawAccJson,
@@ -315,6 +315,7 @@ class CcfddlService {
       final records = rawRates
           .whereType<Map<String, dynamic>>()
           .map(CcfddlAcceptanceRecord.fromJson)
+          .where((r) => r.year >= 1900 && r.year <= 2200 && r.rate != null)
           .toList();
       if (records.isEmpty) continue;
 
@@ -322,26 +323,23 @@ class CcfddlService {
       final title = safeString(map['title']).trim().toLowerCase();
       if (key.isNotEmpty) {
         byKey[key] = records;
-      }
-      if (title.isNotEmpty && (titleCounts[title] ?? 0) == 1) {
+      } else if (title.isNotEmpty && titleCounts[title] == 1) {
         byUniqueTitle.putIfAbsent(title, () => records);
       }
     }
 
-    if (byKey.isEmpty && byUniqueTitle.isEmpty) {
-      return (conferences: conferences, accValid: false);
-    }
-
+    // 只有实际匹配到当前目录的有效统计才可替换上次缓存。
+    final attached = [
+      for (final c in conferences)
+        c.withAcceptanceRates(
+          byKey[c.conferenceKey.toLowerCase()] ??
+              byUniqueTitle[c.title.toLowerCase()] ??
+              const [],
+        ),
+    ];
     return (
-      conferences: [
-        for (final c in conferences)
-          c.withAcceptanceRates(
-            byKey[c.conferenceKey.toLowerCase()] ??
-                byUniqueTitle[c.title.toLowerCase()] ??
-                const [],
-          ),
-      ],
-      accValid: true,
+      conferences: attached,
+      accValid: attached.any((c) => c.acceptanceRates.isNotEmpty),
     );
   }
 
