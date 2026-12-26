@@ -138,39 +138,45 @@ class CcfddlService {
   /// 并发拉取远程会议目录与录用率数据，后台解码并校验有效后再原子落盘缓存。
   Future<List<CcfddlConference>> fetchRemoteConferences({DateTime? now}) async {
     // 主目录与录用率并发请求，首屏网络耗时减半；提前挂载录用率异常处理器，避免主目录失败时产生未捕获异步异常。
-    final Future<String?> accFuture =
-        _fetchTextWithFallback(
+    final accFuture =
+        _fetchWithFallback<String?>(
           githubUrl: githubAccUrl,
           officialUrl: officialAccUrl,
-        ).then<String?>((value) => value).catchError((Object e) {
-          AppLog.w(_tag, '拉取 CCFDDL 录用率失败，尝试复用本地录用率缓存: $e');
+          decode: (text) => text,
+        ).catchError((Object e, StackTrace stackTrace) {
+          AppLog.w(
+            _tag,
+            '拉取 CCFDDL 录用率失败，尝试复用本地录用率缓存',
+            error: e,
+            stackTrace: stackTrace,
+          );
           return null;
         });
 
-    final String rawConf = await _fetchTextWithFallback(
+    // 镜像或网关可能以 200 返回 HTML、损坏的 JSON 或空目录。
+    // 在每个候选源内完成解码与校验，只缓存实际通过校验的正文。
+    final (rawConf, decoded) = await _fetchWithFallback(
       githubUrl: githubConfUrl,
       officialUrl: officialConfUrl,
+      decode: (text) async {
+        final catalog = await _decodeCatalogAsync(text, await accFuture);
+        if (catalog.conferences.isEmpty) {
+          throw const FormatException('CCFDDL conference list is empty');
+        }
+        return (text, catalog);
+      },
     );
     final String? freshRawAcc = await accFuture;
-    final bool hasFreshAcc = freshRawAcc != null && freshRawAcc.isNotEmpty;
-    final String? cachedRawAcc = await _readCacheBlob(
-      fileName: _accCacheFileName,
-      legacyPrefsKey: legacyCacheAccKey,
-      memoryFallback: _memoryAccCache,
-    );
-
-    final decoded = await _decodeCatalogAsync(
-      rawConf,
-      hasFreshAcc ? freshRawAcc : cachedRawAcc,
-    );
     var confs = decoded.conferences;
-    if (confs.isEmpty) {
-      throw const FormatException('CCFDDL conference list is empty');
-    }
-
-    final bool shouldPersistFreshAcc = hasFreshAcc && decoded.accValid;
-    if (hasFreshAcc && !decoded.accValid) {
-      AppLog.w(_tag, '远程 CCFDDL 录用率内容无效，拒绝覆盖本地缓存并尝试沿用旧缓存');
+    if (!decoded.accValid) {
+      if (freshRawAcc != null) {
+        AppLog.w(_tag, '远程 CCFDDL 录用率内容无效，拒绝覆盖本地缓存并尝试沿用旧缓存');
+      }
+      final cachedRawAcc = await _readCacheBlob(
+        fileName: _accCacheFileName,
+        legacyPrefsKey: legacyCacheAccKey,
+        memoryFallback: _memoryAccCache,
+      );
       if (cachedRawAcc != null && cachedRawAcc.isNotEmpty) {
         final fallbackDecoded = await _decodeCatalogAsync(
           rawConf,
@@ -188,7 +194,7 @@ class CcfddlService {
       content: rawConf,
       onMemoryFallback: (v) => _memoryConfCache = v,
     );
-    if (shouldPersistFreshAcc) {
+    if (decoded.accValid && freshRawAcc != null) {
       await _writeCacheBlob(
         fileName: _accCacheFileName,
         legacyPrefsKey: legacyCacheAccKey,
@@ -350,18 +356,24 @@ class CcfddlService {
     }
   }
 
-  Future<String> _fetchTextWithFallback({
+  Future<T> _fetchWithFallback<T>({
     required String githubUrl,
     required String officialUrl,
+    required FutureOr<T> Function(String text) decode,
   }) async {
     try {
       final resp = await _githubResource.get(
         githubUrl,
         timeout: _singleTryTimeout,
       );
-      return utf8.decode(resp.bodyBytes);
-    } catch (githubError) {
-      AppLog.w(_tag, 'GitHub 数据源请求失败，回退官方站点 ($officialUrl): $githubError');
+      return await decode(utf8.decode(resp.bodyBytes));
+    } catch (error, stackTrace) {
+      AppLog.w(
+        _tag,
+        'GitHub 数据源不可用，回退官方站点 ($officialUrl)',
+        error: error,
+        stackTrace: stackTrace,
+      );
     }
 
     final resp = await _fallbackHttp
@@ -370,7 +382,7 @@ class CcfddlService {
     if (resp.statusCode != 200) {
       throw GithubResourceException(resp.statusCode, officialUrl);
     }
-    return utf8.decode(resp.bodyBytes);
+    return decode(utf8.decode(resp.bodyBytes));
   }
 
   /// 解析 `allconf.json` 正文。
@@ -482,18 +494,10 @@ class CcfddlService {
       final edition = entry.edition;
       for (final m in edition.milestones) {
         final utc = m.utcTime;
-        if (utc == null || utc.isBefore(nowUtc)) continue;
-        // 转换到北京时间（Asia/Shanghai, UTC+8）写入日历事件，提前 1 小时提醒窗口。
+        if (utc == null || !utc.isAfter(nowUtc)) continue;
+        // 载荷按 Asia/Shanghai 读取年月日时分秒。用 UTC 容器保存北京墙钟时间，
+        // 避免设备本地夏令时跳变改写时间分量或改变一小时的窗口。
         final cstEnd = utc.toUtc().add(kBeijingUtcOffset);
-        final endLocal = DateTime(
-          cstEnd.year,
-          cstEnd.month,
-          cstEnd.day,
-          cstEnd.hour,
-          cstEnd.minute,
-          cstEnd.second,
-        );
-        final startLocal = endLocal.subtract(const Duration(hours: 1));
         final kindLabel = switch (m.kind) {
           CcfddlMilestoneKind.abstractDeadline => 'Abstract Deadline',
           CcfddlMilestoneKind.submissionDeadline => 'Submission Deadline',
@@ -516,8 +520,8 @@ class CcfddlService {
 
         events.add(
           CalendarEventPayload(
-            start: startLocal,
-            end: endLocal,
+            start: cstEnd.subtract(const Duration(hours: 1)),
+            end: cstEnd,
             title: title,
             location: edition.place,
             description: descLines.join('\n'),

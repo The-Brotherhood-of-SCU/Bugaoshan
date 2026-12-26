@@ -141,6 +141,7 @@ class CcfddlEdition {
   final String place;
   final String timezone;
   final String? opening;
+  final DateTime? openingUtc;
   final bool? openingIsDerived;
   final List<CcfddlTimelineRound> timeline;
   final List<CcfddlMilestone> milestones;
@@ -155,7 +156,8 @@ class CcfddlEdition {
     this.opening,
     this.openingIsDerived,
     required List<CcfddlTimelineRound> timeline,
-  }) : timeline = List<CcfddlTimelineRound>.unmodifiable(timeline),
+  }) : openingUtc = CcfddlTimezoneParser.deadlineToUtc(opening, timezone),
+       timeline = List<CcfddlTimelineRound>.unmodifiable(timeline),
        milestones = List<CcfddlMilestone>.unmodifiable(
          _buildMilestones(timeline, timezone),
        );
@@ -228,7 +230,7 @@ class CcfddlEdition {
         continue;
       }
       final utc = m.utcTime;
-      if (utc == null || utc.isBefore(nowUtc)) continue;
+      if (utc == null || !utc.isAfter(nowUtc)) continue;
       if (best == null || utc.isBefore(best.utcTime!)) {
         best = m;
       }
@@ -236,10 +238,11 @@ class CcfddlEdition {
     return best;
   }
 
-  /// 是否含有尚未公布的 TBD 投稿节点（且年份不早于当前年）。
-  bool hasPendingTbd(int currentYear) {
-    if (year < currentYear) return false;
-    return timeline.any((r) => r.deadline.trim().toUpperCase() == 'TBD');
+  /// 已开幕的会议不再等待投稿时间，开幕时间未知时按届次年份兜底。
+  bool hasPendingTbd(DateTime nowUtc) {
+    final pending = openingUtc?.isAfter(nowUtc) ?? year >= nowUtc.year;
+    return pending &&
+        timeline.any((r) => r.deadline.trim().toUpperCase() == 'TBD');
   }
 }
 

@@ -19,10 +19,12 @@ class CcfddlDetailPage extends StatefulWidget {
     super.key,
     required this.conferenceKey,
     this.initialConference,
+    this.initialYear,
   });
 
   final String conferenceKey;
   final CcfddlConference? initialConference;
+  final int? initialYear;
 
   @override
   State<CcfddlDetailPage> createState() => _CcfddlDetailPageState();
@@ -38,6 +40,7 @@ class _CcfddlDetailPageState extends State<CcfddlDetailPage> {
   @override
   void initState() {
     super.initState();
+    _selectedYear = widget.initialYear;
     _nowUtcNotifier = ValueNotifier<DateTime>(DateTime.now().toUtc());
     _startCountdownTimer();
     _lifecycleListener = AppLifecycleListener(

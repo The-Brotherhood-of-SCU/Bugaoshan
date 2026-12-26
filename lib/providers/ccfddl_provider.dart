@@ -279,6 +279,25 @@ class CcfddlProvider extends ChangeNotifier {
     _notify();
   }
 
+  /// 三个页签共用的下一次时间变化点。收藏不受搜索和筛选限制，需覆盖整个目录。
+  DateTime nextListChange(DateTime nowUtc) {
+    // 缺少开幕时间的 TBD 会议最迟在跨年时移除。
+    var next = DateTime.utc(nowUtc.year + 1);
+    for (final conf in _conferences) {
+      final submission = _nearestUpcomingOf(conf, nowUtc)?.milestone.utcTime;
+      if (submission != null && submission.isBefore(next)) next = submission;
+      final latest = conf.latestEdition;
+      if (latest == null) continue;
+      final opening = latest.openingUtc;
+      if (opening != null &&
+          opening.isBefore(next) &&
+          latest.hasPendingTbd(nowUtc)) {
+        next = opening;
+      }
+    }
+    return next;
+  }
+
   /// 即将截稿列表：严格按截稿紧迫度升序排列，TBD 排在明确日期之后。
   List<CcfddlUpcomingItem> upcomingItems({DateTime? now}) {
     final nowUtc = (now ?? DateTime.now()).toUtc();
@@ -298,7 +317,7 @@ class CcfddlProvider extends ChangeNotifier {
         );
       } else if (_filter.includeTbdInUpcoming) {
         final latest = conf.latestEdition;
-        if (latest != null && latest.hasPendingTbd(nowUtc.year)) {
+        if (latest != null && latest.hasPendingTbd(nowUtc)) {
           items.add(
             CcfddlUpcomingItem(
               conference: conf,

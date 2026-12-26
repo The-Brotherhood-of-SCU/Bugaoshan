@@ -197,7 +197,7 @@ class CcfddlCountdownBadge extends StatelessWidget {
       valueListenable: nowUtcListenable,
       builder: (BuildContext context, DateTime nowUtc, Widget? child) {
         final Duration diff = utc.difference(nowUtc);
-        if (diff.isNegative) {
+        if (diff <= Duration.zero) {
           return _buildPill(
             context: context,
             text: l10n.ccfddlExpired,

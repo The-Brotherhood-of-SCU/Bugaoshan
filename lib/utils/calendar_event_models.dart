@@ -114,6 +114,7 @@ class CalendarEventPayload {
       'day': dateTime.day,
       'hour': dateTime.hour,
       'minute': dateTime.minute,
+      if (dateTime.second != 0) 'second': dateTime.second,
     };
   }
 }

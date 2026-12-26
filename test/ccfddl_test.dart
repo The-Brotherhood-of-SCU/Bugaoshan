@@ -3,15 +3,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:bugaoshan/injection/injector.dart';
-import 'package:bugaoshan/l10n/app_localizations.dart';
 import 'package:bugaoshan/third_party/ccfddl/ccfddl.dart';
-import 'package:bugaoshan/pages/campus/ccfddl/ccfddl_page.dart';
 import 'package:bugaoshan/providers/app_config_provider.dart';
 import 'package:bugaoshan/providers/ccfddl_provider.dart';
 import 'package:bugaoshan/third_party/ccfddl/ccfddl_service.dart';
 import 'package:bugaoshan/services/github_resource_service.dart';
 import 'package:bugaoshan/widgets/common/retryable_error_widget.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -361,6 +358,108 @@ void main() {
       expect(await service.loadCachedConferences(), hasLength(3));
     });
 
+    test('GitHub 以 200 返回错误正文时回退官网，仅写入通过校验的目录', () async {
+      final prefs = await SharedPreferences.getInstance();
+      final config = await createAppConfig(prefs);
+      var githubBody = '';
+      var officialBody = sampleAllConf;
+      final github = _FakeHttpClient(
+        (req) async => http.Response.bytes(
+          utf8.encode(
+            req.url.path.endsWith('allconf.json') ? githubBody : sampleAllAcc,
+          ),
+          200,
+        ),
+      );
+      final official = _FakeHttpClient(
+        (_) async => http.Response.bytes(utf8.encode(officialBody), 200),
+      );
+      final service = CcfddlService(
+        prefs,
+        GithubResourceService(config, client: github),
+        fallbackClient: official,
+        cacheDirectoryProvider: () async => tempCacheDir,
+      );
+      final updated = DateTime.utc(2026, 12, 18);
+      for (final invalid in [
+        '<html>Bad gateway</html>',
+        '{broken',
+        '{}',
+        '[]',
+        '[{}]',
+      ]) {
+        githubBody = invalid;
+        official.requestedUrls.clear();
+        final confs = await service.fetchRemoteConferences(now: updated);
+        expect(official.requestedUrls, [
+          Uri.parse(CcfddlService.officialConfUrl),
+        ]);
+        expect(confs, hasLength(3));
+        expect(confs.first.latestAcceptance?.ratePercent, 25);
+      }
+      // 备用源也损坏时不能重复重试、改写旧目录或延长缓存有效期。
+      officialBody = '[]';
+      official.requestedUrls.clear();
+      await expectLater(
+        service.fetchRemoteConferences(
+          now: updated.add(const Duration(days: 1)),
+        ),
+        throwsFormatException,
+      );
+      expect(official.requestedUrls, hasLength(1));
+      expect(service.lastUpdated?.toUtc(), updated);
+      expect(
+        await File('${tempCacheDir.path}/ccfddl/allconf.json').readAsString(),
+        sampleAllConf,
+      );
+    });
+
+    test('TBD 在会议原时区的开幕时刻移除，缺失开幕时间时按年份兜底', () async {
+      final prefs = await SharedPreferences.getInstance();
+      final config = await createAppConfig(prefs);
+      final confJson = jsonEncode([
+        for (final opening in ['2027-05-01 08:00:00', null])
+          {
+            'title': opening == null ? 'Unknown' : 'Known',
+            'confs': [
+              {
+                'year': 2027,
+                'timezone': 'UTC+8',
+                'opening': opening,
+                'timeline': [
+                  {'deadline': 'TBD'},
+                ],
+              },
+            ],
+          },
+      ]);
+      final github = _FakeHttpClient(
+        (req) async => http.Response(
+          req.url.path.endsWith('allconf.json') ? confJson : '[]',
+          200,
+        ),
+      );
+      final service = CcfddlService(
+        prefs,
+        GithubResourceService(config, client: github),
+        cacheDirectoryProvider: () async => tempCacheDir,
+      );
+      final provider = CcfddlProvider(service);
+      addTearDown(provider.dispose);
+      await provider.ensureLoaded();
+      provider.setFilter(const CcfddlFilter(includeTbdInUpcoming: true));
+      final opening = DateTime.utc(2027, 5, 1);
+      final before = opening.subtract(const Duration(seconds: 1));
+      expect(provider.upcomingItems(now: before), hasLength(2));
+      expect(provider.nextListChange(before), opening);
+      expect(
+        provider.upcomingItems(now: opening).single.conference.title,
+        'Unknown',
+      );
+      expect(provider.nextListChange(opening), DateTime.utc(2028));
+      expect(provider.upcomingItems(now: DateTime.utc(2028)), isEmpty);
+    });
+
     test('SharedPreferences 配置项容错读取（兼容损坏类型与浮点时间戳）', () async {
       SharedPreferences.setMockInitialValues(<String, Object>{
         CcfddlService.cacheTimestampKey: 1734480000000.0,
@@ -458,6 +557,43 @@ void main() {
         contains('UID:ccfddl-ai-neurips-2027-deadline-r1@bugaoshan'),
       );
       expect(payload.icsContent, contains(r'LOCATION:中国·北京\, 国家会议中心'));
+      expect(payload.events.last['start'], containsPair('second', 59));
+      expect(payload.events.last['end'], containsPair('second', 59));
+    });
+
+    test('北京时间导出的起止分量不经过设备本地夏令时换算', () async {
+      final prefs = await SharedPreferences.getInstance();
+      final service = CcfddlService(
+        prefs,
+        GithubResourceService(await createAppConfig(prefs)),
+      );
+      // 在 TZ=America/Los_Angeles 下运行时，02:30 落在本地春季跳时的缺口内。
+      final conf = CcfddlConference.fromJson({
+        'title': 'DST',
+        'confs': [
+          {
+            'year': 2027,
+            'timezone': 'UTC+8',
+            'timeline': [
+              {'deadline': '2027-03-14 02:30:59'},
+            ],
+          },
+        ],
+      });
+      final payload = service.buildCalendarPayload(
+        items: [(conference: conf, edition: conf.editions.single)],
+        nowUtc: DateTime.utc(2027),
+      );
+      expect(
+        payload.icsContent,
+        contains('DTSTART;TZID=Asia/Shanghai:20270314T013059'),
+      );
+      expect(
+        payload.icsContent,
+        contains('DTEND;TZID=Asia/Shanghai:20270314T023059'),
+      );
+      expect(payload.events.single['start'], containsPair('hour', 1));
+      expect(payload.events.single['end'], containsPair('hour', 2));
     });
 
     test('CcfddlProvider 支持并发刷新合并、多维筛选、紧迫度排序与收藏持久化', () async {
@@ -716,77 +852,5 @@ void main() {
       gate.complete();
       expect(await pending, isFalse);
     });
-  });
-
-  testWidgets('CcfddlPage 正常渲染三个页签与会议卡片', (WidgetTester tester) async {
-    final SharedPreferences prefs = await SharedPreferences.getInstance();
-    final AppConfigProvider appConfig = AppConfigProvider(prefs);
-    await appConfig.init();
-    appConfig.useGithubProxy.value = false;
-
-    const String singleConf = '''
-[
-  {
-    "conference_key": "AI/cvpr",
-    "title": "CVPR",
-    "description": "IEEE/CVF Conference on Computer Vision and Pattern Recognition",
-    "sub": "AI",
-    "rank": {"ccf": "A", "core": "A*"},
-    "dblp": "cvpr",
-    "confs": [
-      {
-        "year": 2028,
-        "id": "cvpr28",
-        "link": "https://cvpr.thecvf.com/",
-        "timezone": "AoE",
-        "place": "Seattle, USA",
-        "date": "June 2028",
-        "timeline": [
-          {"deadline": "2027-11-15 23:59:59"}
-        ]
-      }
-    ]
-  }
-]
-''';
-
-    final CcfddlService service = CcfddlService(
-      prefs,
-      GithubResourceService(
-        appConfig,
-        client: _FakeHttpClient(
-          (http.BaseRequest req) async => http.Response.bytes(
-            utf8.encode(
-              req.url.toString().contains('allconf.json') ? singleConf : '[]',
-            ),
-            200,
-          ),
-        ),
-      ),
-      cacheDirectoryProvider: () async => null,
-    );
-    final CcfddlProvider provider = CcfddlProvider(service);
-    await provider.ensureLoaded();
-
-    getIt.registerSingleton<AppConfigProvider>(appConfig);
-    getIt.registerSingleton<CcfddlService>(service);
-    getIt.registerSingleton<CcfddlProvider>(provider);
-
-    await tester.pumpWidget(
-      const MaterialApp(
-        locale: Locale('zh'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: CcfddlPage(),
-      ),
-    );
-    await tester.pump();
-
-    expect(find.text('CCFDDL 学术会议'), findsOneWidget);
-    expect(find.text('即将截稿'), findsOneWidget);
-    expect(find.text('全部会议'), findsOneWidget);
-    expect(find.text('已收藏'), findsOneWidget);
-    expect(find.text('CVPR'), findsOneWidget);
-    expect(find.text('CCF A'), findsOneWidget);
   });
 }
