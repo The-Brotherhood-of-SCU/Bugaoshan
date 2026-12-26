@@ -107,8 +107,8 @@ void main() {
     });
   }
 
-  group('fetchAvailableForms', () {
-    test('只读学校目录，按返回总数翻页，排除下线、外链和其他系统的同号应用', () async {
+  group('fetchFormCatalog', () {
+    test('只读学校目录，按返回总数翻页，保留下线状态，排除外链、预约和测试项', () async {
       final pages = <String>[];
       final client = CookieClient(
         inner: MockClient((request) async {
@@ -119,12 +119,25 @@ void main() {
           return jsonResponse({
             'e': '0',
             'd': {
-              'total': '10',
+              'total': '11',
               'data': page == '1'
                   ? [
                       {'id': 350, 'name': '离校请假', 'type': 1, 'is_online': '2'},
                       {'id': 337, 'name': '外链', 'type': 4},
-                      {'id': 356, 'name': '预约', 'source_type': 1, 'type': 1},
+                      {'id': 356, 'name': '外部资源', 'source_type': 1, 'type': 1},
+                      {
+                        'is_folder': 1,
+                        'is_online': 2,
+                        'apps': [
+                          {
+                            'id': 529,
+                            'name': '办理证明',
+                            'type': 1,
+                            'is_online': 0,
+                          },
+                          {'id': 530, 'name': '测试入口', 'type': 1},
+                        ],
+                      },
                     ]
                   : [
                       {
@@ -142,6 +155,19 @@ void main() {
                         'is_folder': 1,
                         'apps': [
                           {'id': 357, 'name': '留校登记', 'type': 1},
+                          {
+                            'id': 580,
+                            'name': '下学期登记',
+                            'type': 1,
+                            'is_online': 2,
+                          },
+                          {
+                            'id': 581,
+                            'name': '场地预约',
+                            'type': 1,
+                            'is_online': 2,
+                          },
+                          {'id': 582, 'name': '外链', 'type': 4, 'is_online': 2},
                         ],
                       },
                     ],
@@ -150,11 +176,14 @@ void main() {
         }),
       );
       final (_, service) = makeService([client]);
-      expect(await service.fetchAvailableForms(), {
-        '447': '学生不在校请假',
-        '431': '信息录入',
-        '357': '留校登记',
-      });
+      expect(await service.fetchFormCatalog(), [
+        (appId: '350', title: '离校请假', available: false),
+        (appId: '529', title: '办理证明', available: false),
+        (appId: '447', title: '学生不在校请假', available: true),
+        (appId: '431', title: '信息录入', available: true),
+        (appId: '357', title: '留校登记', available: true),
+        (appId: '580', title: '下学期登记', available: false),
+      ]);
       expect(pages, ['1', '2']);
     });
 
@@ -169,7 +198,7 @@ void main() {
       );
       final (_, service) = makeService([client]);
       await expectLater(
-        service.fetchAvailableForms(),
+        service.fetchFormCatalog(),
         throwsA(isA<ServiceException>()),
       );
     });
@@ -481,20 +510,6 @@ void main() {
           'Radio_1': {'value': '1', 'name': '选项'},
         },
       });
-    });
-
-    test('submitLeave 委托 app_id=350', () async {
-      String? body;
-      final client = CookieClient(
-        inner: MockClient((request) async {
-          body = request.body;
-          return jsonResponse({'e': 0, 'd': {}}, request);
-        }),
-      );
-      final (_, service) = makeService([client]);
-      await service.submitLeave({'1419': {}});
-      final data = jsonDecode(Uri.splitQueryString(body!)['data']!) as Map;
-      expect(data['app_id'], '350');
     });
 
     test('e!=0 抛 ServiceException 且不重试', () async {

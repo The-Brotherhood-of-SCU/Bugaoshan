@@ -118,6 +118,11 @@ class ServiceFormController {
 
   String labelOf(ServiceFormPlugin p) => p.label.isNotEmpty ? p.label : p.key;
 
+  String labelOfKey(String key) {
+    final plugin = schema.pluginByKey(key);
+    return plugin == null ? key : labelOf(plugin);
+  }
+
   ServiceFormPlugin _resolve(ServiceFormPlugin p) {
     final options = _options[p.key];
     if (p.label.isNotEmpty && options == null) return p;

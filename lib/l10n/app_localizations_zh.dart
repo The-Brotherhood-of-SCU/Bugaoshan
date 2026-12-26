@@ -2765,12 +2765,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get serviceHallTitle => '办事大厅';
 
   @override
-  String get serviceHallLeaveTitle => '离校请假';
-
-  @override
-  String get serviceHallLeaveDesc => '提交离校请假申请';
-
-  @override
   String get serviceFormSourceFailed => '部分表单数据加载失败';
 
   @override
@@ -2802,7 +2796,10 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get serviceHallPreviewHint => '当前表单包含暂不支持的字段或规则，请前往学校办事大厅办理。';
+  String get serviceFormUnsupportedField => '此字段或规则需要在学校页面处理';
+
+  @override
+  String get serviceHallPreviewHint => '此表单仅供预览，请前往学校办事大厅填写并提交。';
 
   @override
   String get serviceHallOpenOfficial => '前往学校办事大厅';
@@ -2821,24 +2818,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get serviceHallMyAppsDesc => '查看已提交的申请记录';
-
-  @override
-  String get serviceHallReturnTitle => '返校报备';
-
-  @override
-  String get serviceHallReturnDesc => '提前报备返校行程';
-
-  @override
-  String get serviceHallSummerLeaveTitle => '暑假离校';
-
-  @override
-  String get serviceHallSummerLeaveDesc => '报备暑假离校行程';
-
-  @override
-  String get serviceHallStayRegisterTitle => '留校登记';
-
-  @override
-  String get serviceHallStayRegisterDesc => '登记假期留校';
 
   @override
   String serviceFormRequired(String label) {

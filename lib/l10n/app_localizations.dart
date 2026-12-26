@@ -5341,18 +5341,6 @@ abstract class AppLocalizations {
   /// **'Service Hall'**
   String get serviceHallTitle;
 
-  /// Name of the leave matter in the service hall.
-  ///
-  /// In en, this message translates to:
-  /// **'Leave Request'**
-  String get serviceHallLeaveTitle;
-
-  /// Description of the leave matter in the service hall.
-  ///
-  /// In en, this message translates to:
-  /// **'Submit a leave request'**
-  String get serviceHallLeaveDesc;
-
   /// No description provided for @serviceFormSourceFailed.
   ///
   /// In en, this message translates to:
@@ -5395,10 +5383,16 @@ abstract class AppLocalizations {
   /// **'Select a date within the allowed range for {label}'**
   String serviceFormDateRange(String label);
 
+  /// No description provided for @serviceFormUnsupportedField.
+  ///
+  /// In en, this message translates to:
+  /// **'This field or rule requires the university website'**
+  String get serviceFormUnsupportedField;
+
   /// Instructions for the read-only form preview.
   ///
   /// In en, this message translates to:
-  /// **'This form includes fields or rules that the app cannot display. Complete it on the university website.'**
+  /// **'This form is read-only in the app. Complete and submit it on the university website.'**
   String get serviceHallPreviewHint;
 
   /// Opens the selected form in the university service hall.
@@ -5436,42 +5430,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'View your submitted applications'**
   String get serviceHallMyAppsDesc;
-
-  /// Name of the return-to-school report matter in the service hall.
-  ///
-  /// In en, this message translates to:
-  /// **'Return-to-School Report'**
-  String get serviceHallReturnTitle;
-
-  /// Description of the return-to-school report matter in the service hall.
-  ///
-  /// In en, this message translates to:
-  /// **'Report your return-to-school trip in advance'**
-  String get serviceHallReturnDesc;
-
-  /// Name of the summer leave report matter in the service hall.
-  ///
-  /// In en, this message translates to:
-  /// **'Summer Leave Report'**
-  String get serviceHallSummerLeaveTitle;
-
-  /// Description of the summer leave report matter in the service hall.
-  ///
-  /// In en, this message translates to:
-  /// **'Report leaving school for the summer vacation'**
-  String get serviceHallSummerLeaveDesc;
-
-  /// Name of the stay-on-campus registration matter in the service hall.
-  ///
-  /// In en, this message translates to:
-  /// **'Stay-on-Campus Registration'**
-  String get serviceHallStayRegisterTitle;
-
-  /// Description of the stay-on-campus registration matter in the service hall.
-  ///
-  /// In en, this message translates to:
-  /// **'Register to stay on campus during the vacation'**
-  String get serviceHallStayRegisterDesc;
 
   /// Validation message when a required service-hall form field is empty.
   ///

@@ -26,6 +26,7 @@ class _Auth extends ChangeNotifier implements ScuAuthProvider {
 /// 所有请求使用本地假数据，模拟提交仅保存到内存。
 class _Api implements ServiceApiService {
   Map<String, String> forms = {'447': '学生不在校请假', '999': '证明申请'};
+  Map<String, String> unavailable = {};
   bool catalogError = false;
   bool disabled = false;
   int catalogCalls = 0;
@@ -68,10 +69,15 @@ class _Api implements ServiceApiService {
   final unexpected = <Symbol>[];
 
   @override
-  Future<Map<String, String>> fetchAvailableForms() async {
+  Future<List<ServiceAppInfo>> fetchFormCatalog() async {
     catalogCalls++;
     if (catalogError) throw const ServiceException('offline');
-    return forms;
+    return [
+      for (final entry in forms.entries)
+        (appId: entry.key, title: entry.value, available: true),
+      for (final entry in unavailable.entries)
+        (appId: entry.key, title: entry.value, available: false),
+    ];
   }
 
   @override
@@ -283,7 +289,7 @@ void main() {
     });
   });
 
-  testWidgets('未知必填组件只预览，目录不按事项名称过滤', (tester) async {
+  testWidgets('出现未知必填组件时继续解析其余字段，仅预览且不发起提交', (tester) async {
     final l = await openHall(tester);
     expect(find.text('学生不在校请假'), findsOneWidget);
     expect(find.text(l.serviceHallMyAppsTitle), findsOneWidget);
@@ -299,6 +305,11 @@ void main() {
     ]);
     expect(find.text('预填示例'), findsOneWidget);
     expect(find.text('隐藏示例'), findsNothing);
+    expect(find.text('说明'), findsOneWidget);
+    expect(find.text('不支持的必填组件'), findsOneWidget);
+    expect(find.text(l.serviceFormUnsupportedField), findsOneWidget);
+    expect(find.text('地区'), findsNothing);
+    expect(api.submitted, isNull);
     expect(find.text(l.serviceHallOpenOfficial), findsOneWidget);
     expect(find.byType(TextField), findsNothing);
     expect(find.text(l.leaveSubmit), findsNothing);
@@ -321,20 +332,16 @@ void main() {
     expect(api.requests, contains('data 501 123'));
   });
 
-  testWidgets('已知事项暂不可用时在我的申请下方置灰，刷新开放后移回可用区', (tester) async {
+  testWidgets('只有学校明确标记未开放的表单才置灰，刷新后以新目录为准', (tester) async {
+    api.unavailable = {'701': '新生材料登记', '702': '证明补办'};
     final l = await openHall(tester);
     final heading = find.text(l.serviceHallUnavailable);
     expect(
       tester.getTopLeft(heading).dy,
       greaterThan(tester.getBottomLeft(find.text(l.serviceHallMyAppsTitle)).dy),
     );
-    final titles = [
-      l.serviceHallLeaveTitle,
-      l.serviceHallReturnTitle,
-      l.serviceHallSummerLeaveTitle,
-      l.serviceHallStayRegisterTitle,
-    ];
-    for (final title in titles) {
+    expect(find.text('离校请假'), findsNothing);
+    for (final title in api.unavailable.values) {
       final tile = find.widgetWithText(ListTile, title);
       expect(tester.widget<ListTile>(tile).enabled, isFalse);
       expect(
@@ -342,19 +349,37 @@ void main() {
         greaterThan(tester.getBottomLeft(heading).dy),
       );
     }
-    await tester.tap(find.text(l.serviceHallLeaveTitle));
+    await tester.tap(find.text('新生材料登记'));
     await tester.pumpAndSettle();
     expect(api.requests, isEmpty);
-
-    api.forms = {'350': '离校请假', '337': '返校报备', '356': '暑假离校', '357': '留校登记'};
+    api.forms = {'701': '新生材料登记'};
+    api.unavailable = {};
     await tester.drag(find.byType(ListView), const Offset(0, 400));
     await tester.pumpAndSettle();
     expect(api.catalogCalls, 2);
     expect(heading, findsNothing);
-    for (final title in titles) {
-      expect(find.text(title), findsOneWidget);
-    }
-    expect(api.requests, isEmpty);
+    expect(find.text('证明补办'), findsNothing);
+    expect(find.text('学生不在校请假'), findsNothing);
+    await tester.tap(find.text('新生材料登记'));
+    await tester.pumpAndSettle();
+    expect(api.requests, contains('data 701 123'));
+    expect(find.text(l.leaveSubmit), findsOneWidget);
+  });
+
+  testWidgets('只有未开放表单时显示接口名称，切换账号后不保留', (tester) async {
+    api.forms = {};
+    api.unavailable = {'658': '暑期项目报名'};
+    final l = await openHall(tester);
+    expect(find.text(l.serviceHallUnavailable), findsOneWidget);
+    expect(find.text('暑期项目报名'), findsOneWidget);
+    expect(find.text(l.serviceHallMyAppsTitle), findsOneWidget);
+    auth.changeLogin(false);
+    await tester.pumpAndSettle();
+    api.unavailable = {};
+    auth.changeLogin(true);
+    await tester.pumpAndSettle();
+    expect(find.text(l.serviceHallUnavailable), findsNothing);
+    expect(find.text('暑期项目报名'), findsNothing);
   });
 
   testWidgets('目录失败可重试，空目录仍有我的申请，重新登录后重新读取目录', (tester) async {
@@ -363,13 +388,13 @@ void main() {
     expect(find.text(l.serviceHallMyAppsTitle), findsOneWidget);
     expect(find.text(l.serviceHallNoForms), findsNothing);
     expect(find.text(l.serviceHallUnavailable), findsNothing);
-    expect(find.text(l.serviceHallLeaveTitle), findsNothing);
+    expect(find.text('离校请假'), findsNothing);
     api.catalogError = false;
     api.forms = {};
     await tester.tap(find.text(l.retry));
     await tester.pumpAndSettle();
     expect(find.text(l.serviceHallNoForms), findsOneWidget);
-    expect(find.text(l.serviceHallUnavailable), findsOneWidget);
+    expect(find.text(l.serviceHallUnavailable), findsNothing);
     expect(find.text(l.serviceHallMyAppsTitle), findsOneWidget);
 
     auth.changeLogin(false);
@@ -378,12 +403,9 @@ void main() {
     auth.changeLogin(true);
     await tester.pumpAndSettle();
     expect(api.catalogCalls, 3);
-    expect(find.text(l.serviceHallLeaveTitle), findsOneWidget);
-    expect(
-      find.widgetWithText(ListTile, l.serviceHallReturnTitle),
-      findsOneWidget,
-    );
-    await tester.tap(find.text(l.serviceHallLeaveTitle));
+    expect(find.text('离校请假'), findsOneWidget);
+    expect(find.text(l.serviceHallUnavailable), findsNothing);
+    await tester.tap(find.text('离校请假'));
     await tester.pumpAndSettle();
     expect(find.text(l.leaveSubmit), findsOneWidget);
     expect(find.byType(TextField), findsOneWidget);
@@ -394,12 +416,18 @@ void main() {
     api.forms = {'350': '离校请假'};
     final l = await openHall(tester);
     api.disabled = true;
-    await tester.tap(find.text(l.serviceHallLeaveTitle));
+    await tester.tap(find.text('离校请假'));
     await tester.pumpAndSettle();
     expect(find.text(l.serviceFormDisabled), findsOneWidget);
     expect(find.text(l.serviceFormSchemaFailed), findsNothing);
     expect(find.text(l.leaveSubmit), findsNothing);
     expect(find.text(l.retry), findsNothing);
+    await tester.tap(find.text(l.back));
+    await tester.pumpAndSettle();
+    expect(find.text(l.serviceHallUnavailable), findsOneWidget);
+    final tile = tester.widget<ListTile>(find.widgetWithText(ListTile, '离校请假'));
+    expect(tile.enabled, isFalse);
+    expect(api.catalogCalls, 1);
     expect(tester.takeException(), isNull);
   });
 }

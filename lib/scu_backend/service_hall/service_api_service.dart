@@ -50,18 +50,6 @@ class ServiceApiService {
 
   static const String _base = 'https://service.scu.edu.cn';
 
-  /// 离校请假事项 id（办事大厅"离校请假"，matter/start?id=350）
-  static const String leaveAppId = '350';
-
-  /// 返校报备事项 id。
-  static const String returnReportAppId = '337';
-
-  /// 暑假离校事项 id。
-  static const String summerLeaveAppId = '356';
-
-  /// 留校登记事项 id。
-  static const String stayRegisterAppId = '357';
-
   /// 未指定发起部门时交由学校按当前登录人选择。
   static const String kDefaultStarterDepartId = '';
 
@@ -157,10 +145,10 @@ class ServiceApiService {
     return json;
   }
 
-  /// 学校服务目录中的在线表单（事项 id → 名称）。只读目录，不打开各项表单。
+  /// 返回本次学校目录中的动态表单及其开放状态，不逐个请求表单。
   /// 目录按身份和开放时间变化，不跨会话缓存。
-  Future<Map<String, String>> fetchAvailableForms() async {
-    final forms = <String, String>{};
+  Future<List<ServiceAppInfo>> fetchFormCatalog() async {
+    final forms = <String, ServiceAppInfo>{};
     var received = 0;
     // 防止服务端分页异常时持续拉取。
     for (var page = 1; page <= 20; page++) {
@@ -178,9 +166,11 @@ class ServiceApiService {
         throw const ServiceException('获取办事大厅目录失败');
       }
       final rows = data['data'] as List;
-      _addAvailableForms(forms, rows);
+      _addCatalogForms(forms, rows);
       received += rows.length;
-      if (rows.isEmpty || received >= safeInt(data['total'])) return forms;
+      if (rows.isEmpty || received >= safeInt(data['total'])) {
+        return forms.values.toList(growable: false);
+      }
     }
     throw const ServiceException('办事大厅目录分页异常');
   }
@@ -208,10 +198,6 @@ class ServiceApiService {
     }
     throw ServiceException(json['m'] ?? '获取表单定义失败');
   }
-
-  /// 获取请假事项的表单定义（[fetchFormSchema] 的 350 委托，保持原行为）。
-  Future<ServiceFormDefinition> fetchLeaveFormSchema() =>
-      fetchFormSchema(leaveAppId);
 
   /// 获取事项的流程信息（`start-info`）。
   ///
@@ -402,7 +388,7 @@ class ServiceApiService {
   Future<ServiceAttachment> uploadAttachment(
     File file, {
     String? fileName,
-    String appId = leaveAppId,
+    required String appId,
     bool imageOnly = false,
   }) async {
     return _request((client) async {
@@ -524,12 +510,6 @@ class ServiceApiService {
       }
     });
   }
-
-  /// 提交请假申请（[submitMatter] 的 350 委托，保持原行为）。
-  Future<void> submitLeave(
-    Map<String, dynamic> formData, {
-    String starterDepartId = kDefaultStarterDepartId,
-  }) => submitMatter(leaveAppId, formData, starterDepartId: starterDepartId);
 
   /// 查询"我的申请"列表。
   ///

@@ -137,10 +137,7 @@ class _ServiceFormEditorState extends State<_ServiceFormEditor> {
     for (final controller in widget.controllers) {
       final issue = controller.validate();
       if (issue != null) {
-        final plugin = controller.schema.pluginByKey(issue.fieldKey);
-        final label = plugin == null
-            ? issue.fieldKey
-            : controller.labelOf(plugin);
+        final label = controller.labelOfKey(issue.fieldKey);
         final message = switch (issue.kind) {
           ServiceValidationKind.required => l10n.serviceFormRequired(label),
           ServiceValidationKind.dateRange => l10n.serviceFormDateRange(label),

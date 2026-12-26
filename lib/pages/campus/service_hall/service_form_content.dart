@@ -76,6 +76,51 @@ class _ServiceInfoCard extends StatelessWidget {
   }
 }
 
+/// 不完整的表单也展示可见字段和选项。保持只读，避免在无法提交的页面重复填写。
+class _ServiceFormPreview extends StatelessWidget {
+  const _ServiceFormPreview({required this.controller});
+
+  final ServiceFormController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final schema = controller.schema;
+    final unsupported = schema.unsupportedKeys.toSet();
+    final fields = [
+      for (final field in schema.editablePlugins)
+        if (field.type != ServiceFieldType.user &&
+            !unsupported.contains(field.key) &&
+            controller.isFieldVisible(field))
+          field,
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (schema.name.isNotEmpty)
+          Text(schema.name, style: Theme.of(context).textTheme.titleMedium),
+        _ServiceInfoCard(controller: controller, previewOnly: true),
+        for (final key in unsupported)
+          ListTile(
+            leading: const Icon(Icons.info_outline),
+            title: Text(controller.labelOfKey(key)),
+            subtitle: Text(l10n.serviceFormUnsupportedField),
+          ),
+        for (final field in fields)
+          ListTile(
+            leading: Icon(iconForServiceFieldType(field.type)),
+            title: Text(controller.labelOf(field)),
+            subtitle: field.options.isNotEmpty
+                ? Text(field.options.map((option) => option.label).join(' / '))
+                : field.hint == null
+                ? null
+                : Text(field.hint!),
+          ),
+      ],
+    );
+  }
+}
+
 /// 按插件类型选择输入组件。字段值由外层编辑器管理，改变后重新计算显隐与必填。
 class _ServiceFormField extends StatelessWidget {
   final ServiceFormPlugin plugin;

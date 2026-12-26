@@ -17,7 +17,6 @@ import 'package:bugaoshan/utils/open_link.dart';
 import 'package:bugaoshan/widgets/common/login_required_widget.dart';
 import 'package:bugaoshan/widgets/common/service_region_picker.dart';
 import 'package:bugaoshan/widgets/common/styled_card.dart';
-import 'package:bugaoshan/pages/campus/service_hall/service_app_catalog.dart';
 import 'package:bugaoshan/pages/campus/service_hall/service_field_widgets.dart';
 import 'package:bugaoshan/pages/campus/service_hall/service_form_controller.dart';
 import 'package:bugaoshan/utils/system_insets.dart';
@@ -42,8 +41,9 @@ part 'service_form_content.dart';
 /// 字段数量）→ `POST /site/apps/launch`。
 class ServiceFormPage extends StatelessWidget {
   final ServiceAppInfo app;
+  final VoidCallback? onDisabled;
 
-  const ServiceFormPage({super.key, required this.app});
+  const ServiceFormPage({super.key, required this.app, this.onDisabled});
 
   @override
   Widget build(BuildContext context) {
@@ -53,7 +53,11 @@ class ServiceFormPage extends StatelessWidget {
       body: ListenableBuilder(
         listenable: auth,
         builder: (context, _) => auth.isLoggedIn
-            ? _SignedInForm(key: ValueKey(app.appId), app: app)
+            ? _SignedInForm(
+                key: ValueKey(app.appId),
+                app: app,
+                onDisabled: onDisabled,
+              )
             : const LoginRequiredWidget(),
       ),
     );
@@ -63,7 +67,8 @@ class ServiceFormPage extends StatelessWidget {
 /// 登出时销毁整张表单，预填信息和在途响应不能跨账号复用。
 class _SignedInForm extends StatefulWidget {
   final ServiceAppInfo app;
-  const _SignedInForm({super.key, required this.app});
+  final VoidCallback? onDisabled;
+  const _SignedInForm({super.key, required this.app, this.onDisabled});
 
   @override
   State<_SignedInForm> createState() => _ServiceFormPageState();
@@ -106,7 +111,9 @@ class _ServiceFormPageState extends State<_SignedInForm> {
       _unsupported = true;
     } on ServiceMatterDisabledException catch (e) {
       AppLog.w(_tag, 'appId=$appId 事项未开放', error: e);
+      if (!mounted) return;
       _disabled = true;
+      widget.onDisabled?.call();
     } catch (e, logStackTrace) {
       AppLog.e(
         _tag,
@@ -194,12 +201,13 @@ class _ServiceFormPageState extends State<_SignedInForm> {
       return ListView(
         padding: withSystemBottomInset(context, const EdgeInsets.all(16)),
         children: [
-          for (final controller in _controllers)
-            _ServiceInfoCard(controller: controller, previewOnly: true),
-          const SizedBox(height: 16),
           Text(l10n.serviceHallPreviewHint),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           _officialButton(l10n),
+          for (final controller in _controllers) ...[
+            const SizedBox(height: 16),
+            _ServiceFormPreview(controller: controller),
+          ],
         ],
       );
     }

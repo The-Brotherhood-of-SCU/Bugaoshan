@@ -5,24 +5,32 @@ final _excludedName = RegExp(
   caseSensitive: false,
 );
 
-/// 学校目录 is_online=2 不允许在线办理。type=1 是动态流程表单；
-/// 录入、外链、预约资源等入口没有可供本引擎发起的 currform。
-void _addAvailableForms(Map<String, String> forms, List rows) {
+/// 学校服务目录中的动态表单。同一编号只显示一条，开放状态随本次请求刷新。
+typedef ServiceAppInfo = ({String appId, String title, bool available});
+
+/// is_online=2 表示不可在线办理，0 可以办理。只展示服务端实际列出的
+/// 流程表单，缺席的事项不代表停用。目录组不可用时子项也不可办理。
+void _addCatalogForms(
+  Map<String, ServiceAppInfo> forms,
+  List rows, {
+  bool parentAvailable = true,
+}) {
   for (final row in rows.whereType<Map>()) {
     final name = safeString(row['name']).trim();
-    if (safeInt(row['is_online']) == 2 ||
-        safeInt(row['source_type']) != 0 ||
-        _excludedName.hasMatch(name)) {
+    if (safeInt(row['source_type']) != 0 || _excludedName.hasMatch(name)) {
       continue;
     }
+    final available = parentAvailable && safeInt(row['is_online']) != 2;
     if (safeInt(row['is_folder']) == 1) {
       final children = row['apps'];
-      if (children is List) _addAvailableForms(forms, children);
+      if (children is List) {
+        _addCatalogForms(forms, children, parentAvailable: available);
+      }
       continue;
     }
     final id = safeInt(row['id']);
     if (id > 0 && name.isNotEmpty && safeInt(row['type']) == 1) {
-      forms['$id'] = name;
+      forms['$id'] = (appId: '$id', title: name, available: available);
     }
   }
 }

@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:bugaoshan/injection/injector.dart';
 import 'package:bugaoshan/l10n/app_localizations.dart';
 import 'package:bugaoshan/pages/campus/service_hall/my_applications_page.dart';
-import 'package:bugaoshan/pages/campus/service_hall/service_app_catalog.dart';
 import 'package:bugaoshan/pages/campus/service_hall/service_form_page.dart';
 import 'package:bugaoshan/pages/campus_page/list_card.dart';
 import 'package:bugaoshan/providers/scu_auth_provider.dart';
@@ -45,7 +44,7 @@ class _ServiceList extends StatefulWidget {
 
 class _ServiceListState extends State<_ServiceList> {
   static const String _tag = 'ServiceHallPage';
-  Map<String, String>? _apps;
+  List<ServiceAppInfo>? _catalog;
   bool _loading = false;
 
   @override
@@ -58,26 +57,50 @@ class _ServiceListState extends State<_ServiceList> {
     if (_loading) return;
     setState(() => _loading = true);
     try {
-      final forms = await getIt<ServiceApiService>().fetchAvailableForms();
-      if (mounted) _apps = forms;
+      final forms = await getIt<ServiceApiService>().fetchFormCatalog();
+      if (mounted) _catalog = forms;
     } catch (e, stackTrace) {
       AppLog.e(_tag, '加载办事大厅目录失败', error: e, stackTrace: stackTrace);
-      _apps = null;
+      _catalog = null;
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
+  // 进入表单后接口也可能明确告知事项刚刚停用。仅更新当前目录，
+  // 下次刷新以新响应为准；旧页面的迟到回调不覆盖更新后的目录。
+  void _openForm(ServiceAppInfo app) {
+    final current = _catalog;
+    void markDisabled() {
+      if (!mounted || current == null || !identical(current, _catalog)) {
+        return;
+      }
+      setState(() {
+        _catalog = [
+          for (final item in current)
+            if (item.appId == app.appId)
+              (appId: item.appId, title: item.title, available: false)
+            else
+              item,
+        ];
+      });
+    }
+
+    unawaited(
+      Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => ServiceFormPage(app: app, onDisabled: markDisabled),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final apps = _apps;
-    // 只有目录加载成功后，才能判断哪些已知事项当前不可用。
-    final unavailable = [
-      if (apps != null)
-        for (final entry in historicalServices(l10n).entries)
-          if (!apps.containsKey(entry.key)) entry.value,
-    ];
+    final apps = _catalog?.where((app) => app.available);
+    final unavailable =
+        _catalog?.where((app) => !app.available) ?? const <ServiceAppInfo>[];
     final chevron = Icon(
       Icons.chevron_right,
       color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -98,18 +121,12 @@ class _ServiceListState extends State<_ServiceList> {
           else if (apps.isEmpty)
             Text(l10n.serviceHallNoForms)
           else
-            for (final app in apps.entries) ...[
+            for (final app in apps) ...[
               CampusListCard(
                 icon: Icons.assignment_outlined,
-                title: app.value,
+                title: app.title,
                 trailing: chevron,
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => ServiceFormPage(
-                      app: (appId: app.key, title: app.value),
-                    ),
-                  ),
-                ),
+                onTap: () => _openForm(app),
               ),
               const SizedBox(height: 12),
             ],
@@ -132,11 +149,11 @@ class _ServiceListState extends State<_ServiceList> {
             StyledCard(
               child: Column(
                 children: [
-                  for (final (title, icon) in unavailable)
+                  for (final app in unavailable)
                     ListTile(
                       enabled: false,
-                      leading: Icon(icon),
-                      title: Text(title),
+                      leading: const Icon(Icons.assignment_outlined),
+                      title: Text(app.title),
                     ),
                 ],
               ),

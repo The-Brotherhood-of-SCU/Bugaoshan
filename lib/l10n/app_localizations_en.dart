@@ -2862,12 +2862,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get serviceHallTitle => 'Service Hall';
 
   @override
-  String get serviceHallLeaveTitle => 'Leave Request';
-
-  @override
-  String get serviceHallLeaveDesc => 'Submit a leave request';
-
-  @override
   String get serviceFormSourceFailed => 'Some form data could not be loaded.';
 
   @override
@@ -2899,8 +2893,12 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get serviceFormUnsupportedField =>
+      'This field or rule requires the university website';
+
+  @override
   String get serviceHallPreviewHint =>
-      'This form includes fields or rules that the app cannot display. Complete it on the university website.';
+      'This form is read-only in the app. Complete and submit it on the university website.';
 
   @override
   String get serviceHallOpenOfficial => 'Open university service hall';
@@ -2921,27 +2919,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get serviceHallMyAppsDesc => 'View your submitted applications';
-
-  @override
-  String get serviceHallReturnTitle => 'Return-to-School Report';
-
-  @override
-  String get serviceHallReturnDesc =>
-      'Report your return-to-school trip in advance';
-
-  @override
-  String get serviceHallSummerLeaveTitle => 'Summer Leave Report';
-
-  @override
-  String get serviceHallSummerLeaveDesc =>
-      'Report leaving school for the summer vacation';
-
-  @override
-  String get serviceHallStayRegisterTitle => 'Stay-on-Campus Registration';
-
-  @override
-  String get serviceHallStayRegisterDesc =>
-      'Register to stay on campus during the vacation';
 
   @override
   String serviceFormRequired(String label) {

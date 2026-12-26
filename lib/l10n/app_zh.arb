@@ -1559,16 +1559,6 @@
     "description": "办事大厅二级页面标题，列出可办理事项。",
     "type": "text"
   },
-  "serviceHallLeaveTitle": "离校请假",
-  "@serviceHallLeaveTitle": {
-    "description": "办事大厅中请假事项的名称。",
-    "type": "text"
-  },
-  "serviceHallLeaveDesc": "提交离校请假申请",
-  "@serviceHallLeaveDesc": {
-    "description": "办事大厅中请假事项的描述。",
-    "type": "text"
-  },
   "serviceFormSourceFailed": "部分表单数据加载失败",
   "serviceFormFileCount": "最多 {count} 个文件",
   "@serviceFormFileCount": {
@@ -1611,7 +1601,8 @@
       }
     }
   },
-  "serviceHallPreviewHint": "当前表单包含暂不支持的字段或规则，请前往学校办事大厅办理。",
+  "serviceFormUnsupportedField": "此字段或规则需要在学校页面处理",
+  "serviceHallPreviewHint": "此表单仅供预览，请前往学校办事大厅填写并提交。",
   "@serviceHallPreviewHint": {
     "description": "只读预览中的办理提示。",
     "type": "text"
@@ -1644,36 +1635,6 @@
   "serviceHallMyAppsDesc": "查看已提交的申请记录",
   "@serviceHallMyAppsDesc": {
     "description": "办事大厅中我的申请事项的描述。",
-    "type": "text"
-  },
-  "serviceHallReturnTitle": "返校报备",
-  "@serviceHallReturnTitle": {
-    "description": "办事大厅中返校报备事项的名称。",
-    "type": "text"
-  },
-  "serviceHallReturnDesc": "提前报备返校行程",
-  "@serviceHallReturnDesc": {
-    "description": "办事大厅中返校报备事项的描述。",
-    "type": "text"
-  },
-  "serviceHallSummerLeaveTitle": "暑假离校",
-  "@serviceHallSummerLeaveTitle": {
-    "description": "办事大厅中暑假离校事项的名称。",
-    "type": "text"
-  },
-  "serviceHallSummerLeaveDesc": "报备暑假离校行程",
-  "@serviceHallSummerLeaveDesc": {
-    "description": "办事大厅中暑假离校事项的描述。",
-    "type": "text"
-  },
-  "serviceHallStayRegisterTitle": "留校登记",
-  "@serviceHallStayRegisterTitle": {
-    "description": "办事大厅中留校登记事项的名称。",
-    "type": "text"
-  },
-  "serviceHallStayRegisterDesc": "登记假期留校",
-  "@serviceHallStayRegisterDesc": {
-    "description": "办事大厅中留校登记事项的描述。",
     "type": "text"
   },
   "serviceFormRequired": "请填写{label}",

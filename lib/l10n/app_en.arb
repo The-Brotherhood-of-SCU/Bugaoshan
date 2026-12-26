@@ -1628,16 +1628,6 @@
     "description": "Title for the service hall sub-page listing available matters.",
     "type": "text"
   },
-  "serviceHallLeaveTitle": "Leave Request",
-  "@serviceHallLeaveTitle": {
-    "description": "Name of the leave matter in the service hall.",
-    "type": "text"
-  },
-  "serviceHallLeaveDesc": "Submit a leave request",
-  "@serviceHallLeaveDesc": {
-    "description": "Description of the leave matter in the service hall.",
-    "type": "text"
-  },
   "serviceFormSourceFailed": "Some form data could not be loaded.",
   "serviceFormFileCount": "Up to {count} files",
   "@serviceFormFileCount": {
@@ -1680,7 +1670,8 @@
       }
     }
   },
-  "serviceHallPreviewHint": "This form includes fields or rules that the app cannot display. Complete it on the university website.",
+  "serviceFormUnsupportedField": "This field or rule requires the university website",
+  "serviceHallPreviewHint": "This form is read-only in the app. Complete and submit it on the university website.",
   "@serviceHallPreviewHint": {
     "description": "Instructions for the read-only form preview.",
     "type": "text"
@@ -1713,36 +1704,6 @@
   "serviceHallMyAppsDesc": "View your submitted applications",
   "@serviceHallMyAppsDesc": {
     "description": "Description of the my-applications matter in the service hall.",
-    "type": "text"
-  },
-  "serviceHallReturnTitle": "Return-to-School Report",
-  "@serviceHallReturnTitle": {
-    "description": "Name of the return-to-school report matter in the service hall.",
-    "type": "text"
-  },
-  "serviceHallReturnDesc": "Report your return-to-school trip in advance",
-  "@serviceHallReturnDesc": {
-    "description": "Description of the return-to-school report matter in the service hall.",
-    "type": "text"
-  },
-  "serviceHallSummerLeaveTitle": "Summer Leave Report",
-  "@serviceHallSummerLeaveTitle": {
-    "description": "Name of the summer leave report matter in the service hall.",
-    "type": "text"
-  },
-  "serviceHallSummerLeaveDesc": "Report leaving school for the summer vacation",
-  "@serviceHallSummerLeaveDesc": {
-    "description": "Description of the summer leave report matter in the service hall.",
-    "type": "text"
-  },
-  "serviceHallStayRegisterTitle": "Stay-on-Campus Registration",
-  "@serviceHallStayRegisterTitle": {
-    "description": "Name of the stay-on-campus registration matter in the service hall.",
-    "type": "text"
-  },
-  "serviceHallStayRegisterDesc": "Register to stay on campus during the vacation",
-  "@serviceHallStayRegisterDesc": {
-    "description": "Description of the stay-on-campus registration matter in the service hall.",
     "type": "text"
   },
   "serviceFormRequired": "Please fill in {label}",

@@ -154,15 +154,17 @@ extension ServiceFormSupport on ServiceFormSchema {
     }
   }
 
-  bool get supportsNativeForm {
-    if (auth.isEmpty || !isRenderable) return false;
-    if (auth.keys.any(
-      (key) =>
-          isRequired(key) &&
+  bool get supportsNativeForm =>
+      auth.isNotEmpty && isRenderable && unsupportedKeys.isEmpty;
+
+  /// 表单本身仍然解析。记录无法完整编辑或校验的字段，供预览说明原因。
+  Iterable<String> get unsupportedKeys sync* {
+    for (final key in auth.keys) {
+      if (isRequired(key) &&
           pluginByKey(key) == null &&
-          serviceFieldTypeFromKey(key) == ServiceFieldType.unknown,
-    )) {
-      return false;
+          serviceFieldTypeFromKey(key) == ServiceFieldType.unknown) {
+        yield key;
+      }
     }
     final optionTargets = {
       for (final source in dataSourcePlugins)
@@ -175,7 +177,7 @@ extension ServiceFormSupport on ServiceFormSchema {
           (p.type == ServiceFieldType.countryV2 &&
               safeBool(p.raw['multiple'])) ||
           (p.type == ServiceFieldType.dataSource && p.dataSource == null)) {
-        return false;
+        yield p.key;
       }
       if (p.type == ServiceFieldType.showHide) {
         final rule = p.showHideRule;
@@ -188,14 +190,14 @@ extension ServiceFormSupport on ServiceFormSchema {
                   ) ==
                   null,
             )) {
-          return false;
+          yield p.key;
         }
       }
       if (p.type == ServiceFieldType.validate && p.dateOrderRule == null) {
         final type = safeInt(p.raw['type']);
         if (type == 1 &&
             !serviceValidators.containsKey(safeInt(p.raw['method']))) {
-          return false;
+          yield p.key;
         }
         if (type == 2 &&
             evalServiceShowHideExpression(
@@ -203,17 +205,17 @@ extension ServiceFormSupport on ServiceFormSchema {
                   (_) => DateTime(2000),
                 ) ==
                 null) {
-          return false;
+          yield p.key;
         }
       }
       if (p.type == ServiceFieldType.calendar) {
         if (!const [null, '', 'date', 'datetime'].contains(p.raw['datetype'])) {
-          return false;
+          yield p.key;
         }
         if (p.firstDate != null &&
             p.lastDate != null &&
             p.firstDate!.isAfter(p.lastDate!)) {
-          return false;
+          yield p.key;
         }
       }
       if (p.type == ServiceFieldType.radio ||
@@ -222,16 +224,15 @@ extension ServiceFormSupport on ServiceFormSchema {
           p.type == ServiceFieldType.checkbox) {
         if ((p.options.isEmpty && !optionTargets.contains(p.key)) ||
             safeBool(p.raw['isRemote'])) {
-          return false;
+          yield p.key;
         }
       }
       if (p.type == ServiceFieldType.file &&
           data[p.key] is List &&
           (data[p.key] as List).isNotEmpty) {
-        return false;
+        yield p.key;
       }
     }
-    return true;
   }
 }
 
