@@ -1,5 +1,5 @@
 import 'package:bugaoshan/l10n/app_localizations.dart';
-import 'package:bugaoshan/models/ccfddl.dart';
+import 'package:bugaoshan/third_party/ccfddl/ccfddl.dart';
 import 'package:bugaoshan/pages/campus/ccfddl/ccfddl_widgets.dart';
 import 'package:bugaoshan/providers/ccfddl_provider.dart';
 import 'package:bugaoshan/theme_shape.dart';

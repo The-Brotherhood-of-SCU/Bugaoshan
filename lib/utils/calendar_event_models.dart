@@ -130,6 +130,8 @@ class CalendarIcsSerializer {
     return sanitized.isEmpty ? 'calendar' : sanitized;
   }
 
+  static const int _maxLineOctets = 75;
+
   static String serialize({
     required String productName,
     required Iterable<CalendarEventPayload> events,
@@ -139,68 +141,96 @@ class CalendarIcsSerializer {
     for (final event in events) {
       _writeCalendarEvent(buffer, event);
     }
-    buffer.writeln('END:VCALENDAR');
+    _writeLine(buffer, 'END:VCALENDAR');
     return buffer.toString();
   }
 
   static void _writeCalendarHeader(StringBuffer buffer, String productName) {
-    buffer
-      ..writeln('BEGIN:VCALENDAR')
-      ..writeln('VERSION:2.0')
-      ..writeln('PRODID:-//Bugaoshan//$productName//EN')
-      ..writeln('CALSCALE:GREGORIAN')
-      ..writeln('METHOD:PUBLISH')
-      ..writeln('X-WR-TIMEZONE:Asia/Shanghai')
-      ..writeln('BEGIN:VTIMEZONE')
-      ..writeln('TZID:Asia/Shanghai')
-      ..writeln('BEGIN:STANDARD')
-      ..writeln('TZOFFSETFROM:+0800')
-      ..writeln('TZOFFSETTO:+0800')
-      ..writeln('TZNAME:CST')
-      ..writeln('DTSTART:19700101T000000')
-      ..writeln('RRULE:FREQ=YEARLY;BYDAY=1SU;BYMONTH=3')
-      ..writeln('END:STANDARD')
-      ..writeln('BEGIN:DAYLIGHT')
-      ..writeln('TZOFFSETFROM:+0800')
-      ..writeln('TZOFFSETTO:+0800')
-      ..writeln('TZNAME:CST')
-      ..writeln('DTSTART:19700101T000000')
-      ..writeln('RRULE:FREQ=YEARLY;BYDAY=1SU;BYMONTH=11')
-      ..writeln('END:DAYLIGHT')
-      ..writeln('END:VTIMEZONE');
+    _writeLine(buffer, 'BEGIN:VCALENDAR');
+    _writeLine(buffer, 'VERSION:2.0');
+    _writeLine(buffer, 'PRODID:-//Bugaoshan//$productName//EN');
+    _writeLine(buffer, 'CALSCALE:GREGORIAN');
+    _writeLine(buffer, 'METHOD:PUBLISH');
+    _writeLine(buffer, 'X-WR-TIMEZONE:Asia/Shanghai');
+    _writeLine(buffer, 'BEGIN:VTIMEZONE');
+    _writeLine(buffer, 'TZID:Asia/Shanghai');
+    _writeLine(buffer, 'BEGIN:STANDARD');
+    _writeLine(buffer, 'TZOFFSETFROM:+0800');
+    _writeLine(buffer, 'TZOFFSETTO:+0800');
+    _writeLine(buffer, 'TZNAME:CST');
+    _writeLine(buffer, 'DTSTART:19700101T000000');
+    _writeLine(buffer, 'RRULE:FREQ=YEARLY;BYDAY=1SU;BYMONTH=3');
+    _writeLine(buffer, 'END:STANDARD');
+    _writeLine(buffer, 'BEGIN:DAYLIGHT');
+    _writeLine(buffer, 'TZOFFSETFROM:+0800');
+    _writeLine(buffer, 'TZOFFSETTO:+0800');
+    _writeLine(buffer, 'TZNAME:CST');
+    _writeLine(buffer, 'DTSTART:19700101T000000');
+    _writeLine(buffer, 'RRULE:FREQ=YEARLY;BYDAY=1SU;BYMONTH=11');
+    _writeLine(buffer, 'END:DAYLIGHT');
+    _writeLine(buffer, 'END:VTIMEZONE');
   }
 
   static void _writeCalendarEvent(
     StringBuffer buffer,
     CalendarEventPayload event,
   ) {
-    buffer
-      ..writeln('BEGIN:VEVENT')
-      ..writeln('DTSTART;TZID=${event.timeZone}:${formatIcsDate(event.start)}')
-      ..writeln('DTEND;TZID=${event.timeZone}:${formatIcsDate(event.end)}')
-      ..writeln('SUMMARY:${escapeIcsText(event.title)}')
-      ..writeln('LOCATION:${escapeIcsText(event.location)}');
+    _writeLine(buffer, 'BEGIN:VEVENT');
+    _writeLine(
+      buffer,
+      'DTSTART;TZID=${event.timeZone}:${formatIcsDate(event.start)}',
+    );
+    _writeLine(
+      buffer,
+      'DTEND;TZID=${event.timeZone}:${formatIcsDate(event.end)}',
+    );
+    _writeLine(buffer, 'SUMMARY:${escapeIcsText(event.title)}');
+    _writeLine(buffer, 'LOCATION:${escapeIcsText(event.location)}');
 
     final structuredLocation = event.structuredLocation;
     if (structuredLocation != null &&
         structuredLocation.latitude != null &&
         structuredLocation.longitude != null) {
-      buffer.writeln(
+      _writeLine(
+        buffer,
         'GEO:${structuredLocation.latitude};${structuredLocation.longitude}',
       );
       final radius = structuredLocation.radius?.toInt() ?? 100;
       final escapedLoc = escapeIcsText(event.location);
-      buffer.writeln(
+      _writeLine(
+        buffer,
         'X-APPLE-STRUCTURED-LOCATION;VALUE=URI;X-ADDRESS="$escapedLoc";'
         'X-APPLE-RADIUS=$radius;X-TITLE="$escapedLoc":'
         'geo:${structuredLocation.latitude},${structuredLocation.longitude}',
       );
     }
 
-    buffer
-      ..writeln('DESCRIPTION:${escapeIcsText(event.description)}')
-      ..writeln('UID:${event.uid}')
-      ..writeln('END:VEVENT');
+    _writeLine(buffer, 'DESCRIPTION:${escapeIcsText(event.description)}');
+    _writeLine(buffer, 'UID:${event.uid}');
+    _writeLine(buffer, 'END:VEVENT');
+  }
+
+  /// 按 RFC 5545 §3.1 输出内容行：CRLF 换行，超 75 字节按 UTF-8 字符边界折行，
+  /// 续行以单个空格开头（计入 75 字节上限）。
+  static void _writeLine(StringBuffer buffer, String line) {
+    var usedOctets = 0;
+    for (final rune in line.runes) {
+      final runeOctets = _utf8RuneOctets(rune);
+      if (usedOctets > 0 && usedOctets + runeOctets > _maxLineOctets) {
+        buffer.write('\r\n ');
+        usedOctets = 1;
+      }
+      buffer.writeCharCode(rune);
+      usedOctets += runeOctets;
+    }
+    buffer.write('\r\n');
+  }
+
+  static int _utf8RuneOctets(int rune) {
+    if (rune <= 0x7F) return 1;
+    if (rune <= 0x7FF) return 2;
+    if (rune <= 0xFFFF) return 3;
+    return 4;
   }
 
   static String formatIcsDate(DateTime dt) {

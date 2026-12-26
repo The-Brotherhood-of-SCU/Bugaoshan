@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:bugaoshan/injection/injector.dart';
 import 'package:bugaoshan/l10n/app_localizations.dart';
-import 'package:bugaoshan/models/ccfddl.dart';
+import 'package:bugaoshan/third_party/ccfddl/ccfddl.dart';
 import 'package:bugaoshan/pages/campus/ccfddl/ccfddl_detail_page.dart';
 import 'package:bugaoshan/pages/campus/ccfddl/ccfddl_filter_sheet.dart';
 import 'package:bugaoshan/pages/campus/ccfddl/ccfddl_widgets.dart';

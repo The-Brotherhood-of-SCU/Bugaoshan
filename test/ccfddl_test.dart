@@ -4,11 +4,11 @@ import 'dart:io';
 
 import 'package:bugaoshan/injection/injector.dart';
 import 'package:bugaoshan/l10n/app_localizations.dart';
-import 'package:bugaoshan/models/ccfddl.dart';
+import 'package:bugaoshan/third_party/ccfddl/ccfddl.dart';
 import 'package:bugaoshan/pages/campus/ccfddl/ccfddl_page.dart';
 import 'package:bugaoshan/providers/app_config_provider.dart';
 import 'package:bugaoshan/providers/ccfddl_provider.dart';
-import 'package:bugaoshan/services/ccfddl_service.dart';
+import 'package:bugaoshan/third_party/ccfddl/ccfddl_service.dart';
 import 'package:bugaoshan/services/github_resource_service.dart';
 import 'package:bugaoshan/widgets/common/retryable_error_widget.dart';
 import 'package:flutter/material.dart';
@@ -570,7 +570,9 @@ void main() {
       // 首次拉取有效录用率并落盘
       final first = await service.fetchRemoteConferences();
       expect(
-        first.firstWhere((c) => c.conferenceKey == 'AI/neurips').acceptanceRates,
+        first
+            .firstWhere((c) => c.conferenceKey == 'AI/neurips')
+            .acceptanceRates,
         hasLength(1),
       );
 

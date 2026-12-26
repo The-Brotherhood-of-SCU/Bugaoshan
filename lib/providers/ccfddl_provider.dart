@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:bugaoshan/models/ccfddl.dart';
-import 'package:bugaoshan/services/ccfddl_service.dart';
+import 'package:bugaoshan/third_party/ccfddl/ccfddl.dart';
+import 'package:bugaoshan/third_party/ccfddl/ccfddl_service.dart';
 import 'package:bugaoshan/utils/app_log.dart';
 import 'package:bugaoshan/widgets/common/retryable_error_widget.dart';
 import 'package:flutter/foundation.dart';

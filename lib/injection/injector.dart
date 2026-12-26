@@ -58,7 +58,7 @@ import 'package:bugaoshan/scu_backend/zhhq/zhhq_auth.dart';
 import 'package:bugaoshan/services/download_notification_service.dart';
 import 'package:bugaoshan/scu_backend/zhjw/zhjw_auth.dart';
 import 'package:bugaoshan/services/background_cache_service.dart';
-import 'package:bugaoshan/services/ccfddl_service.dart';
+import 'package:bugaoshan/third_party/ccfddl/ccfddl_service.dart';
 import 'package:bugaoshan/services/database_service.dart';
 import 'package:bugaoshan/services/download_manager.dart';
 import 'package:bugaoshan/services/exit_service.dart';
