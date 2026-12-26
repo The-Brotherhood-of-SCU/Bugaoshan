@@ -36,25 +36,30 @@ class CcfddlFilterSheet extends StatefulWidget {
 }
 
 class _CcfddlFilterSheetState extends State<CcfddlFilterSheet> {
-  static const List<String> _ccfOptions = <String>['A', 'B', 'C', 'N'];
-  static const List<String> _coreOptions = <String>['A*', 'A', 'B', 'C', 'N'];
-  static const List<String> _thcplOptions = <String>['A', 'B', 'N'];
+  // 弹窗内只改副本，点「应用」后才写回。
+  late final _ccf = {...widget.initialFilter.ccfRanks};
+  late final _core = {...widget.initialFilter.coreRanks};
+  late final _thcpl = {...widget.initialFilter.thcplRanks};
+  late final _categories = {...widget.initialFilter.categories};
+  late bool _includeTbd = widget.initialFilter.includeTbdInUpcoming;
 
-  late CcfddlFilter _draft;
+  void _reset() => setState(() {
+    _ccf.clear();
+    _core.clear();
+    _thcpl.clear();
+    _categories.clear();
+    _includeTbd = false;
+  });
 
-  @override
-  void initState() {
-    super.initState();
-    _draft = widget.initialFilter;
-  }
-
-  Set<String> _toggleString(Set<String> current, String value) {
-    final Set<String> next = Set<String>.from(current);
-    if (!next.add(value)) {
-      next.remove(value);
-    }
-    return next;
-  }
+  void _apply() => Navigator.of(context).pop(
+    CcfddlFilter(
+      ccfRanks: _ccf,
+      coreRanks: _core,
+      thcplRanks: _thcpl,
+      categories: _categories,
+      includeTbdInUpcoming: _includeTbd,
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -83,11 +88,7 @@ class _CcfddlFilterSheetState extends State<CcfddlFilterSheet> {
                     ),
                   ),
                   TextButton(
-                    onPressed: () {
-                      setState(() {
-                        _draft = CcfddlFilter.empty;
-                      });
-                    },
+                    onPressed: _reset,
                     child: Text(l10n.ccfddlFilterReset),
                   ),
                   IconButton(
@@ -104,109 +105,26 @@ class _CcfddlFilterSheetState extends State<CcfddlFilterSheet> {
                 controller: scrollController,
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
                 children: <Widget>[
-                  _buildSectionTitle(l10n.ccfddlFilterCcfRank, theme),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: _ccfOptions.map((String rank) {
-                      final bool selected = _draft.ccfRanks.contains(rank);
-                      return FilterChip(
-                        label: Text('CCF $rank'),
-                        selected: selected,
-                        onSelected: (_) {
-                          setState(() {
-                            _draft = _draft.copyWith(
-                              ccfRanks: _toggleString(_draft.ccfRanks, rank),
-                            );
-                          });
-                        },
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: 20),
-                  _buildSectionTitle(l10n.ccfddlFilterCategory, theme),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: CcfddlCategory.values.map((CcfddlCategory cat) {
-                      final bool selected = _draft.categories.contains(
-                        cat.code,
-                      );
-                      return FilterChip(
-                        label: Text(
+                  _chipGroup(l10n.ccfddlFilterCcfRank, _ccf, {
+                    for (final rank in ['A', 'B', 'C', 'N']) rank: 'CCF $rank',
+                  }),
+                  _chipGroup(l10n.ccfddlFilterCategory, _categories, {
+                    for (final cat in CcfddlCategory.values)
+                      cat.code:
                           '${cat.code} · ${ccfddlCategoryName(cat, context)}',
-                        ),
-                        selected: selected,
-                        onSelected: (_) {
-                          setState(() {
-                            _draft = _draft.copyWith(
-                              categories: _toggleString(
-                                _draft.categories,
-                                cat.code,
-                              ),
-                            );
-                          });
-                        },
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: 20),
-                  _buildSectionTitle(l10n.ccfddlFilterCoreRank, theme),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: _coreOptions.map((String rank) {
-                      final bool selected = _draft.coreRanks.contains(rank);
-                      return FilterChip(
-                        label: Text('CORE $rank'),
-                        selected: selected,
-                        onSelected: (_) {
-                          setState(() {
-                            _draft = _draft.copyWith(
-                              coreRanks: _toggleString(_draft.coreRanks, rank),
-                            );
-                          });
-                        },
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: 20),
-                  _buildSectionTitle(l10n.ccfddlFilterThcplRank, theme),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: _thcplOptions.map((String rank) {
-                      final bool selected = _draft.thcplRanks.contains(rank);
-                      return FilterChip(
-                        label: Text('TH-CPL $rank'),
-                        selected: selected,
-                        onSelected: (_) {
-                          setState(() {
-                            _draft = _draft.copyWith(
-                              thcplRanks: _toggleString(
-                                _draft.thcplRanks,
-                                rank,
-                              ),
-                            );
-                          });
-                        },
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: 16),
+                  }),
+                  _chipGroup(l10n.ccfddlFilterCoreRank, _core, {
+                    for (final rank in ['A*', 'A', 'B', 'C', 'N'])
+                      rank: 'CORE $rank',
+                  }),
+                  _chipGroup(l10n.ccfddlFilterThcplRank, _thcpl, {
+                    for (final rank in ['A', 'B', 'N']) rank: 'TH-CPL $rank',
+                  }),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text(l10n.ccfddlIncludeTbd),
-                    value: _draft.includeTbdInUpcoming,
-                    onChanged: (bool value) {
-                      setState(() {
-                        _draft = _draft.copyWith(includeTbdInUpcoming: value);
-                      });
-                    },
+                    value: _includeTbd,
+                    onChanged: (value) => setState(() => _includeTbd = value),
                   ),
                 ],
               ),
@@ -233,7 +151,7 @@ class _CcfddlFilterSheetState extends State<CcfddlFilterSheet> {
                   Expanded(
                     flex: 2,
                     child: FilledButton(
-                      onPressed: () => Navigator.of(context).pop(_draft),
+                      onPressed: _apply,
                       child: Text(l10n.ccfddlFilterApply),
                     ),
                   ),
@@ -246,10 +164,42 @@ class _CcfddlFilterSheetState extends State<CcfddlFilterSheet> {
     );
   }
 
-  Widget _buildSectionTitle(String title, ThemeData theme) {
-    return Text(
-      title,
-      style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+  Widget _chipGroup(
+    String title,
+    Set<String> selected,
+    Map<String, String> labels,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: Theme.of(context).textTheme.titleSmall
+                ?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final option in labels.entries)
+                FilterChip(
+                  label: Text(option.value),
+                  selected: selected.contains(option.key),
+                  onSelected: (enabled) => setState(() {
+                    if (enabled) {
+                      selected.add(option.key);
+                    } else {
+                      selected.remove(option.key);
+                    }
+                  }),
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

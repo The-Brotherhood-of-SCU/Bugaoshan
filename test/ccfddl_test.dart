@@ -280,54 +280,79 @@ void main() {
       return config;
     }
 
-    test(
-      '优先通过 GithubResourceService 并发获取并落盘到独立文件目录而非污染 SharedPreferences',
-      () async {
-        SharedPreferences.setMockInitialValues(<String, Object>{
-          CcfddlService.legacyCacheConfKey: 'legacy_stale_blob',
-        });
-        final SharedPreferences prefs = await SharedPreferences.getInstance();
-        final AppConfigProvider appConfig = await createAppConfig(prefs);
+    test('会议和录用率只写入文件缓存，重新创建服务后仍可离线读取', () async {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final AppConfigProvider appConfig = await createAppConfig(prefs);
 
-        final _FakeHttpClient githubClient = _FakeHttpClient((
-          http.BaseRequest req,
-        ) async {
-          final String body = req.url.toString().contains('allconf.json')
-              ? sampleAllConf
-              : sampleAllAcc;
-          return http.Response.bytes(
-            utf8.encode(body),
-            200,
-            headers: <String, String>{'content-type': 'application/json'},
-          );
-        });
-        final _FakeHttpClient fallbackClient = _FakeHttpClient(
-          (http.BaseRequest _) async => http.Response('unexpected', 500),
+      final _FakeHttpClient githubClient = _FakeHttpClient((
+        http.BaseRequest req,
+      ) async {
+        final String body = req.url.toString().contains('allconf.json')
+            ? sampleAllConf
+            : sampleAllAcc;
+        return http.Response.bytes(
+          utf8.encode(body),
+          200,
+          headers: <String, String>{'content-type': 'application/json'},
         );
+      });
+      final _FakeHttpClient fallbackClient = _FakeHttpClient(
+        (http.BaseRequest _) async => http.Response('unexpected', 500),
+      );
 
-        final CcfddlService service = CcfddlService(
-          prefs,
-          GithubResourceService(appConfig, client: githubClient),
-          fallbackClient: fallbackClient,
-          cacheDirectoryProvider: () async => tempCacheDir,
-        );
+      final CcfddlService service = CcfddlService(
+        prefs,
+        GithubResourceService(appConfig, client: githubClient),
+        fallbackClient: fallbackClient,
+        cacheDirectoryProvider: () async => tempCacheDir,
+      );
 
-        final List<CcfddlConference> confs = await service
-            .fetchRemoteConferences();
-        expect(confs, hasLength(3));
-        expect(fallbackClient.requestedUrls, isEmpty);
-        expect(confs.first.editions.first.place, '中国·北京, 国家会议中心');
-        expect(confs.first.editions.first.timeline.first.comment, '主会投稿轮次');
+      final List<CcfddlConference> confs = await service
+          .fetchRemoteConferences();
+      expect(confs, hasLength(3));
+      expect(fallbackClient.requestedUrls, isEmpty);
+      expect(confs.first.editions.first.place, '中国·北京, 国家会议中心');
+      expect(confs.first.editions.first.milestones.first.comment, '主会投稿轮次');
 
-        // 验证大体积 JSON 已落盘至独立缓存目录，且旧 SharedPreferences 大键已被清理
-        expect(prefs.containsKey(CcfddlService.legacyCacheConfKey), isFalse);
-        expect(
-          await File('${tempCacheDir.path}/ccfddl/allconf.json').exists(),
-          isTrue,
-        );
-        expect(await service.loadCachedConferences(), hasLength(3));
-      },
-    );
+      expect(prefs.getKeys().where((key) => key.startsWith('ccfddl_')), [
+        CcfddlService.cacheTimestampKey,
+      ]);
+      final restored = CcfddlService(
+        prefs,
+        GithubResourceService(appConfig, client: githubClient),
+        cacheDirectoryProvider: () async => tempCacheDir,
+      );
+      final cached = await restored.loadCachedConferences();
+      expect(cached, hasLength(3));
+      expect(cached!.first.latestAcceptance?.ratePercent, 25);
+      expect(githubClient.requestedUrls, hasLength(2));
+    });
+
+    test('文件缓存不可用时仍展示远程数据，服务不额外保留原始 JSON', () async {
+      final prefs = await SharedPreferences.getInstance();
+      final config = await createAppConfig(prefs);
+      final client = _FakeHttpClient(
+        (req) async => http.Response.bytes(
+          utf8.encode(
+            req.url.path.endsWith('allconf.json')
+                ? sampleAllConf
+                : sampleAllAcc,
+          ),
+          200,
+        ),
+      );
+      final service = CcfddlService(
+        prefs,
+        GithubResourceService(config, client: client),
+        cacheDirectoryProvider: () async => null,
+      );
+      final provider = CcfddlProvider(service);
+      addTearDown(provider.dispose);
+      await provider.ensureLoaded();
+      expect(provider.conferences, hasLength(3));
+      expect(await service.loadCachedConferences(), isNull);
+      expect(service.lastUpdated, isNull);
+    });
 
     test('GitHub 源失败时自动回退 ccfddl.com 官方数据源，且录用率异常不阻断主列表', () async {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
@@ -561,6 +586,50 @@ void main() {
       expect(payload.events.last['end'], containsPair('second', 59));
     });
 
+    test('多轮投稿按字段顺序保留轮次、备注与日历事件标识', () async {
+      final prefs = await SharedPreferences.getInstance();
+      final service = CcfddlService(
+        prefs,
+        GithubResourceService(await createAppConfig(prefs)),
+      );
+      final conf = CcfddlConference.fromJson({
+        'title': 'Example',
+        'sub': 'AI',
+        'confs': [
+          {
+            'year': 2027,
+            'timezone': 'UTC',
+            'timeline': [
+              {'deadline': '2027-01-01 10:00:00', 'comment': 'First'},
+              {
+                'abstract_deadline': '2027-03-01 10:00:00',
+                'deadline': '2027-03-07 10:00:00',
+                'rebuttal_deadline': '2027-04-01 10:00:00',
+                'decision_deadline': '2027-05-01 10:00:00',
+                'comment': 'Second',
+              },
+            ],
+          },
+        ],
+      });
+      final edition = conf.editions.single;
+      expect(edition.roundCount, 2);
+      expect(edition.milestones.first.comment, 'First');
+      final second = edition.milestones.where((m) => m.round == 2);
+      expect(second.map((m) => m.kind), CcfddlMilestoneKind.values);
+      expect(second.map((m) => m.comment), everyElement('Second'));
+      final payload = service.buildCalendarPayload(
+        items: [(conference: conf, edition: edition)],
+        nowUtc: DateTime.utc(2027, 2),
+      );
+      expect(payload.events, hasLength(4));
+      expect(
+        payload.events.first['uid'],
+        'ccfddl-ai-example-2027-abstract_deadline-r2@bugaoshan',
+      );
+      expect(payload.events.last['title'], contains('(R2)'));
+    });
+
     test('北京时间导出的起止分量不经过设备本地夏令时换算', () async {
       final prefs = await SharedPreferences.getInstance();
       final service = CcfddlService(
@@ -629,11 +698,11 @@ void main() {
       expect(confRequests, 1);
 
       // 即将截稿默认不含 TBD，且 FSE (2027-01-20) 排在 NeurIPS (2027-05-10) 前面
-      final List<CcfddlUpcomingItem> upcoming = provider.upcomingItems(
+      final List<CcfddlListItem> upcoming = provider.upcomingItems(
         now: DateTime.utc(2026, 12, 18),
       );
       expect(
-        upcoming.map((CcfddlUpcomingItem e) => e.conference.conferenceKey),
+        upcoming.map((CcfddlListItem e) => e.conference.conferenceKey),
         <String>['SE/fse', 'AI/neurips'],
       );
 
@@ -642,16 +711,14 @@ void main() {
       expect(
         provider
             .upcomingItems(now: DateTime.utc(2026, 12, 18))
-            .map((CcfddlUpcomingItem e) => e.conference.conferenceKey),
+            .map((CcfddlListItem e) => e.conference.conferenceKey),
         <String>['SE/fse', 'AI/neurips', 'SC/fse'],
       );
 
       // 按 CORE=N 筛选能命中未声明 core 字段的 SC/fse
       provider.setFilter(const CcfddlFilter(coreRanks: <String>{'N'}));
       expect(
-        provider.filteredConferences().map(
-          (CcfddlConference c) => c.conferenceKey,
-        ),
+        provider.allItems().map((item) => item.conference.conferenceKey),
         <String>['SC/fse'],
       );
 
@@ -659,9 +726,7 @@ void main() {
       provider.clearFilters();
       provider.setSearchQuery('人工智能');
       expect(
-        provider.filteredConferences().map(
-          (CcfddlConference c) => c.conferenceKey,
-        ),
+        provider.allItems().map((item) => item.conference.conferenceKey),
         <String>['AI/neurips'],
       );
       provider.clearFilters();
@@ -728,16 +793,12 @@ void main() {
       expect(persistedAcc, isNot(contains('<html>')));
     });
 
-    test('>32KB 载荷走 Isolate.run 后台解析与同步解析结果完全一致', () async {
+    test('后台解析与同步解析的录用率关联结果一致', () async {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       final AppConfigProvider appConfig = await createAppConfig(prefs);
-      // 构造超过 32KB UTF-8 字节的合法 allconf.json
-      final String padding = ' ' * (36 * 1024);
-      final String largeConf = '$padding$sampleAllConf';
-
       final _FakeHttpClient githubClient = _FakeHttpClient((req) async {
         final String body = req.url.toString().contains('allconf.json')
-            ? largeConf
+            ? sampleAllConf
             : sampleAllAcc;
         return http.Response.bytes(utf8.encode(body), 200);
       });
@@ -801,7 +862,7 @@ void main() {
       expect(cachedProvider.error, isNull);
     });
 
-    test('损坏缓存回退返回 null，且旧版 SharedPreferences 键可在读取时迁移落盘', () async {
+    test('损坏或缺失的文件缓存均返回 null', () async {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       final AppConfigProvider appConfig = await createAppConfig(prefs);
       final _FakeHttpClient dummyClient = _FakeHttpClient(
@@ -819,14 +880,8 @@ void main() {
       await confFile.writeAsString('{broken json');
       expect(await service.loadCachedConferences(), isNull);
 
-      // 删除损坏文件后验证 legacy SharedPreferences 键迁移读取路径
       await confFile.delete();
-      await prefs.setString(CcfddlService.legacyCacheConfKey, sampleAllConf);
-      final List<CcfddlConference>? migrated = await service
-          .loadCachedConferences();
-      expect(migrated, hasLength(3));
-      expect(prefs.containsKey(CcfddlService.legacyCacheConfKey), isFalse);
-      expect(await confFile.exists(), isTrue);
+      expect(await service.loadCachedConferences(), isNull);
     });
 
     test('CcfddlProvider 在刷新进行中被 dispose 后不抛异常', () async {

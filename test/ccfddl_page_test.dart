@@ -7,11 +7,10 @@ import 'package:bugaoshan/pages/campus/ccfddl/ccfddl_widgets.dart';
 import 'package:bugaoshan/providers/app_config_provider.dart';
 import 'package:bugaoshan/providers/ccfddl_provider.dart';
 import 'package:bugaoshan/services/github_resource_service.dart';
+import 'package:bugaoshan/third_party/ccfddl/ccfddl.dart';
 import 'package:bugaoshan/third_party/ccfddl/ccfddl_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 // CVPR 2028 尚可投稿，2029 只有占位。另一系列只剩上一届的录用通知。
@@ -39,11 +38,30 @@ const _catalog = '''
 ]
 ''';
 
+// 页面测试只控制数据到达时机，真实的文件、网络和 Isolate 解析由服务测试覆盖。
+class _PageService extends CcfddlService {
+  _PageService(SharedPreferences prefs, AppConfigProvider config)
+    : super(prefs, GithubResourceService(config));
+
+  Completer<void>? gate;
+
+  @override
+  DateTime get lastUpdated => DateTime.now();
+
+  @override
+  Future<List<CcfddlConference>?> loadCachedConferences() async => null;
+
+  @override
+  Future<List<CcfddlConference>> fetchRemoteConferences({DateTime? now}) async {
+    if (gate != null) await gate!.future;
+    return CcfddlService.parseConferencesJson(_catalog);
+  }
+}
+
 void main() {
   late CcfddlProvider provider;
-  late CcfddlService service;
+  late _PageService service;
   late DateTime now;
-  Completer<void>? gate;
 
   setUp(() async {
     await getIt.reset();
@@ -53,20 +71,7 @@ void main() {
     await config.init();
     config.useGithubProxy.value = false;
     now = DateTime.utc(2027, 11, 8, 23, 59, 57);
-    gate = null;
-    final client = MockClient((request) async {
-      if (gate != null) await gate!.future;
-      return http.Response(
-        request.url.path.endsWith('allconf.json') ? _catalog : '[]',
-        200,
-      );
-    });
-    service = CcfddlService(
-      prefs,
-      GithubResourceService(config, client: client),
-      fallbackClient: client,
-      cacheDirectoryProvider: () async => null,
-    );
+    service = _PageService(prefs, config);
     provider = CcfddlProvider(service);
     getIt.registerSingleton<AppConfigProvider>(config);
     getIt.registerSingleton<CcfddlService>(service);
@@ -75,7 +80,6 @@ void main() {
 
   tearDown(() async {
     provider.dispose();
-    service.dispose();
     await getIt.reset();
   });
 
@@ -85,7 +89,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     if (deferLoad) {
-      gate = Completer<void>();
+      service.gate = Completer<void>();
     } else {
       await provider.ensureLoaded();
     }
@@ -115,6 +119,12 @@ void main() {
     expect(find.text('2028'), findsOneWidget);
     await tester.tap(find.text('CVPR'));
     await tester.pumpAndSettle();
+    // 详情与列表共用页面时钟。
+    expect(find.text('00:00:02'), findsOneWidget);
+    now = now.add(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('00:00:01'), findsOneWidget);
+
     String? selectedYear() {
       final selected = tester
           .widgetList<ChoiceChip>(find.byType(ChoiceChip))
@@ -171,7 +181,7 @@ void main() {
     await tester.tap(find.text('已收藏'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    gate!.complete();
+    service.gate!.complete();
     await tester.pumpAndSettle();
     expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 2);
     expect(find.textContaining('暂无收藏会议'), findsOneWidget);
@@ -199,5 +209,53 @@ void main() {
     await tester.tap(find.byIcon(Icons.event_available_rounded));
     await tester.pumpAndSettle();
     expect(find.byType(BottomSheet), findsOneWidget);
+  });
+
+  testWidgets('筛选独立编辑各组，取消不改原值，应用后可重置', (tester) async {
+    await showPage(tester);
+    Future<void> openSheet() async {
+      await tester.tap(find.byIcon(Icons.tune_rounded));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> select(String label) async {
+      final chip = find.widgetWithText(FilterChip, label);
+      await tester.scrollUntilVisible(
+        chip,
+        180,
+        scrollable: find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(chip);
+      await tester.pumpAndSettle();
+    }
+
+    await openSheet();
+    await select('CCF A');
+    await select('AI · 人工智能');
+    await select('CORE A*');
+    await select('TH-CPL N');
+    await tester.tap(find.text('应用筛选'));
+    await tester.pumpAndSettle();
+    expect(provider.filter.ccfRanks, {'A'});
+    expect(provider.filter.categories, {'AI'});
+    expect(provider.filter.coreRanks, {'A*'});
+    expect(provider.filter.thcplRanks, {'N'});
+    expect(find.text('CVPR'), findsOneWidget);
+
+    await openSheet();
+    await tester.tap(find.text('重置'));
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(provider.filter.activeDimensionCount, 4);
+
+    await openSheet();
+    await tester.tap(find.text('重置'));
+    await tester.tap(find.text('应用筛选'));
+    await tester.pumpAndSettle();
+    expect(provider.filter.isActive, isFalse);
   });
 }

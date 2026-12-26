@@ -2,8 +2,45 @@ import 'package:bugaoshan/l10n/app_localizations.dart';
 import 'package:bugaoshan/third_party/ccfddl/ccfddl.dart';
 import 'package:bugaoshan/theme_shape.dart';
 import 'package:bugaoshan/widgets/common/styled_card.dart';
+import 'package:bugaoshan/utils/calendar_export_utils.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+
+Future<void> exportCcfddlCalendar(
+  BuildContext context,
+  CalendarExportPayload payload,
+  String title,
+) async {
+  final l10n = AppLocalizations.of(context)!;
+  if (payload.events.isEmpty) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(l10n.ccfddlNoUpcomingToExport),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    return;
+  }
+
+  final action = await CalendarExportUtils.showActionSheet(
+    context,
+    l10n,
+    title: title,
+  );
+  if (action == null || !context.mounted) return;
+  await CalendarExportUtils.handleExportAction(
+    context: context,
+    l10n: l10n,
+    action: action,
+    copyToClipboard: () async => false,
+    copySuccessMessage: '',
+    copyFailedMessage: '',
+    buildCalendarPayload: () => payload,
+    logTag: 'CcfddlPage',
+  );
+}
 
 String ccfddlCategoryName(CcfddlCategory category, BuildContext context) {
   final String lang = Localizations.localeOf(context).languageCode;

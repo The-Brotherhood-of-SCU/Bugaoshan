@@ -25,12 +25,7 @@ class CcfddlFilter {
 
   static const CcfddlFilter empty = CcfddlFilter();
 
-  bool get isActive =>
-      categories.isNotEmpty ||
-      ccfRanks.isNotEmpty ||
-      coreRanks.isNotEmpty ||
-      thcplRanks.isNotEmpty ||
-      includeTbdInUpcoming;
+  bool get isActive => activeDimensionCount > 0;
 
   int get activeDimensionCount =>
       (categories.isNotEmpty ? 1 : 0) +
@@ -38,22 +33,6 @@ class CcfddlFilter {
       (coreRanks.isNotEmpty ? 1 : 0) +
       (thcplRanks.isNotEmpty ? 1 : 0) +
       (includeTbdInUpcoming ? 1 : 0);
-
-  CcfddlFilter copyWith({
-    Set<String>? categories,
-    Set<String>? ccfRanks,
-    Set<String>? coreRanks,
-    Set<String>? thcplRanks,
-    bool? includeTbdInUpcoming,
-  }) {
-    return CcfddlFilter(
-      categories: categories ?? this.categories,
-      ccfRanks: ccfRanks ?? this.ccfRanks,
-      coreRanks: coreRanks ?? this.coreRanks,
-      thcplRanks: thcplRanks ?? this.thcplRanks,
-      includeTbdInUpcoming: includeTbdInUpcoming ?? this.includeTbdInUpcoming,
-    );
-  }
 
   bool matchesConference(CcfddlConference conf, String searchQuery) {
     if (categories.isNotEmpty && !categories.contains(conf.sub.toUpperCase())) {
@@ -90,30 +69,14 @@ class CcfddlFilter {
   );
 }
 
-/// 即将截稿列表项（绑定单届会议与最近未来投稿节点）。
-class CcfddlUpcomingItem {
-  final CcfddlConference conference;
-  final CcfddlEdition edition;
-  final CcfddlMilestone? nextMilestone;
+/// 三个页签使用同一种卡片数据。没有已知投稿时间时仍可展示最新届次。
+typedef CcfddlListItem = ({
+  CcfddlConference conference,
+  CcfddlEdition? edition,
+  CcfddlMilestone? nextMilestone,
+});
 
-  const CcfddlUpcomingItem({
-    required this.conference,
-    required this.edition,
-    required this.nextMilestone,
-  });
-
-  bool get isTbd => nextMilestone == null;
-}
-
-/// CCFDDL 状态管理 Provider。
-///
-/// 采用懒加载 + 本地文件缓存优先（Stale-While-Revalidate）策略：
-/// - 注册时不发网络请求、不读大文件，不拖慢 App 冷启动；
-/// - 首次进入页面调用 [ensureLoaded]：若本地有文件缓存则后台 Isolate 解码秒开，
-///   并在缓存超过 6 小时时静默刷新；
-/// - 并发调用 [refresh] 自动合并到同一 in-flight 请求（对齐 `NetworkDeviceProvider`），
-///   避免静默刷新进行中时用户下拉刷新被误判为失败；
-/// - 收藏与时区偏好持久化到 SharedPreferences，不随校园账号登出而清空。
+/// 首次打开时读取文件缓存，超过 6 小时在后台刷新。
 class CcfddlProvider extends ChangeNotifier {
   static const String _tag = 'CcfddlProvider';
   static const Duration _staleThreshold = Duration(hours: 6);
@@ -125,9 +88,6 @@ class CcfddlProvider extends ChangeNotifier {
   CcfddlFilter _filter = CcfddlFilter.empty;
   String _searchQuery = '';
   bool _displayUtc8 = true;
-  bool _isLoading = false;
-  bool _isRefreshing = false;
-  bool _initialized = false;
   bool _disposed = false;
   LoadErrorType? _error;
   Future<void>? _inFlightLoad;
@@ -150,76 +110,55 @@ class CcfddlProvider extends ChangeNotifier {
 
   CcfddlService get service => _service;
   List<CcfddlConference> get conferences => _conferences;
-  Set<String> get favoriteKeys => Set.unmodifiable(_favoriteKeys);
+  bool get hasFavorites => _favoriteKeys.isNotEmpty;
   CcfddlFilter get filter => _filter;
   String get searchQuery => _searchQuery;
   bool get displayUtc8 => _displayUtc8;
-  bool get isLoading => _isLoading;
-  bool get isRefreshing => _isRefreshing;
+  bool get isLoading => isRefreshing && _conferences.isEmpty;
+  bool get isRefreshing => _inFlightRefresh != null;
   LoadErrorType? get error => _error;
-  DateTime? get lastUpdated => _service.lastUpdated;
 
   bool isFavorite(String conferenceKey) =>
       _favoriteKeys.contains(conferenceKey);
 
-  Future<void> ensureLoaded() {
-    if (_initialized && _conferences.isNotEmpty) {
-      if (_isCacheStale()) {
-        unawaited(refresh(silent: true));
-      }
-      return Future.value();
-    }
-    return _inFlightLoad ??= _loadInitial().whenComplete(() {
-      _inFlightLoad = null;
-    });
-  }
-
-  bool _isCacheStale() {
-    final updated = _service.lastUpdated;
-    return updated == null ||
-        DateTime.now().difference(updated) > _staleThreshold;
-  }
+  Future<void> ensureLoaded() =>
+      _inFlightLoad ??= _loadInitial().whenComplete(() {
+        _inFlightLoad = null;
+      });
 
   Future<void> _loadInitial() async {
-    _error = null;
-    final cached = await _service.loadCachedConferences();
-    if (_disposed) return;
-    if (cached != null && cached.isNotEmpty) {
-      _conferences = cached;
-      _initialized = true;
-      _notify();
-
-      if (_isCacheStale()) {
-        unawaited(refresh(silent: true));
+    if (_conferences.isEmpty) {
+      final cached = await _service.loadCachedConferences();
+      if (_disposed || _conferences.isNotEmpty) return;
+      if (cached == null || cached.isEmpty) {
+        await refresh();
+        return;
       }
-      return;
+      _conferences = cached;
+      _error = null;
+      _notify();
     }
-
-    await refresh();
+    final updated = _service.lastUpdated;
+    if (updated == null ||
+        DateTime.now().difference(updated) > _staleThreshold) {
+      unawaited(refresh(silent: true));
+    }
   }
 
-  /// 下拉刷新或手动刷新；并发刷新自动共享同一 in-flight 请求并返回真实结果。
+  /// 静默刷新与手动刷新共享同一次请求及其结果。
   Future<bool> refresh({bool silent = false}) {
-    if (_disposed) return Future<bool>.value(false);
-    if (!silent) {
-      final bool needsUiUpdate =
-          !_isRefreshing ||
-          (_conferences.isEmpty && (!_isLoading || _error != null));
-      _isRefreshing = true;
-      if (_conferences.isEmpty) {
-        _isLoading = true;
-        _error = null;
-      }
-      if (needsUiUpdate) {
-        _notify();
-      }
-    } else if (!_isRefreshing) {
-      _isRefreshing = true;
-    }
+    if (_disposed) return Future.value(false);
+    final pending = _inFlightRefresh;
+    if (pending != null) return pending;
 
-    return _inFlightRefresh ??= _performRefresh().whenComplete(() {
+    _error = null;
+    final request = _performRefresh().whenComplete(() {
       _inFlightRefresh = null;
+      _notify();
     });
+    _inFlightRefresh = request;
+    if (!silent) _notify();
+    return request;
   }
 
   Future<bool> _performRefresh() async {
@@ -227,7 +166,6 @@ class CcfddlProvider extends ChangeNotifier {
       final fresh = await _service.fetchRemoteConferences();
       if (_disposed) return false;
       _conferences = fresh;
-      _initialized = true;
       _error = null;
       return true;
     } catch (e, stackTrace) {
@@ -236,10 +174,6 @@ class CcfddlProvider extends ChangeNotifier {
         _error = LoadErrorType.networkError;
       }
       return false;
-    } finally {
-      _isLoading = false;
-      _isRefreshing = false;
-      _notify();
     }
   }
 
@@ -284,7 +218,7 @@ class CcfddlProvider extends ChangeNotifier {
     // 缺少开幕时间的 TBD 会议最迟在跨年时移除。
     var next = DateTime.utc(nowUtc.year + 1);
     for (final conf in _conferences) {
-      final submission = _nearestUpcomingOf(conf, nowUtc)?.milestone.utcTime;
+      final submission = _nearestItem(conf, nowUtc).nextMilestone?.utcTime;
       if (submission != null && submission.isBefore(next)) next = submission;
       final latest = conf.latestEdition;
       if (latest == null) continue;
@@ -298,127 +232,73 @@ class CcfddlProvider extends ChangeNotifier {
     return next;
   }
 
-  /// 即将截稿列表：严格按截稿紧迫度升序排列，TBD 排在明确日期之后。
-  List<CcfddlUpcomingItem> upcomingItems({DateTime? now}) {
+  Iterable<CcfddlConference> get _matching =>
+      _conferences.where((c) => _filter.matchesConference(c, _searchQuery));
+
+  List<CcfddlListItem> upcomingItems({DateTime? now}) {
     final nowUtc = (now ?? DateTime.now()).toUtc();
-    final items = <CcfddlUpcomingItem>[];
-
-    for (final conf in _conferences) {
-      if (!_filter.matchesConference(conf, _searchQuery)) continue;
-
-      final nearest = _nearestUpcomingOf(conf, nowUtc);
-      if (nearest != null) {
-        items.add(
-          CcfddlUpcomingItem(
-            conference: conf,
-            edition: nearest.edition,
-            nextMilestone: nearest.milestone,
-          ),
-        );
-      } else if (_filter.includeTbdInUpcoming) {
-        final latest = conf.latestEdition;
-        if (latest != null && latest.hasPendingTbd(nowUtc)) {
-          items.add(
-            CcfddlUpcomingItem(
-              conference: conf,
-              edition: latest,
-              nextMilestone: null,
-            ),
-          );
-        }
+    final items = <CcfddlListItem>[];
+    for (final conf in _matching) {
+      final item = _nearestItem(conf, nowUtc);
+      if (item.nextMilestone != null ||
+          (_filter.includeTbdInUpcoming &&
+              (item.edition?.hasPendingTbd(nowUtc) ?? false))) {
+        items.add(item);
       }
     }
-
-    items.sort((a, b) {
-      if (a.isTbd != b.isTbd) return a.isTbd ? 1 : -1;
-      if (!a.isTbd && !b.isTbd) {
-        final cmp = a.nextMilestone!.utcTime!.compareTo(
-          b.nextMilestone!.utcTime!,
-        );
-        if (cmp != 0) return cmp;
-      }
-      final rankCmp = _ccfRankOrder(a.conference.rank.ccf)
-          .compareTo(_ccfRankOrder(b.conference.rank.ccf));
-      if (rankCmp != 0) return rankCmp;
-      return a.conference.title.compareTo(b.conference.title);
-    });
-    return items;
+    return items..sort(_compareDeadlines);
   }
 
-  /// 全部会议目录（按 CCF 等级 A→B→C→N + 会议简称排序）。
-  List<CcfddlConference> filteredConferences() {
-    final list = [
-      for (final conf in _conferences)
-        if (_filter.matchesConference(conf, _searchQuery)) conf,
+  /// 目录显示最新一届；即将截稿和收藏则在所有届次中选择最近的投稿节点。
+  List<CcfddlListItem> allItems({DateTime? now}) {
+    final nowUtc = (now ?? DateTime.now()).toUtc();
+    final conferences = _matching.toList()..sort(_compareConferences);
+    return [
+      for (final conf in conferences)
+        (
+          conference: conf,
+          edition: conf.latestEdition,
+          nextMilestone: conf.latestEdition?.nextUpcomingSubmission(nowUtc),
+        ),
     ];
-    list.sort((a, b) {
-      final rankCmp = _ccfRankOrder(a.rank.ccf)
-          .compareTo(_ccfRankOrder(b.rank.ccf));
-      if (rankCmp != 0) return rankCmp;
-      return a.title.compareTo(b.title);
-    });
-    return list;
   }
 
-  /// 我的收藏列表：有未来截稿的按紧迫度排前，其余按等级+简称排序。
-  List<
-    ({
-      CcfddlConference conference,
-      CcfddlEdition? edition,
-      CcfddlMilestone? nextMilestone,
-    })
-  >
-  favoriteItems({DateTime? now}) {
+  List<CcfddlListItem> favoriteItems({DateTime? now}) {
     final nowUtc = (now ?? DateTime.now()).toUtc();
-    final result =
-        <
-          ({
-            CcfddlConference conference,
-            CcfddlEdition? edition,
-            CcfddlMilestone? nextMilestone,
-          })
-        >[];
-
-    for (final conf in _conferences) {
-      if (!_favoriteKeys.contains(conf.conferenceKey)) continue;
-
-      final nearest = _nearestUpcomingOf(conf, nowUtc);
-      result.add((
-        conference: conf,
-        edition: nearest?.edition ?? conf.latestEdition,
-        nextMilestone: nearest?.milestone,
-      ));
-    }
-
-    result.sort((a, b) {
-      final aUtc = a.nextMilestone?.utcTime;
-      final bUtc = b.nextMilestone?.utcTime;
-      if (aUtc != null && bUtc != null) return aUtc.compareTo(bUtc);
-      if (aUtc != null) return -1;
-      if (bUtc != null) return 1;
-      final rankCmp = _ccfRankOrder(a.conference.rank.ccf)
-          .compareTo(_ccfRankOrder(b.conference.rank.ccf));
-      if (rankCmp != 0) return rankCmp;
-      return a.conference.title.compareTo(b.conference.title);
-    });
-    return result;
+    return [
+      for (final conf in _conferences)
+        if (isFavorite(conf.conferenceKey)) _nearestItem(conf, nowUtc),
+    ]..sort(_compareDeadlines);
   }
 
-  static ({CcfddlEdition edition, CcfddlMilestone milestone})?
-  _nearestUpcomingOf(CcfddlConference conf, DateTime nowUtc) {
-    CcfddlEdition? bestEdition;
-    CcfddlMilestone? bestMilestone;
-    for (final edition in conf.editions) {
-      final next = edition.nextUpcomingSubmission(nowUtc);
+  static CcfddlListItem _nearestItem(CcfddlConference conf, DateTime nowUtc) {
+    var edition = conf.latestEdition;
+    CcfddlMilestone? best;
+    for (final candidate in conf.editions) {
+      final next = candidate.nextUpcomingSubmission(nowUtc);
       if (next != null &&
-          (bestMilestone == null ||
-              next.utcTime!.isBefore(bestMilestone.utcTime!))) {
-        bestMilestone = next;
-        bestEdition = edition;
+          (best == null || next.utcTime!.isBefore(best.utcTime!))) {
+        best = next;
+        edition = candidate;
       }
     }
-    if (bestEdition == null || bestMilestone == null) return null;
-    return (edition: bestEdition, milestone: bestMilestone);
+    return (conference: conf, edition: edition, nextMilestone: best);
+  }
+
+  static int _compareDeadlines(CcfddlListItem a, CcfddlListItem b) {
+    final aUtc = a.nextMilestone?.utcTime;
+    final bUtc = b.nextMilestone?.utcTime;
+    if (aUtc != null && bUtc == null) return -1;
+    if (aUtc == null && bUtc != null) return 1;
+    if (aUtc != null && bUtc != null && aUtc != bUtc) {
+      return aUtc.compareTo(bUtc);
+    }
+    return _compareConferences(a.conference, b.conference);
+  }
+
+  static int _compareConferences(CcfddlConference a, CcfddlConference b) {
+    final rank = _ccfRankOrder(a.rank.ccf).compareTo(_ccfRankOrder(b.rank.ccf));
+    return rank != 0 ? rank : a.title.compareTo(b.title);
   }
 
   static int _ccfRankOrder(String rank) => switch (rank.toUpperCase()) {

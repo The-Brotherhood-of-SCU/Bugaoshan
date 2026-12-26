@@ -6,24 +6,24 @@ import 'package:bugaoshan/third_party/ccfddl/ccfddl.dart';
 import 'package:bugaoshan/pages/campus/ccfddl/ccfddl_widgets.dart';
 import 'package:bugaoshan/providers/ccfddl_provider.dart';
 import 'package:bugaoshan/theme_shape.dart';
-import 'package:bugaoshan/utils/calendar_export_utils.dart';
 import 'package:bugaoshan/utils/open_link.dart';
 import 'package:bugaoshan/widgets/common/icon_info_row.dart';
 import 'package:bugaoshan/widgets/common/styled_card.dart';
 import 'package:bugaoshan/widgets/navigation/home_dock_insets.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class CcfddlDetailPage extends StatefulWidget {
   const CcfddlDetailPage({
     super.key,
-    required this.conferenceKey,
-    this.initialConference,
+    required this.nowUtcListenable,
+    required this.initialConference,
     this.initialYear,
   });
 
-  final String conferenceKey;
-  final CcfddlConference? initialConference;
+  final ValueListenable<DateTime> nowUtcListenable;
+  final CcfddlConference initialConference;
   final int? initialYear;
 
   @override
@@ -32,68 +32,7 @@ class CcfddlDetailPage extends StatefulWidget {
 
 class _CcfddlDetailPageState extends State<CcfddlDetailPage> {
   final CcfddlProvider _provider = getIt<CcfddlProvider>();
-  late final ValueNotifier<DateTime> _nowUtcNotifier;
-  late final AppLifecycleListener _lifecycleListener;
-  Timer? _countdownTimer;
-  int? _selectedYear;
-
-  @override
-  void initState() {
-    super.initState();
-    _selectedYear = widget.initialYear;
-    _nowUtcNotifier = ValueNotifier<DateTime>(DateTime.now().toUtc());
-    _startCountdownTimer();
-    _lifecycleListener = AppLifecycleListener(
-      onResume: _startCountdownTimer,
-      onShow: _startCountdownTimer,
-      onHide: _stopCountdownTimer,
-      onPause: _stopCountdownTimer,
-    );
-    if (_provider.conferences.isEmpty) {
-      unawaited(_provider.ensureLoaded());
-    }
-  }
-
-  void _startCountdownTimer() {
-    if (!mounted) return;
-    _nowUtcNotifier.value = DateTime.now().toUtc();
-    if (_countdownTimer?.isActive ?? false) return;
-    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) {
-        _nowUtcNotifier.value = DateTime.now().toUtc();
-      }
-    });
-  }
-
-  void _stopCountdownTimer() {
-    _countdownTimer?.cancel();
-    _countdownTimer = null;
-  }
-
-  @override
-  void dispose() {
-    _stopCountdownTimer();
-    _lifecycleListener.dispose();
-    _nowUtcNotifier.dispose();
-    super.dispose();
-  }
-
-  CcfddlConference? _resolveConference() {
-    for (final CcfddlConference item in _provider.conferences) {
-      if (item.conferenceKey == widget.conferenceKey) return item;
-    }
-    return widget.initialConference;
-  }
-
-  CcfddlEdition? _resolveEdition(CcfddlConference conference) {
-    if (conference.editions.isEmpty) return null;
-    if (_selectedYear != null) {
-      for (final CcfddlEdition edition in conference.editions) {
-        if (edition.year == _selectedYear) return edition;
-      }
-    }
-    return conference.latestEdition ?? conference.editions.first;
-  }
+  late int? _selectedYear = widget.initialYear;
 
   Future<void> _openExternalUrl(String rawUrl) async {
     final AppLocalizations l10n = AppLocalizations.of(context)!;
@@ -125,43 +64,16 @@ class _CcfddlDetailPageState extends State<CcfddlDetailPage> {
   Future<void> _exportEditionCalendar(
     CcfddlConference conference,
     CcfddlEdition edition,
-  ) async {
-    final AppLocalizations l10n = AppLocalizations.of(context)!;
+  ) {
     final payload = _provider.service.buildCalendarPayload(
-      items: <({CcfddlConference conference, CcfddlEdition edition})>[
-        (conference: conference, edition: edition),
-      ],
-      nowUtc: DateTime.now().toUtc(),
+      items: [(conference: conference, edition: edition)],
+      nowUtc: widget.nowUtcListenable.value,
       fileBaseName: '${conference.title}_${edition.year}',
     );
-    if (payload.events.isEmpty) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(l10n.ccfddlNoUpcomingToExport),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      return;
-    }
-
-    final CalendarExportAction? action =
-        await CalendarExportUtils.showActionSheet(
-          context,
-          l10n,
-          title: l10n.ccfddlExportCalendarTitle,
-        );
-    if (action == null || !mounted) return;
-    await CalendarExportUtils.handleExportAction(
-      context: context,
-      l10n: l10n,
-      action: action,
-      copyToClipboard: () async => false,
-      copySuccessMessage: '',
-      copyFailedMessage: '',
-      buildCalendarPayload: () => payload,
-      logTag: 'CcfddlDetailPage',
+    return exportCcfddlCalendar(
+      context,
+      payload,
+      AppLocalizations.of(context)!.ccfddlExportCalendarTitle,
     );
   }
 
@@ -174,15 +86,16 @@ class _CcfddlDetailPageState extends State<CcfddlDetailPage> {
     return ListenableBuilder(
       listenable: _provider,
       builder: (BuildContext context, Widget? child) {
-        final CcfddlConference? conference = _resolveConference();
-        if (conference == null) {
-          return Scaffold(
-            appBar: AppBar(title: Text(l10n.ccfddlTitle)),
-            body: Center(child: Text(l10n.noData)),
-          );
-        }
-
-        final CcfddlEdition? edition = _resolveEdition(conference);
+        final conference = _provider.conferences.firstWhere(
+          (item) =>
+              item.conferenceKey == widget.initialConference.conferenceKey,
+          orElse: () => widget.initialConference,
+        );
+        final edition =
+            conference.editions
+                .where((e) => e.year == _selectedYear)
+                .firstOrNull ??
+            conference.latestEdition;
         final bool isFavorite = _provider.isFavorite(conference.conferenceKey);
         final bool utc8 = _provider.displayUtc8;
 
@@ -348,7 +261,7 @@ class _CcfddlDetailPageState extends State<CcfddlDetailPage> {
         child: Text(l10n.noData, style: theme.textTheme.bodyMedium),
       );
     }
-    final bool multipleRounds = edition.timeline.length > 1;
+    final bool multipleRounds = edition.roundCount > 1;
     return Column(
       children: milestones.map((CcfddlMilestone m) {
         return StyledCard(
@@ -402,7 +315,7 @@ class _CcfddlDetailPageState extends State<CcfddlDetailPage> {
               ),
               const SizedBox(width: 8),
               CcfddlCountdownBadge(
-                nowUtcListenable: _nowUtcNotifier,
+                nowUtcListenable: widget.nowUtcListenable,
                 milestone: m,
                 isTbd: m.isTbd,
               ),

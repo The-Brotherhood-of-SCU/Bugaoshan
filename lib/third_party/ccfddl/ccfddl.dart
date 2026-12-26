@@ -1,4 +1,3 @@
-import 'package:bugaoshan/utils/app_log.dart';
 import 'package:bugaoshan/utils/beijing_time.dart';
 import 'package:bugaoshan/utils/json_utils.dart';
 
@@ -73,38 +72,6 @@ class CcfddlRank {
       selected.isEmpty || selected.contains((thcpl ?? 'N').toUpperCase());
 }
 
-/// 单轮投稿时间线（支持多轮投稿，如 first round / second round）。
-class CcfddlTimelineRound {
-  final String? abstractDeadline;
-  final String deadline;
-  final String? rebuttalDeadline;
-  final String? decisionDeadline;
-  final String? comment;
-
-  const CcfddlTimelineRound({
-    this.abstractDeadline,
-    required this.deadline,
-    this.rebuttalDeadline,
-    this.decisionDeadline,
-    this.comment,
-  });
-
-  factory CcfddlTimelineRound.fromJson(Map<String, dynamic> json) {
-    String? optStr(String key) {
-      final v = safeString(json[key]).trim();
-      return v.isEmpty ? null : v;
-    }
-
-    return CcfddlTimelineRound(
-      abstractDeadline: optStr('abstract_deadline'),
-      deadline: safeString(json['deadline'], fallback: 'TBD').trim(),
-      rebuttalDeadline: optStr('rebuttal_deadline'),
-      decisionDeadline: optStr('decision_deadline'),
-      comment: optStr('comment'),
-    );
-  }
-}
-
 /// 解析后的具体时间节点（含原时区字符串与精确 UTC 时间戳）。
 class CcfddlMilestone {
   final CcfddlMilestoneKind kind;
@@ -135,90 +102,68 @@ class CcfddlMilestone {
 /// 重复跑正则与时区换算。
 class CcfddlEdition {
   final int year;
-  final String id;
   final String link;
   final String date;
   final String place;
   final String timezone;
-  final String? opening;
   final DateTime? openingUtc;
-  final bool? openingIsDerived;
-  final List<CcfddlTimelineRound> timeline;
+  final int roundCount;
   final List<CcfddlMilestone> milestones;
 
-  CcfddlEdition({
+  const CcfddlEdition._({
     required this.year,
-    required this.id,
     required this.link,
     required this.date,
     required this.place,
     required this.timezone,
-    this.opening,
-    this.openingIsDerived,
-    required List<CcfddlTimelineRound> timeline,
-  }) : openingUtc = CcfddlTimezoneParser.deadlineToUtc(opening, timezone),
-       timeline = List<CcfddlTimelineRound>.unmodifiable(timeline),
-       milestones = List<CcfddlMilestone>.unmodifiable(
-         _buildMilestones(timeline, timezone),
-       );
+    required this.openingUtc,
+    required this.roundCount,
+    required this.milestones,
+  });
 
   factory CcfddlEdition.fromJson(Map<String, dynamic> json) {
-    final rawTimeline = json['timeline'];
-    final rounds = <CcfddlTimelineRound>[];
-    if (rawTimeline is List) {
-      for (final item in rawTimeline) {
-        if (item is Map<String, dynamic>) {
-          rounds.add(CcfddlTimelineRound.fromJson(item));
-        } else if (item is Map) {
-          rounds.add(
-            CcfddlTimelineRound.fromJson(Map<String, dynamic>.from(item)),
+    final timezone = safeString(json['timezone'], fallback: 'AoE').trim();
+    final milestones = <CcfddlMilestone>[];
+    final timeline = json['timeline'];
+    var round = 0;
+    if (timeline is List) {
+      for (final entry in timeline.whereType<Map<String, dynamic>>()) {
+        round++;
+        final comment = safeString(entry['comment']).trim();
+        for (final kind in CcfddlMilestoneKind.values) {
+          final raw = safeString(
+            entry[kind.fieldName],
+            fallback: kind == CcfddlMilestoneKind.submissionDeadline
+                ? 'TBD'
+                : '',
+          ).trim();
+          if (raw.isEmpty) continue;
+          milestones.add(
+            CcfddlMilestone(
+              kind: kind,
+              round: round,
+              rawLocalTime: raw,
+              timezone: timezone,
+              utcTime: CcfddlTimezoneParser.deadlineToUtc(raw, timezone),
+              comment: comment.isEmpty ? null : comment,
+            ),
           );
         }
       }
     }
-    final rawOpening = safeString(json['opening']).trim();
-    final rawDerived = json['opening_is_derived'];
-    return CcfddlEdition(
+    return CcfddlEdition._(
       year: safeInt(json['year']),
-      id: safeString(json['id']).trim(),
       link: safeString(json['link']).trim(),
       date: safeString(json['date'], fallback: 'TBD').trim(),
       place: safeString(json['place'], fallback: 'TBD').trim(),
-      timezone: safeString(json['timezone'], fallback: 'AoE').trim(),
-      opening: rawOpening.isEmpty ? null : rawOpening,
-      openingIsDerived: rawDerived is bool ? rawDerived : null,
-      timeline: rounds,
+      timezone: timezone,
+      openingUtc: CcfddlTimezoneParser.deadlineToUtc(
+        safeString(json['opening']),
+        timezone,
+      ),
+      roundCount: round,
+      milestones: List.unmodifiable(milestones),
     );
-  }
-
-  static List<CcfddlMilestone> _buildMilestones(
-    List<CcfddlTimelineRound> timeline,
-    String timezone,
-  ) {
-    final list = <CcfddlMilestone>[];
-    for (var i = 0; i < timeline.length; i++) {
-      final r = timeline[i];
-      final roundNum = i + 1;
-      void addIfPresent(CcfddlMilestoneKind kind, String? raw) {
-        if (raw == null || raw.isEmpty) return;
-        list.add(
-          CcfddlMilestone(
-            kind: kind,
-            round: roundNum,
-            rawLocalTime: raw,
-            timezone: timezone,
-            utcTime: CcfddlTimezoneParser.deadlineToUtc(raw, timezone),
-            comment: r.comment,
-          ),
-        );
-      }
-
-      addIfPresent(CcfddlMilestoneKind.abstractDeadline, r.abstractDeadline);
-      addIfPresent(CcfddlMilestoneKind.submissionDeadline, r.deadline);
-      addIfPresent(CcfddlMilestoneKind.rebuttalDeadline, r.rebuttalDeadline);
-      addIfPresent(CcfddlMilestoneKind.decisionDeadline, r.decisionDeadline);
-    }
-    return list;
   }
 
   /// 获取距离 [nowUtc] 最近的未来投稿/摘要截止节点（优先投稿全文/摘要）。
@@ -242,7 +187,9 @@ class CcfddlEdition {
   bool hasPendingTbd(DateTime nowUtc) {
     final pending = openingUtc?.isAfter(nowUtc) ?? year >= nowUtc.year;
     return pending &&
-        timeline.any((r) => r.deadline.trim().toUpperCase() == 'TBD');
+        milestones.any(
+          (m) => m.kind == CcfddlMilestoneKind.submissionDeadline && m.isTbd,
+        );
   }
 }
 
@@ -360,28 +307,22 @@ class CcfddlConference {
     final rawKey = safeString(json['conference_key']).trim();
     final key = rawKey.isNotEmpty ? rawKey : '$sub/${title.toLowerCase()}';
     final rawRank = json['rank'];
-    final rankMap = rawRank is Map<String, dynamic>
-        ? rawRank
-        : (rawRank is Map ? Map<String, dynamic>.from(rawRank) : null);
-
     final rawConfs = json['confs'];
-    final editions = <CcfddlEdition>[];
-    if (rawConfs is List) {
-      for (final item in rawConfs) {
-        if (item is Map<String, dynamic>) {
-          editions.add(CcfddlEdition.fromJson(item));
-        } else if (item is Map) {
-          editions.add(CcfddlEdition.fromJson(Map<String, dynamic>.from(item)));
-        }
-      }
-    }
+    final editions = rawConfs is List
+        ? rawConfs
+              .whereType<Map<String, dynamic>>()
+              .map(CcfddlEdition.fromJson)
+              .toList()
+        : <CcfddlEdition>[];
 
     return CcfddlConference(
       conferenceKey: key,
       title: title,
       description: safeString(json['description']).trim(),
       sub: sub,
-      rank: CcfddlRank.fromJson(rankMap),
+      rank: CcfddlRank.fromJson(
+        rawRank is Map<String, dynamic> ? rawRank : null,
+      ),
       dblp: safeString(json['dblp']).trim(),
       editions: editions,
     );
@@ -480,10 +421,6 @@ class CcfddlTimezoneParser {
     if (offsetMinutes == null ||
         offsetMinutes < -12 * 60 ||
         offsetMinutes > 14 * 60) {
-      AppLog.w(
-        'CcfddlTimezoneParser',
-        '无法解析 CCFDDL 时区 "$trimmedTz" (原始时间: $trimmed)',
-      );
       return null;
     }
 

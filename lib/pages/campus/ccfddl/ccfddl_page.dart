@@ -8,7 +8,6 @@ import 'package:bugaoshan/pages/campus/ccfddl/ccfddl_filter_sheet.dart';
 import 'package:bugaoshan/pages/campus/ccfddl/ccfddl_widgets.dart';
 import 'package:bugaoshan/providers/ccfddl_provider.dart';
 import 'package:bugaoshan/theme_shape.dart';
-import 'package:bugaoshan/utils/calendar_export_utils.dart';
 import 'package:bugaoshan/widgets/common/retryable_error_widget.dart';
 import 'package:bugaoshan/widgets/common/swipe_page_view.dart';
 import 'package:bugaoshan/widgets/navigation/home_dock_insets.dart';
@@ -103,8 +102,7 @@ class _CcfddlPageState extends State<CcfddlPage>
     }
   }
 
-  Future<void> _exportFavoritesCalendar() async {
-    final AppLocalizations l10n = AppLocalizations.of(context)!;
+  Future<void> _exportFavoritesCalendar() {
     final DateTime nowUtc = widget.now().toUtc();
     // 收藏按系列保存，旧届仍可能有待处理的 rebuttal 或录用通知。
     final items = <({CcfddlConference conference, CcfddlEdition edition})>[
@@ -118,33 +116,10 @@ class _CcfddlPageState extends State<CcfddlPage>
       nowUtc: nowUtc,
       fileBaseName: 'CCFDDL_Favorites',
     );
-    if (payload.events.isEmpty) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(l10n.ccfddlNoUpcomingToExport),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      return;
-    }
-
-    final action = await CalendarExportUtils.showActionSheet(
+    return exportCcfddlCalendar(
       context,
-      l10n,
-      title: l10n.ccfddlExportFavoritesCalendar,
-    );
-    if (action == null || !mounted) return;
-    await CalendarExportUtils.handleExportAction(
-      context: context,
-      l10n: l10n,
-      action: action,
-      copyToClipboard: () async => false,
-      copySuccessMessage: '',
-      copyFailedMessage: '',
-      buildCalendarPayload: () => payload,
-      logTag: 'CcfddlPage',
+      payload,
+      AppLocalizations.of(context)!.ccfddlExportFavoritesCalendar,
     );
   }
 
@@ -152,7 +127,7 @@ class _CcfddlPageState extends State<CcfddlPage>
     popupOrNavigate(
       context,
       CcfddlDetailPage(
-        conferenceKey: conference.conferenceKey,
+        nowUtcListenable: _nowUtcNotifier,
         initialConference: conference,
         initialYear: edition?.year,
       ),
@@ -185,7 +160,7 @@ class _CcfddlPageState extends State<CcfddlPage>
                 onToggle: () =>
                     unawaited(_provider.setDisplayUtc8(!_provider.displayUtc8)),
               ),
-              if (_provider.favoriteKeys.isNotEmpty)
+              if (_provider.hasFavorites)
                 IconButton(
                   visualDensity: VisualDensity.compact,
                   tooltip: l10n.ccfddlExportFavoritesCalendar,
@@ -317,135 +292,79 @@ class _CcfddlPageState extends State<CcfddlPage>
               ),
             );
     }
+    final canReset =
+        _provider.filter.isActive || _provider.searchQuery.isNotEmpty;
     return SwipePageView(
       tabController: _tabController,
       keepPagesAlive: true,
-      children: <Widget>[
-        placeholder ?? _buildUpcomingTab(l10n, nowUtc),
-        placeholder ?? _buildAllTab(l10n, nowUtc),
-        placeholder ?? _buildFavoritesTab(l10n, nowUtc),
+      children: [
+        placeholder ??
+            _buildList(
+              _provider.upcomingItems(now: nowUtc),
+              nowUtc,
+              emptyIcon: Icons.event_busy_rounded,
+              emptyMessage: l10n.ccfddlEmptyUpcoming,
+              showReset: canReset,
+            ),
+        placeholder ??
+            _buildList(
+              _provider.allItems(now: nowUtc),
+              nowUtc,
+              emptyIcon: Icons.search_off_rounded,
+              emptyMessage: l10n.noData,
+              showReset: canReset,
+            ),
+        placeholder ??
+            _buildList(
+              _provider.favoriteItems(now: nowUtc),
+              nowUtc,
+              emptyIcon: Icons.star_outline_rounded,
+              emptyMessage: l10n.ccfddlEmptyFavorites,
+              showReset: false,
+            ),
       ],
     );
   }
 
-  EdgeInsets _listPadding(BuildContext context) {
-    return EdgeInsets.fromLTRB(
-      16,
-      12,
-      16,
-      HomeDockInsets.bottomOf(context) + 24,
-    );
-  }
-
-  Widget _buildUpcomingTab(AppLocalizations l10n, DateTime nowUtc) {
-    final List<CcfddlUpcomingItem> items = _provider.upcomingItems(now: nowUtc);
+  Widget _buildList(
+    List<CcfddlListItem> items,
+    DateTime nowUtc, {
+    required IconData emptyIcon,
+    required String emptyMessage,
+    required bool showReset,
+  }) {
     if (items.isEmpty) {
       return _buildEmptyState(
-        l10n: l10n,
-        icon: Icons.event_busy_rounded,
-        message: l10n.ccfddlEmptyUpcoming,
-        showReset:
-            _provider.filter.isActive || _provider.searchQuery.isNotEmpty,
+        icon: emptyIcon,
+        message: emptyMessage,
+        showReset: showReset,
       );
     }
     return RefreshIndicator(
       onRefresh: _handleRefresh,
       child: ListView.builder(
-        padding: _listPadding(context),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          12,
+          16,
+          HomeDockInsets.bottomOf(context) + 24,
+        ),
         itemCount: items.length,
-        itemBuilder: (BuildContext context, int index) {
-          final CcfddlUpcomingItem item = items[index];
-          return CcfddlConferenceCard(
-            conference: item.conference,
-            edition: item.edition,
-            milestone: item.nextMilestone,
-            isTbd: item.isTbd,
-            isFavorite: _provider.isFavorite(item.conference.conferenceKey),
-            displayUtc8: _provider.displayUtc8,
-            nowUtcListenable: _nowUtcNotifier,
-            onTap: () => _openDetail(item.conference, item.edition),
-            onToggleFavorite: () => unawaited(
-              _provider.toggleFavorite(item.conference.conferenceKey),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildAllTab(AppLocalizations l10n, DateTime nowUtc) {
-    final List<CcfddlConference> items = _provider.filteredConferences();
-    if (items.isEmpty) {
-      return _buildEmptyState(
-        l10n: l10n,
-        icon: Icons.search_off_rounded,
-        message: l10n.noData,
-        showReset:
-            _provider.filter.isActive || _provider.searchQuery.isNotEmpty,
-      );
-    }
-    return RefreshIndicator(
-      onRefresh: _handleRefresh,
-      child: ListView.builder(
-        padding: _listPadding(context),
-        itemCount: items.length,
-        itemBuilder: (BuildContext context, int index) {
-          final CcfddlConference conf = items[index];
-          final CcfddlEdition? edition = conf.latestEdition;
-          final CcfddlMilestone? milestone = edition?.nextUpcomingSubmission(
-            nowUtc,
-          );
-          final bool isTbd =
-              milestone == null && (edition?.hasPendingTbd(nowUtc) ?? false);
-          return CcfddlConferenceCard(
-            conference: conf,
-            edition: edition,
-            milestone: milestone,
-            isTbd: isTbd,
-            isFavorite: _provider.isFavorite(conf.conferenceKey),
-            displayUtc8: _provider.displayUtc8,
-            nowUtcListenable: _nowUtcNotifier,
-            onTap: () => _openDetail(conf, edition),
-            onToggleFavorite: () =>
-                unawaited(_provider.toggleFavorite(conf.conferenceKey)),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildFavoritesTab(AppLocalizations l10n, DateTime nowUtc) {
-    final items = _provider.favoriteItems(now: nowUtc);
-    if (items.isEmpty) {
-      return _buildEmptyState(
-        l10n: l10n,
-        icon: Icons.star_outline_rounded,
-        message: l10n.ccfddlEmptyFavorites,
-        showReset: false,
-      );
-    }
-    return RefreshIndicator(
-      onRefresh: _handleRefresh,
-      child: ListView.builder(
-        padding: _listPadding(context),
-        itemCount: items.length,
-        itemBuilder: (BuildContext context, int index) {
+        itemBuilder: (context, index) {
           final item = items[index];
-          final bool isTbd =
-              item.nextMilestone == null &&
-              (item.edition?.hasPendingTbd(nowUtc) ?? false);
+          final key = item.conference.conferenceKey;
           return CcfddlConferenceCard(
             conference: item.conference,
             edition: item.edition,
             milestone: item.nextMilestone,
-            isTbd: isTbd,
-            isFavorite: true,
+            isTbd:
+                item.nextMilestone == null &&
+                (item.edition?.hasPendingTbd(nowUtc) ?? false),
+            isFavorite: _provider.isFavorite(key),
             displayUtc8: _provider.displayUtc8,
             nowUtcListenable: _nowUtcNotifier,
             onTap: () => _openDetail(item.conference, item.edition),
-            onToggleFavorite: () => unawaited(
-              _provider.toggleFavorite(item.conference.conferenceKey),
-            ),
+            onToggleFavorite: () => unawaited(_provider.toggleFavorite(key)),
           );
         },
       ),
@@ -453,7 +372,6 @@ class _CcfddlPageState extends State<CcfddlPage>
   }
 
   Widget _buildEmptyState({
-    required AppLocalizations l10n,
     required IconData icon,
     required String message,
     required bool showReset,
@@ -485,7 +403,7 @@ class _CcfddlPageState extends State<CcfddlPage>
                   _searchController.clear();
                   _provider.clearFilters();
                 },
-                child: Text(l10n.ccfddlFilterReset),
+                child: Text(AppLocalizations.of(context)!.ccfddlFilterReset),
               ),
             ],
           ],
