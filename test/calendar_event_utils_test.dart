@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:bugaoshan/utils/calendar_event_utils.dart';
 
@@ -116,5 +118,45 @@ void main() {
       expect(payload['uid'], 'exam-abc@bugaoshan');
       expect(payload, isNot(contains('sourceUri')));
     });
+
+    test(
+      'serializes RFC 5545 CRLF lines and folds long UTF-8 lines at 75 octets',
+      () {
+        final String longDescription = '这是一个用于验证折行的超长会议描述与中文 ASCII 内容' * 4;
+        final String ics = CalendarIcsSerializer.serialize(
+          productName: 'Test',
+          events: <CalendarEventPayload>[
+            CalendarEventPayload(
+              start: DateTime(2026, 7, 4, 16, 30),
+              end: DateTime(2026, 7, 4, 18, 30),
+              title: '截稿提醒',
+              location: '四川大学江安校区 · 一教B座 B103',
+              description: longDescription,
+              uid: 'test-fold@bugaoshan',
+            ),
+          ],
+        );
+
+        expect(ics, endsWith('END:VCALENDAR\r\n'));
+        expect(
+          ics.replaceAll('\r\n', ''),
+          isNot(contains('\n')),
+          reason: '内容行必须使用 CRLF 换行',
+        );
+        final List<String> physicalLines = ics
+            .substring(0, ics.length - 2)
+            .split('\r\n');
+        for (final String line in physicalLines) {
+          expect(
+            utf8.encode(line).length,
+            lessThanOrEqualTo(75),
+            reason: '超长内容行未按 75 字节折行: $line',
+          );
+        }
+        final String unfolded = ics.replaceAll('\r\n ', '');
+        expect(unfolded, contains('DESCRIPTION:$longDescription\r\n'));
+        expect(unfolded, contains('UID:test-fold@bugaoshan\r\n'));
+      },
+    );
   });
 }

@@ -12,6 +12,7 @@ Color campusItemAccent(String id) => switch (id) {
   dockIdPlanCompletion => const Color(0xFF3FA796), // 青绿
   dockIdFitnessTest => const Color(0xFFF27059), // 橙红
   dockIdExamPlan => const Color(0xFFE86A92), // 品红
+  dockIdCcfddl => const Color(0xFF3A86FF), // 学术蓝
   dockIdTrainProgram => const Color(0xFF7C9A4E), // 橄榄绿
   dockIdClassScheduleInquiry => const Color(0xFF4FA3C4), // 天青
   dockIdClassroom => const Color(0xFF6C8CD5), // 靛蓝

@@ -2339,5 +2339,78 @@
   "cloudPrintDownloadDone": "Download finished. Completed files can be opened or shared.",
   "cloudPrintOpenFailed": "Could not open the file. Try sharing it to another app.",
   "cloudPrintShareFailed": "Could not share the files. Downloaded copies are kept.",
-  "cloudPrintPickFailed": "Could not select files. Please try again."
+  "cloudPrintPickFailed": "Could not select files. Please try again.",
+  "dockLabelCcfddl": "CCFDDL",
+  "ccfddlTitle": "CCFDDL Deadlines",
+  "ccfddlDesc": "Track CS conference submission countdowns, CCF/CORE rankings, and acceptance rates",
+  "ccfddlTabUpcoming": "Upcoming",
+  "ccfddlTabAll": "All Venues",
+  "ccfddlTabFavorites": "Favorites",
+  "ccfddlSearchHint": "Search acronym, full name, or topic...",
+  "ccfddlFilterTitle": "Filter Conferences",
+  "ccfddlFilterReset": "Reset",
+  "ccfddlFilterApply": "Apply",
+  "ccfddlFilterCategory": "CCF Subject Category",
+  "ccfddlFilterCcfRank": "CCF Rank",
+  "ccfddlFilterCoreRank": "CORE Rank",
+  "ccfddlFilterThcplRank": "TH-CPL Rank",
+  "ccfddlIncludeTbd": "Include TBD upcoming editions",
+  "ccfddlTimezoneUtc8": "Beijing Time (UTC+8)",
+  "ccfddlTimezoneOriginal": "Conference Timezone",
+  "ccfddlTimezoneOrigShort": "ORIG",
+  "ccfddlRefreshSuccess": "Conference deadlines updated",
+  "ccfddlEmptyUpcoming": "No upcoming deadlines match current filters",
+  "ccfddlEmptyFavorites": "No favorite conferences yet. Tap the star icon to track deadlines.",
+  "ccfddlMilestoneAbstract": "Abstract Deadline",
+  "ccfddlMilestoneSubmission": "Submission Deadline",
+  "ccfddlMilestoneRebuttal": "Rebuttal Deadline",
+  "ccfddlMilestoneDecision": "Notification",
+  "ccfddlTbd": "TBD",
+  "ccfddlExpired": "Closed",
+  "ccfddlCountdownDays": "{days}d {hms}",
+  "@ccfddlCountdownDays": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      },
+      "hms": {
+        "type": "String"
+      }
+    }
+  },
+  "ccfddlAcceptanceRate": "Acceptance Rate",
+  "ccfddlTimelineSection": "Submission Timeline",
+  "ccfddlAcceptanceSection": "Historical Acceptance Rates",
+  "ccfddlNoAcceptanceData": "No historical acceptance statistics recorded",
+  "ccfddlOfficialWebsite": "Official Website",
+  "ccfddlVenuePage": "CCFDDL Page",
+  "ccfddlDblpPage": "DBLP",
+  "ccfddlOpenLinkFailed": "Couldn't open the link in browser.",
+  "ccfddlFavorite": "Add to favorites",
+  "ccfddlUnfavorite": "Remove from favorites",
+  "ccfddlExportCalendarTitle": "Export Deadlines to Calendar",
+  "ccfddlExportFavoritesCalendar": "Export Favorited Deadlines",
+  "ccfddlConferenceDate": "Conference Date",
+  "ccfddlConferencePlace": "Location",
+  "ccfddlRoundLabel": "Round {round}",
+  "@ccfddlRoundLabel": {
+    "placeholders": {
+      "round": {
+        "type": "int"
+      }
+    }
+  },
+  "ccfddlAcceptanceDetail": "{accepted} / {submitted} accepted",
+  "@ccfddlAcceptanceDetail": {
+    "placeholders": {
+      "accepted": {
+        "type": "int"
+      },
+      "submitted": {
+        "type": "int"
+      }
+    }
+  },
+  "ccfddlRefreshFailed": "Failed to refresh conference data. Showing cached snapshot.",
+  "ccfddlNoUpcomingToExport": "No upcoming dated deadlines to export."
 }

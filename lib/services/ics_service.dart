@@ -8,6 +8,7 @@ export 'package:bugaoshan/utils/calendar_event_utils.dart'
     show
         CalendarEventPayload,
         CalendarExportPayload,
+        CalendarIcsSerializer,
         CalendarStructuredLocation;
 
 class IcsService {
@@ -21,7 +22,7 @@ class IcsService {
     required List<Course> courses,
     required String teacherLabel,
   }) {
-    return _genCalendarIcs(
+    return CalendarIcsSerializer.serialize(
       productName: 'Course Schedule',
       events: genCourseCalendarEvents(
         config: config,
@@ -41,13 +42,10 @@ class IcsService {
       courses: courses,
       teacherLabel: teacherLabel,
     );
-    return CalendarExportPayload(
+    return CalendarExportPayload.fromEvents(
       fileName: '${safeFileName(config.semesterName)}.ics',
-      icsContent: _genCalendarIcs(
-        productName: 'Course Schedule',
-        events: events,
-      ),
-      events: events.map((event) => event.toPlatformJson()).toList(),
+      productName: 'Course Schedule',
+      events: events,
     );
   }
 
@@ -93,7 +91,7 @@ class IcsService {
   }
 
   static String genExamIcs({required List<ExamInfo> exams}) {
-    return _genCalendarIcs(
+    return CalendarIcsSerializer.serialize(
       productName: 'Exam Schedule',
       events: genExamCalendarEvents(exams: exams),
     );
@@ -104,35 +102,15 @@ class IcsService {
     required String fileName,
   }) {
     final events = genExamCalendarEvents(exams: exams);
-    return CalendarExportPayload(
+    return CalendarExportPayload.fromEvents(
       fileName: safeFileName(fileName, allowHyphen: true),
-      icsContent: _genCalendarIcs(productName: 'Exam Schedule', events: events),
-      events: events.map((event) => event.toPlatformJson()).toList(),
+      productName: 'Exam Schedule',
+      events: events,
     );
   }
 
-  static String safeFileName(String value, {bool allowHyphen = false}) {
-    final sanitized = value.replaceAll(
-      RegExp(allowHyphen ? r'[^\w\u4e00-\u9fff.-]' : r'[^\w\u4e00-\u9fff.]'),
-      '_',
-    );
-    return sanitized.isEmpty ? 'calendar' : sanitized;
-  }
-
-  static String _genCalendarIcs({
-    required String productName,
-    required Iterable<CalendarEventPayload> events,
-  }) {
-    final buffer = StringBuffer();
-    _writeCalendarHeader(buffer, productName);
-
-    for (final event in events) {
-      _writeCalendarEvent(buffer, event);
-    }
-
-    buffer.writeln('END:VCALENDAR');
-    return buffer.toString();
-  }
+  static String safeFileName(String value, {bool allowHyphen = false}) =>
+      CalendarIcsSerializer.safeFileName(value, allowHyphen: allowHyphen);
 
   static List<CalendarEventPayload> genExamCalendarEvents({
     required List<ExamInfo> exams,
@@ -168,64 +146,6 @@ class IcsService {
     return events;
   }
 
-  static void _writeCalendarHeader(StringBuffer buffer, String productName) {
-    buffer.writeln('BEGIN:VCALENDAR');
-    buffer.writeln('VERSION:2.0');
-    buffer.writeln('PRODID:-//Bugaoshan//$productName//EN');
-    buffer.writeln('CALSCALE:GREGORIAN');
-    buffer.writeln('METHOD:PUBLISH');
-    buffer.writeln('X-WR-TIMEZONE:Asia/Shanghai');
-    buffer.writeln('BEGIN:VTIMEZONE');
-    buffer.writeln('TZID:Asia/Shanghai');
-    buffer.writeln('BEGIN:STANDARD');
-    buffer.writeln('TZOFFSETFROM:+0800');
-    buffer.writeln('TZOFFSETTO:+0800');
-    buffer.writeln('TZNAME:CST');
-    buffer.writeln('DTSTART:19700101T000000');
-    buffer.writeln('RRULE:FREQ=YEARLY;BYDAY=1SU;BYMONTH=3');
-    buffer.writeln('END:STANDARD');
-    buffer.writeln('BEGIN:DAYLIGHT');
-    buffer.writeln('TZOFFSETFROM:+0800');
-    buffer.writeln('TZOFFSETTO:+0800');
-    buffer.writeln('TZNAME:CST');
-    buffer.writeln('DTSTART:19700101T000000');
-    buffer.writeln('RRULE:FREQ=YEARLY;BYDAY=1SU;BYMONTH=11');
-    buffer.writeln('END:DAYLIGHT');
-    buffer.writeln('END:VTIMEZONE');
-  }
-
-  static void _writeCalendarEvent(
-    StringBuffer buffer,
-    CalendarEventPayload event,
-  ) {
-    buffer.writeln('BEGIN:VEVENT');
-    buffer.writeln(
-      'DTSTART;TZID=${event.timeZone}:${_formatIcsDate(event.start)}',
-    );
-    buffer.writeln('DTEND;TZID=${event.timeZone}:${_formatIcsDate(event.end)}');
-    buffer.writeln('SUMMARY:${_escapeIcsText(event.title)}');
-    buffer.writeln('LOCATION:${_escapeIcsText(event.location)}');
-    final structuredLocation = event.structuredLocation;
-    // 注意：当前 CalendarLocationMapper.resolve() 的所有返回路径都未产出
-    // latitude/longitude 坐标（见 calendar_event_utils.dart），因此 GEO 与
-    // X-APPLE-STRUCTURED-LOCATION 行暂不会输出。此块保留，等待坐标数据源
-    // 接入后即可启用；若确认不再需要坐标请删除本块。
-    if (structuredLocation != null &&
-        structuredLocation.latitude != null &&
-        structuredLocation.longitude != null) {
-      buffer.writeln(
-        'GEO:${structuredLocation.latitude};${structuredLocation.longitude}',
-      );
-      final radius = structuredLocation.radius?.toInt() ?? 100;
-      buffer.writeln(
-        'X-APPLE-STRUCTURED-LOCATION;VALUE=URI;X-ADDRESS="${_escapeIcsText(event.location)}";X-APPLE-RADIUS=$radius;X-TITLE="${_escapeIcsText(event.location)}":geo:${structuredLocation.latitude},${structuredLocation.longitude}',
-      );
-    }
-    buffer.writeln('DESCRIPTION:${_escapeIcsText(event.description)}');
-    buffer.writeln('UID:${event.uid}');
-    buffer.writeln('END:VEVENT');
-  }
-
   static DateTime _combineDateTime(DateTime date, TimeOfDay time) {
     return DateTime(date.year, date.month, date.day, time.hour, time.minute);
   }
@@ -258,18 +178,5 @@ class IcsService {
       start: DateTime(date.year, date.month, date.day, startHour, startMinute),
       end: DateTime(date.year, date.month, date.day, endHour, endMinute),
     );
-  }
-
-  static String _formatIcsDate(DateTime dt) {
-    return '${dt.year}${dt.month.toString().padLeft(2, '0')}${dt.day.toString().padLeft(2, '0')}'
-        'T${dt.hour.toString().padLeft(2, '0')}${dt.minute.toString().padLeft(2, '0')}00';
-  }
-
-  static String _escapeIcsText(String text) {
-    return text
-        .replaceAll('\\', '\\\\')
-        .replaceAll('\n', '\\n')
-        .replaceAll(',', '\\,')
-        .replaceAll(';', '\\;');
   }
 }

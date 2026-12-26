@@ -148,8 +148,9 @@ void main() {
       expect(payload.icsContent, contains('BEGIN:VCALENDAR'));
       expect(payload.icsContent, contains('SUMMARY:国庆节假期'));
       expect(payload.icsContent, contains('UID:acad-2026-2027学年秋季学期-国庆节假期-'));
-      // 回归：当前无坐标数据源（结构化位置恒 null），ICS 不得输出 GEO:null;null
-      // 或 X-APPLE 行；若未来接入坐标，此处立即捕获纬经度缺失的守卫遗漏。
+      // 回归：共享 CalendarIcsSerializer 在 structuredLocation 具备有效坐标时会输出
+      // GEO 与 X-APPLE-STRUCTURED-LOCATION；当前校历无坐标数据源（恒 null），
+      // 因此 ICS 不得输出 GEO:null;null 或 X-APPLE 行。
       expect(payload.icsContent, isNot(contains('GEO:null')));
       expect(
         payload.icsContent,

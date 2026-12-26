@@ -634,7 +634,8 @@ import WidgetKit
       month: month,
       day: day,
       hour: hour,
-      minute: minute
+      minute: minute,
+      second: intValue(payload["second"]) ?? 0
     ))
   }
 

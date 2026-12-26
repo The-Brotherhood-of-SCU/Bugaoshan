@@ -6,6 +6,7 @@ import 'package:bugaoshan/models/student_type.dart';
 import 'package:bugaoshan/utils/constants.dart';
 import 'package:bugaoshan/pages/campus/academic_calendar/academic_calendar_page.dart';
 import 'package:bugaoshan/pages/campus/balance_query/balance_query_page.dart';
+import 'package:bugaoshan/pages/campus/ccfddl/ccfddl_page.dart';
 import 'package:bugaoshan/pages/campus/ccyl/ccyl_page.dart';
 import 'package:bugaoshan/pages/campus/class_schedule_inquiry/class_schedule_inquiry_page.dart';
 import 'package:bugaoshan/pages/campus/classroom/classroom_page.dart';
@@ -229,6 +230,16 @@ final campusItemExamPlan = CampusItemConfig(
   audience: StudentType.undergraduate,
 );
 
+final campusItemCcfddl = CampusItemConfig(
+  id: dockIdCcfddl,
+  icon: Icons.event_note_outlined,
+  selectedIcon: Icons.event_note,
+  dockLabel: (l10n) => l10n.dockLabelCcfddl,
+  dockFullLabel: (l10n) => l10n.ccfddlTitle,
+  desc: (l10n) => l10n.ccfddlDesc,
+  page: () => const CcfddlPage(),
+);
+
 /// 望江校区研究生活动室预约（只读查询 + 跳官方页面提交）。
 ///
 /// 入口按需求只对研究生开放（`audience: StudentType.graduate`）。
@@ -340,6 +351,7 @@ final campusSections = [
       campusItemGraduateTrainPlan,
       campusItemFitnessTest,
       campusItemExamPlan,
+      campusItemCcfddl,
     ],
   ),
   CampusSection(

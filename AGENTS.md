@@ -124,6 +124,7 @@ Follow [Conventional Commits](https://www.conventionalcommits.org/): `feat:`, `f
 │   │   ├── zhhq/
 │   │   └── zhjw/
 │   ├── services/               # Client-side general services (database, update, reminder, etc.)
+│   ├── third_party/            # 第三方数据源集成（如 ccfddl/：模型 + 拉取/解析服务）
 │   ├── utils/                  # Constants, helpers
 │   └── widgets/                # Shared UI components
 ├── test/                       # Unit + widget tests
@@ -223,6 +224,7 @@ Key invariants (do not break when adding a subsystem): `ScuAuth` is the sole roo
 - **`WidgetUpdateService`** — Android + iOS/macOS home-screen widget data sync via MethodChannel `bugaoshan/update` (Android) and App Group (iOS/macOS, `syncWidgetShowTomorrow`). Has its own debounce + in-flight coalescing logic (covered by `test/widget_update_service_test.dart`).
 - **`DownloadNotificationService`** (`lib/services/download_notification_service.dart`) — Android 下载进度通知栏（进度条 + 取消按钮，MethodChannel `bugaoshan/update` + EventChannel `bugaoshan/download_cancel`，仅 Android，其他平台静默 no-op）；由 `UpdateProvider` 使用。
 - **`AcademicCalendarService`** (`lib/scu_backend/calendar/academic_calendar_service.dart`) — academic calendar data with mirror fetch + SharedPreferences cache.
+- **`CcfddlService`** (`lib/third_party/ccfddl/ccfddl_service.dart`) — 第三方 CCFDDL 学术会议数据：GitHub / 官方站点双源拉取、文件缓存与 Isolate 解析、状态/录用率校验、日历导出。
 - **`DynamicIconService`** (`lib/services/dynamic_icon_service.dart`) — runtime app icon switching via MethodChannel `bugaoshan/dynamic_icon` (Android native).
 - **`BackgroundCacheService`** — precaches the user's background image post-frame.
 - **`ExitService`** — unified exit (windowManager.destroy on desktop, exit(0) on mobile).

@@ -107,6 +107,7 @@ void main() {
         final ids = sectionItemIds(sections);
         for (final id in [
           dockIdCcyl,
+          dockIdCcfddl,
           dockIdFitnessTest,
           dockIdNetworkDevice,
           dockIdBalanceQuery,

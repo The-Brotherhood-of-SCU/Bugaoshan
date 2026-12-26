@@ -35,6 +35,10 @@ import 'package:bugaoshan/utils/constants.dart';
     selected: 'books.vertical.fill',
   ),
   dockIdExamPlan => (normal: 'doc.text', selected: 'doc.text.fill'),
+  dockIdCcfddl => (
+    normal: 'calendar.badge.clock',
+    selected: 'calendar.badge.clock',
+  ),
   dockIdZysc => (normal: 'heart', selected: 'heart.fill'),
   dockIdLeave => (normal: 'checklist', selected: 'checklist'),
   dockIdReservation => (
