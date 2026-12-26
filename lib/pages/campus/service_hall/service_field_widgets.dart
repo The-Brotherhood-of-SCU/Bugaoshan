@@ -1,7 +1,6 @@
 /// 办事大厅通用表单的字段组件。
 ///
-/// 每个组件对应一种 [ServiceFieldType]，统一用 [CardWithTitle] 卡片外观
-/// （与办事大厅各页面一致），通过回调向页面汇报值变化。
+/// 每个字段使用独立的 [CardSection] 展示标题和内容，由表单页按类型分组。
 /// 必填字段标题带红色 `*`（由 `isRequired` 参数驱动，来自服务端 auth）。
 library;
 
@@ -38,32 +37,6 @@ IconData iconForServiceFieldType(ServiceFieldType type) {
   };
 }
 
-/// 字段卡片外壳：标题 + 必填标记 + 内容。
-class ServiceFieldCard extends StatelessWidget {
-  final String label;
-  final bool isRequired;
-  final IconData icon;
-  final Widget child;
-
-  const ServiceFieldCard({
-    super.key,
-    required this.label,
-    required this.isRequired,
-    required this.icon,
-    required this.child,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return CardWithTitle(
-      title: label,
-      icon: Icon(icon),
-      requiredMark: isRequired,
-      child: child,
-    );
-  }
-}
-
 /// 单选字段（Radio）。
 class ServiceRadioField extends StatelessWidget {
   final ServiceFormPlugin plugin;
@@ -81,10 +54,10 @@ class ServiceRadioField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ServiceFieldCard(
-      label: plugin.label,
-      isRequired: isRequired,
-      icon: iconForServiceFieldType(plugin.type),
+    return CardSection(
+      title: plugin.label,
+      requiredMark: isRequired,
+      icon: Icon(iconForServiceFieldType(plugin.type)),
       child: RadioGroup<String>(
         groupValue: value,
         onChanged: (v) {
@@ -125,10 +98,10 @@ class ServiceSelectField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ServiceFieldCard(
-      label: plugin.label,
-      isRequired: isRequired,
-      icon: iconForServiceFieldType(plugin.type),
+    return CardSection(
+      title: plugin.label,
+      requiredMark: isRequired,
+      icon: Icon(iconForServiceFieldType(plugin.type)),
       child: DropdownButtonFormField<String>(
         isExpanded: true,
         initialValue: plugin.options.any((o) => o.value == value)
@@ -168,10 +141,10 @@ class ServiceCheckboxField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ServiceFieldCard(
-      label: plugin.label,
-      isRequired: isRequired,
-      icon: iconForServiceFieldType(plugin.type),
+    return CardSection(
+      title: plugin.label,
+      requiredMark: isRequired,
+      icon: Icon(iconForServiceFieldType(plugin.type)),
       child: Column(
         children: [
           for (final opt in plugin.options)
@@ -220,10 +193,10 @@ class ServiceCalendarField extends StatelessWidget {
     final first = plugin.firstDate ?? DateTime(1900);
     final last = plugin.lastDate ?? DateTime(2100, 12, 31);
     final initial = value ?? now;
-    return ServiceFieldCard(
-      label: plugin.label,
-      isRequired: isRequired,
-      icon: iconForServiceFieldType(plugin.type),
+    return CardSection(
+      title: plugin.label,
+      requiredMark: isRequired,
+      icon: Icon(iconForServiceFieldType(plugin.type)),
       child: ListTile(
         leading: const Icon(Icons.event_outlined),
         title: Text(
@@ -312,10 +285,10 @@ class _ServiceInputFieldState extends State<ServiceInputField> {
 
   @override
   Widget build(BuildContext context) {
-    return ServiceFieldCard(
-      label: widget.plugin.label,
-      isRequired: widget.isRequired,
-      icon: iconForServiceFieldType(widget.plugin.type),
+    return CardSection(
+      title: widget.plugin.label,
+      requiredMark: widget.isRequired,
+      icon: Icon(iconForServiceFieldType(widget.plugin.type)),
       child: TextField(
         controller: _controller,
         maxLength: widget.plugin.maxLength > 0 ? widget.plugin.maxLength : null,
@@ -371,10 +344,10 @@ class _ServiceMultiInputFieldState extends State<ServiceMultiInputField> {
 
   @override
   Widget build(BuildContext context) {
-    return ServiceFieldCard(
-      label: widget.plugin.label,
-      isRequired: widget.isRequired,
-      icon: iconForServiceFieldType(widget.plugin.type),
+    return CardSection(
+      title: widget.plugin.label,
+      requiredMark: widget.isRequired,
+      icon: Icon(iconForServiceFieldType(widget.plugin.type)),
       child: TextField(
         controller: _controller,
         maxLines: 3,
@@ -410,10 +383,10 @@ class ServiceRegionField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ServiceFieldCard(
-      label: plugin.label,
-      isRequired: isRequired,
-      icon: iconForServiceFieldType(plugin.type),
+    return CardSection(
+      title: plugin.label,
+      requiredMark: isRequired,
+      icon: Icon(iconForServiceFieldType(plugin.type)),
       child: ServiceRegionPicker(
         provinces: provinces,
         depth: plugin.regionDepth,

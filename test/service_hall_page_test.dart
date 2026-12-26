@@ -6,6 +6,7 @@ import 'package:bugaoshan/scu_backend/core/scu_exceptions.dart';
 import 'package:bugaoshan/scu_backend/service_hall/service_api_service.dart';
 import 'package:bugaoshan/scu_backend/service_hall/service_form_models.dart';
 import 'package:bugaoshan/scu_backend/service_hall/service_plugin_models.dart';
+import 'package:bugaoshan/widgets/common/styled_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -112,6 +113,20 @@ class _Api implements ServiceApiService {
         },
       });
     }
+    if (appId == '503') {
+      return ServiceFormDefinition(
+        currform: [81],
+        auth: {
+          'Radio_1': 'writable',
+          'Input_2': 'require',
+          'Input_3': 'writable',
+          'Calendar_4': 'writable',
+          'Input_5': 'writable',
+          'ShowHide_6': 'writable',
+        },
+        data: {},
+      );
+    }
     if (appId == '447') {
       return ServiceFormDefinition(
         currform: [1514],
@@ -143,6 +158,49 @@ class _Api implements ServiceApiService {
     String starterDepartId = '',
   }) async {
     requests.add('plugins $formId $bpmnId $starterDepartId');
+    if (formId == '81') {
+      return {
+        'id': formId,
+        'plugins': {
+          'Radio_1': {
+            'description': '填写日期',
+            'sort': 1,
+            'attr': {
+              'data': {
+                'options': [
+                  {'value': '1', 'name': '显示日期'},
+                  {'value': '2', 'name': '隐藏日期'},
+                ],
+              },
+            },
+          },
+          'Input_2': {'description': '甲项', 'sort': 2},
+          'Input_3': {'description': '乙项', 'sort': 3},
+          'Calendar_4': {'description': '日期', 'sort': 4},
+          'Input_5': {'description': '丙项', 'sort': 5},
+          'ShowHide_6': {
+            'attr': {
+              'data': {
+                'conditions': [
+                  {'expression': 'true'},
+                  {'expression': '{p_Radio_1}==1'},
+                ],
+                'controls': [
+                  for (var i = 0; i < 2; i++)
+                    {
+                      'conkey': i,
+                      'setInfo': {
+                        'isShow': i,
+                        'plugins': ['Calendar_4'],
+                      },
+                    },
+                ],
+              },
+            },
+          },
+        },
+      };
+    }
     if (formId == '1514') {
       return {
         'id': formId,
@@ -272,12 +330,57 @@ void main() {
     expect(api.submitted!['1514']['Region_105']['address'], '四川省/成都市');
   });
 
+  testWidgets('相邻同类字段共享面板，日期联动拆分与合并保留独立值和必填标记', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 1100);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    api.forms = {'503': '信息登记'};
+    final l = await openHall(tester);
+    await tester.tap(find.text('信息登记'));
+    await tester.pumpAndSettle();
+
+    final fields = find.byType(TextField);
+    Element paneOf(int index) => tester.element(
+      find.ancestor(of: fields.at(index), matching: find.byType(StyledCard)),
+    );
+    expect(fields, findsNWidgets(3));
+    expect(paneOf(0), same(paneOf(1)));
+    expect(paneOf(0), same(paneOf(2)));
+    expect(find.byType(StyledCard), findsNWidgets(2));
+    expect(
+      tester
+          .widgetList<CardSection>(find.byType(CardSection))
+          .map((s) => (s.title, s.requiredMark)),
+      [('填写日期', false), ('甲项', true), ('乙项', false), ('丙项', false)],
+    );
+    for (var i = 0; i < 3; i++) {
+      await tester.enterText(fields.at(i), '值$i');
+    }
+    await tester.tap(find.text('显示日期'));
+    await tester.pumpAndSettle();
+    expect(find.byType(StyledCard), findsNWidgets(4));
+    expect(paneOf(0), same(paneOf(1)));
+    expect(paneOf(0), isNot(same(paneOf(2))));
+    expect(find.text('值2'), findsOneWidget);
+    await tester.tap(find.text('隐藏日期'));
+    await tester.pumpAndSettle();
+    expect(paneOf(0), same(paneOf(2)));
+    expect(find.text('值2'), findsOneWidget);
+    await tester.tap(find.text(l.leaveSubmit));
+    await tester.pumpAndSettle();
+    expect(api.submitted!['81'], containsPair('Input_2', '值0'));
+    expect(api.submitted!['81'], containsPair('Input_3', '值1'));
+    expect(api.submitted!['81'], containsPair('Input_5', '值2'));
+  });
+
   testWidgets('多张活动表共享字段键时预填与模拟提交按表单编号隔离', (tester) async {
     api.forms = {'502': '多表事项'};
     final l = await openHall(tester);
     await tester.tap(find.text('多表事项'));
     await tester.pumpAndSettle();
     expect(find.byType(TextField), findsNWidgets(2));
+    expect(find.byType(StyledCard), findsNWidgets(2));
     expect(find.text('甲'), findsOneWidget);
     expect(find.text('乙'), findsOneWidget);
     await tester.enterText(find.byType(TextField).last, '新值');

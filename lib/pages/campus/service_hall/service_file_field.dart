@@ -60,10 +60,10 @@ class ServiceFileField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ServiceFieldCard(
-      label: plugin.label,
-      isRequired: isRequired,
-      icon: iconForServiceFieldType(plugin.type),
+    return CardSection(
+      title: plugin.label,
+      requiredMark: isRequired,
+      icon: Icon(iconForServiceFieldType(plugin.type)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

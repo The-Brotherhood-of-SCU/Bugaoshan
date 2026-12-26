@@ -76,6 +76,44 @@ class _ServiceInfoCard extends StatelessWidget {
   }
 }
 
+/// 按当前显示顺序分组，隐藏字段不占位置。每张表单单独调用。
+Iterable<List<ServiceFormPlugin>> _fieldGroups(
+  Iterable<ServiceFormPlugin> fields,
+) sync* {
+  var group = <ServiceFormPlugin>[];
+  for (final field in fields) {
+    if (group.isNotEmpty && group.last.type != field.type) {
+      yield group;
+      group = [];
+    }
+    group.add(field);
+  }
+  if (group.isNotEmpty) yield group;
+}
+
+class _ServiceFieldPane extends StatelessWidget {
+  const _ServiceFieldPane({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return StyledCard(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (index, field) in children.indexed) ...[
+            if (index > 0) const Divider(height: 28),
+            field,
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 /// 不完整的表单也展示可见字段和选项。保持只读，避免在无法提交的页面重复填写。
 class _ServiceFormPreview extends StatelessWidget {
   const _ServiceFormPreview({required this.controller});
@@ -106,15 +144,25 @@ class _ServiceFormPreview extends StatelessWidget {
             title: Text(controller.labelOfKey(key)),
             subtitle: Text(l10n.serviceFormUnsupportedField),
           ),
-        for (final field in fields)
-          ListTile(
-            leading: Icon(iconForServiceFieldType(field.type)),
-            title: Text(controller.labelOf(field)),
-            subtitle: field.options.isNotEmpty
-                ? Text(field.options.map((option) => option.label).join(' / '))
-                : field.hint == null
-                ? null
-                : Text(field.hint!),
+        for (final group in _fieldGroups(fields))
+          _ServiceFieldPane(
+            children: [
+              for (final field in group)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(iconForServiceFieldType(field.type)),
+                  title: Text(controller.labelOf(field)),
+                  subtitle: field.options.isNotEmpty
+                      ? Text(
+                          field.options
+                              .map((option) => option.label)
+                              .join(' / '),
+                        )
+                      : field.hint == null
+                      ? null
+                      : Text(field.hint!),
+                ),
+            ],
           ),
       ],
     );

@@ -47,10 +47,10 @@ class _ServiceCountryFieldState extends State<_ServiceCountryField> {
   }
 
   @override
-  Widget build(BuildContext context) => ServiceFieldCard(
-    label: widget.plugin.label,
-    icon: Icons.public,
-    isRequired: widget.isRequired,
+  Widget build(BuildContext context) => CardSection(
+    title: widget.plugin.label,
+    icon: const Icon(Icons.public),
+    requiredMark: widget.isRequired,
     child: ListTile(
       contentPadding: EdgeInsets.zero,
       title: Text(

@@ -255,20 +255,22 @@ class _ServiceFormEditorState extends State<_ServiceFormEditor> {
               ),
             _ServiceInfoCard(controller: controller),
             const SizedBox(height: 12),
-            for (final p in controller.displayPlugins) ...[
-              if (controller.isFieldVisible(p)) ...[
-                _ServiceFormField(
-                  key: ValueKey(
-                    '${controller.schema.formId}:${p.key}#$_resetCounter',
-                  ),
-                  plugin: p,
-                  controller: controller,
-                  regions: _regions,
-                  onChanged: (value) => _change(controller, p.key, value),
-                ),
-                const SizedBox(height: 12),
-              ],
-            ],
+            for (final group in _fieldGroups(
+              controller.displayPlugins.where(controller.isFieldVisible),
+            ))
+              _ServiceFieldPane(
+                key: ValueKey((controller.schema.formId, group.first.key)),
+                children: [
+                  for (final p in group)
+                    _ServiceFormField(
+                      key: ValueKey((p.key, _resetCounter)),
+                      plugin: p,
+                      controller: controller,
+                      regions: _regions,
+                      onChanged: (value) => _change(controller, p.key, value),
+                    ),
+                ],
+              ),
           ],
           const SizedBox(height: 12),
           FilledButton.icon(
