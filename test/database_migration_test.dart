@@ -171,15 +171,18 @@ void main() {
     expect(logger.entries, isEmpty);
   });
 
-  test('v3 databases migrate cleanly to v4 and create balance_recharges', () async {
-    await _createDatabaseFixture(path, version: 3);
+  test(
+    'v3 databases migrate cleanly to v4 and create balance_recharges',
+    () async {
+      await _createDatabaseFixture(path, version: 3);
 
-    final db = await DatabaseService().openDatabaseAtPath(path);
-    database = db;
-    expect(await db.getVersion(), 4);
-    expect(await db.query('balance_recharges'), isEmpty);
-    expect(logger.entries, isEmpty);
-  });
+      final db = await DatabaseService().openDatabaseAtPath(path);
+      database = db;
+      expect(await db.getVersion(), 4);
+      expect(await db.query('balance_recharges'), isEmpty);
+      expect(logger.entries, isEmpty);
+    },
+  );
 
   test('current versions trust the marker and leave schema untouched', () async {
     final course = await _createDatabaseFixture(

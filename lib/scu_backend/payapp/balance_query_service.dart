@@ -335,9 +335,7 @@ class OrderPage {
       pages: safeInt(json['pages']),
       rows: rawRows
           .whereType<Map>()
-          .map(
-            (e) => RechargeOrderItem.fromJson(Map<String, dynamic>.from(e)),
-          )
+          .map((e) => RechargeOrderItem.fromJson(Map<String, dynamic>.from(e)))
           .toList(growable: false),
     );
   }
