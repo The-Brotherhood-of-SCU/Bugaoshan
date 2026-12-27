@@ -5,11 +5,12 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:bugaoshan/models/balance_recharge.dart';
 import 'package:bugaoshan/models/balance_record.dart';
+import 'package:bugaoshan/models/balance_room_share.dart';
 import 'package:bugaoshan/providers/app_config_provider.dart';
 import 'package:bugaoshan/scu_backend/payapp/balance_query_service.dart';
 import 'package:bugaoshan/scu_backend/payapp/payapp_api_service.dart';
 import 'package:bugaoshan/scu_backend/payapp/payapp_auth.dart';
-import 'package:bugaoshan/services/balance/balance_room_share_codec.dart';
+import 'package:bugaoshan/services/balance/balance_room_share_service.dart';
 import 'package:bugaoshan/services/balance/balance_trend_calculator.dart';
 import 'package:bugaoshan/services/database_service.dart';
 import 'package:bugaoshan/utils/app_log.dart';
@@ -47,6 +48,7 @@ class BalanceQueryProvider extends ChangeNotifier {
   final SharedPreferences _prefs;
   final PayAppApiService _payappApi;
   final DatabaseService _db;
+  final BalanceRoomShareService _roomShareService;
   final PayAppAuth _payAppAuth;
   final AppConfigProvider _appConfig;
   final DateTime Function() _now;
@@ -65,6 +67,7 @@ class BalanceQueryProvider extends ChangeNotifier {
     this._prefs,
     this._payappApi,
     this._db,
+    this._roomShareService,
     this._payAppAuth,
     this._appConfig, {
     DateTime Function()? now,
@@ -448,6 +451,9 @@ class BalanceQueryProvider extends ChangeNotifier {
     return future;
   }
 
+  DateTime get _historyStart =>
+      _now().toUtc().subtract(_balanceHistoryRetention);
+
   /// 读取当前房间和日期范围对应的趋势快照。
   BalanceTrendState trendStateFor({
     required int balanceType,
@@ -504,7 +510,7 @@ class BalanceQueryProvider extends ChangeNotifier {
       entry.trend = const TrendResult.empty();
     }
 
-    final from = since ?? _now().toUtc().subtract(_balanceHistoryRetention);
+    final from = since ?? _historyStart;
     Future<void> load() async {
       try {
         if (sync != null) await sync;
@@ -547,8 +553,7 @@ class BalanceQueryProvider extends ChangeNotifier {
     return request;
   }
 
-  /// 导出当前房间同步数据（默认明文 JSON，[compress] 为 true 时 Gzip 压缩；
-  /// 含原始订单号去重，不含学号姓名）。
+  /// 导出当前房间的共享快照，默认范围与趋势历史一致。
   Future<String> exportRoomShareJson(
     int balanceType, {
     DateTime? since,
@@ -556,35 +561,15 @@ class BalanceQueryProvider extends ChangeNotifier {
   }) async {
     final binding = currentBinding;
     if (binding == null) throw BalanceQueryException('未绑定房间');
-    final roomKey = _roomKeyFor(binding);
-    final from = since ?? _now().toUtc().subtract(_balanceHistoryRetention);
-    final records = await _db.getBalanceRecords(
-      roomKey: roomKey,
+    return _roomShareService.exportData(
+      roomKey: _roomKeyFor(binding),
       balanceType: balanceType,
-      since: from,
+      since: since ?? _historyStart,
+      compress: compress,
     );
-    final recharges = await _db.getBalanceRecharges(
-      roomKey: roomKey,
-      balanceType: balanceType,
-      since: from,
-      onlyCredited: true,
-    );
-    return compress
-        ? BalanceRoomShareCodec.encodeGzip(
-            roomKey: roomKey,
-            balanceType: balanceType,
-            records: records,
-            recharges: recharges,
-          )
-        : BalanceRoomShareCodec.encodeJson(
-            roomKey: roomKey,
-            balanceType: balanceType,
-            records: records,
-            recharges: recharges,
-          );
   }
 
-  /// 导入舍友分享的 JSON / Gzip 数据，按原始 `orderNo` 与采样时间戳幂等去重。
+  /// 导入成功且有新增数据时，仅刷新对应房间和电费类型的趋势。
   Future<BalanceRoomImportResult> importRoomShareJson({
     required int balanceType,
     required String rawJson,
@@ -592,36 +577,16 @@ class BalanceQueryProvider extends ChangeNotifier {
     final binding = currentBinding;
     if (binding == null) throw BalanceQueryException('未绑定房间');
     final roomKey = _roomKeyFor(binding);
-    final BalanceRoomSharePayload payload;
-    try {
-      payload = BalanceRoomShareCodec.decode(rawJson, localRoomKey: roomKey);
-    } on FormatException catch (e) {
-      throw BalanceQueryException(e.message);
-    }
-    if (payload.roomKey != roomKey || payload.balanceType != balanceType) {
-      throw BalanceQueryException('导入数据的房间或电费类型与当前页面不一致');
-    }
-
-    final existing = await _db.getBalanceRecharges(
+    final result = await _roomShareService.importData(
       roomKey: roomKey,
       balanceType: balanceType,
+      rawJson: rawJson,
     );
-    final knownOrderNos = {for (final r in existing) r.orderNo};
-
-    final toInsert = <BalanceRecharge>[
-      for (final incoming in payload.recharges)
-        if (knownOrderNos.add(incoming.orderNo)) incoming,
-    ];
-    final addedRecords = await _db.insertBalanceRecordsDedup(payload.records);
-    await _db.upsertBalanceRecharges(toInsert);
-    if (addedRecords > 0 || toInsert.isNotEmpty) {
+    if (result.hasChanges) {
       _invalidateTrendCache(roomKey, balanceType);
       notifyListeners();
     }
-    return BalanceRoomImportResult(
-      addedRecords: addedRecords,
-      addedRecharges: toInsert.length,
-    );
+    return result;
   }
 
   void _invalidateTrendCache(String roomKey, int balanceType) {

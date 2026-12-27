@@ -3,7 +3,10 @@ import 'dart:io';
 
 import 'package:bugaoshan/models/balance_recharge.dart';
 import 'package:bugaoshan/models/balance_record.dart';
+import 'package:bugaoshan/models/balance_room_share.dart';
 import 'package:bugaoshan/utils/json_utils.dart';
+
+export 'package:bugaoshan/models/balance_room_share.dart';
 
 /// 寝室电费快照 JSON / Gzip 编解码器（保留原始 `orderNo` 幂等去重，不含学号姓名）。
 class BalanceRoomShareCodec {
@@ -146,28 +149,4 @@ class BalanceRoomShareCodec {
       recharges: List.unmodifiable(recharges),
     );
   }
-}
-
-class BalanceRoomSharePayload {
-  final String roomKey;
-  final int balanceType;
-  final List<BalanceRecord> records;
-  final List<BalanceRecharge> recharges;
-
-  const BalanceRoomSharePayload({
-    required this.roomKey,
-    required this.balanceType,
-    required this.records,
-    required this.recharges,
-  });
-}
-
-class BalanceRoomImportResult {
-  final int addedRecords;
-  final int addedRecharges;
-
-  const BalanceRoomImportResult({
-    required this.addedRecords,
-    required this.addedRecharges,
-  });
 }

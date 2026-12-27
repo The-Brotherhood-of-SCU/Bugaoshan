@@ -159,6 +159,43 @@ void _registerOrderSyncTests() {
       expect(stored.map((r) => r.orderNo), ['new']);
     });
 
+    test('仅有新增数据时才通知界面并使对应电费类型的缓存失效', () async {
+      final data = jsonEncode({
+        'v': 1,
+        'roomKey': room,
+        'balanceType': type,
+        'recharges': [
+          ['shared', start.millisecondsSinceEpoch, 10],
+        ],
+      });
+      Future<void> load(int balanceType) =>
+          provider.ensureTrend(balanceType: balanceType, syncOrders: false);
+      Future<BalanceRoomImportResult> importData(String raw) =>
+          provider.importRoomShareJson(balanceType: type, rawJson: raw);
+      await load(type);
+      await load(kBalanceTypeAc);
+      var notifications = 0;
+      provider.addListener(() => notifications++);
+
+      await expectLater(importData('['), throwsA(isA<BalanceQueryException>()));
+      expect(notifications, 0);
+      expect(provider.trendStateFor(balanceType: type).hasValue, isTrue);
+
+      await importData(data);
+      expect(notifications, 1);
+      expect(provider.trendStateFor(balanceType: type).hasValue, isFalse);
+      expect(
+        provider.trendStateFor(balanceType: kBalanceTypeAc).hasValue,
+        isTrue,
+      );
+
+      await load(type);
+      notifications = 0;
+      await importData(data);
+      expect(notifications, 0);
+      expect(provider.trendStateFor(balanceType: type).hasValue, isTrue);
+    });
+
     test('仅导入了第一页，首次同步和强制刷新仍能找回后续订单', () async {
       final order = page('A1').rows.single;
       await provider.importRoomShareJson(

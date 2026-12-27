@@ -9,6 +9,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:bugaoshan/l10n/app_localizations.dart';
 import 'package:bugaoshan/models/balance_recharge.dart';
 import 'package:bugaoshan/models/balance_record.dart';
+import 'package:bugaoshan/models/balance_room_share.dart';
 import 'package:bugaoshan/pages/campus/balance_query/balance_trend_page.dart';
 import 'package:bugaoshan/pages/campus/balance_query/widgets/balance_list.dart';
 import 'package:bugaoshan/providers/app_config_provider.dart';
@@ -18,7 +19,7 @@ import 'package:bugaoshan/scu_backend/payapp/payapp_api_service.dart';
 import 'package:bugaoshan/scu_backend/payapp/payapp_auth.dart';
 import 'package:bugaoshan/scu_backend/core/scu_auth.dart';
 import 'package:bugaoshan/scu_backend/wfw/wfw_auth.dart';
-import 'package:bugaoshan/services/balance/balance_room_share_codec.dart';
+import 'package:bugaoshan/services/balance/balance_room_share_service.dart';
 import 'package:bugaoshan/services/database_service.dart';
 import 'package:bugaoshan/utils/app_logger.dart';
 import 'package:bugaoshan/utils/storage_keys.dart';
@@ -479,6 +480,7 @@ Future<_ProviderHarness> _createProvider({
     prefs,
     fakeApi ?? _FakePayAppApiService(),
     dbService,
+    BalanceRoomShareService(dbService),
     payAppAuth,
     appConfig,
     now: now,

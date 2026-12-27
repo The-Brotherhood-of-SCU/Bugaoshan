@@ -10,6 +10,7 @@ import 'package:bugaoshan/utils/app_log.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:bugaoshan/models/balance_recharge.dart';
 import 'package:bugaoshan/models/balance_record.dart';
+import 'package:bugaoshan/models/balance_room_share.dart';
 import 'package:bugaoshan/models/course.dart';
 
 const String _keyCurrentScheduleId = 'currentScheduleId';
@@ -536,33 +537,50 @@ class DatabaseService {
     );
   }
 
-  /// 批量合并导入的余额采样点（按 room_key + balance_type + timestamp 去重）。
-  ///
-  /// 返回实际新增的条数。
-  Future<int> insertBalanceRecordsDedup(List<BalanceRecord> records) async {
-    if (records.isEmpty) return 0;
-    var inserted = 0;
-    await _db.transaction((txn) async {
-      for (final record in records) {
-        final existing = await txn.query(
+  /// 共享导入仅补缺失数据。查重和两张表的写入共用事务，
+  /// 避免并发导入重复计数，或订单写入失败时只留下采样点。
+  Future<BalanceRoomImportResult> mergeBalanceRoomShare(
+    BalanceRoomSharePayload payload,
+  ) {
+    return _db.transaction((txn) async {
+      final batch = txn.batch();
+      var addedRecords = 0;
+      var addedRecharges = 0;
+      if (payload.records.isNotEmpty) {
+        final rows = await txn.query(
           'balance_records',
-          columns: ['id'],
-          where: 'room_key = ? AND balance_type = ? AND timestamp = ?',
-          whereArgs: [
-            record.roomKey,
-            record.balanceType,
-            record.timestamp.millisecondsSinceEpoch,
-          ],
-          limit: 1,
+          columns: ['timestamp'],
+          where: 'room_key = ? AND balance_type = ?',
+          whereArgs: [payload.roomKey, payload.balanceType],
         );
-        if (existing.isEmpty) {
-          final row = record.toRow()..remove('id');
-          await txn.insert('balance_records', row);
-          inserted++;
+        final timestamps = {for (final row in rows) row['timestamp'] as int};
+        for (final record in payload.records) {
+          if (!timestamps.add(record.timestamp.millisecondsSinceEpoch)) {
+            continue;
+          }
+          batch.insert('balance_records', record.toRow()..remove('id'));
+          addedRecords++;
         }
       }
+      if (payload.recharges.isNotEmpty) {
+        // order_no 是全表主键，不能用导入的快照覆盖缴费平台同步的订单。
+        final rows = await txn.query(
+          'balance_recharges',
+          columns: ['order_no'],
+        );
+        final orderNos = {for (final row in rows) row['order_no'] as String};
+        for (final recharge in payload.recharges) {
+          if (!orderNos.add(recharge.orderNo)) continue;
+          batch.insert('balance_recharges', recharge.toRow());
+          addedRecharges++;
+        }
+      }
+      if (batch.length > 0) await batch.commit(noResult: true);
+      return BalanceRoomImportResult(
+        addedRecords: addedRecords,
+        addedRecharges: addedRecharges,
+      );
     });
-    return inserted;
   }
 
   // ==================== Balance Recharges ====================
