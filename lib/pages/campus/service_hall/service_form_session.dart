@@ -6,10 +6,10 @@ import 'package:flutter/services.dart' show rootBundle;
 
 import 'package:bugaoshan/scu_backend/core/scu_exceptions.dart';
 import 'package:bugaoshan/scu_backend/service_hall/service_api_service.dart';
-import 'package:bugaoshan/scu_backend/service_hall/service_form_controller.dart';
-import 'package:bugaoshan/scu_backend/service_hall/service_form_scheduler.dart';
-import 'package:bugaoshan/scu_backend/service_hall/service_plugin_models.dart';
-import 'package:bugaoshan/scu_backend/service_hall/service_region.dart';
+import 'package:bugaoshan/scu_backend/service_hall/form/engine/service_form_controller.dart';
+import 'package:bugaoshan/scu_backend/service_hall/form/engine/service_form_scheduler.dart';
+import 'package:bugaoshan/scu_backend/service_hall/form/models/service_plugin_models.dart';
+import 'package:bugaoshan/scu_backend/service_hall/form/models/service_region.dart';
 import 'package:bugaoshan/utils/app_log.dart';
 
 sealed class ServiceSubmission {}
@@ -66,11 +66,14 @@ class ServiceFormSession extends ChangeNotifier {
   bool get prefilling => _prefilling;
   bool get pending => _schedulers.values.any((s) => s.pending);
   bool get failed => _schedulers.values.any((s) => s.failed);
-  bool get canSubmit => !_disposed && !submitting && !pending && !prefilling;
+  bool get _editable =>
+      !_disposed && forms.isNotEmpty && forms.every((form) => form.canEdit);
+  bool get canSubmit => _editable && !submitting && !pending && !prefilling;
   int _revision = 0;
   int get revision => _revision;
 
   void prefill() {
+    if (!_editable) return;
     for (final scheduler in _schedulers.values) {
       scheduler.prefill();
     }
@@ -83,11 +86,11 @@ class ServiceFormSession extends ChangeNotifier {
   }
 
   void change(ServiceFormController form, String key, Object? value) {
-    if (!submitting) _schedulers[form]!.change(key, value);
+    if (_editable && !submitting) _schedulers[form]!.change(key, value);
   }
 
   void retrySources() {
-    if (submitting) return;
+    if (!_editable || submitting) return;
     for (final scheduler in _schedulers.values) {
       scheduler.retry();
     }
@@ -126,6 +129,7 @@ class ServiceFormSession extends ChangeNotifier {
     if (!canSubmit) return ServiceSubmissionStatus.ignored;
     for (final form in forms) {
       final issue = form.validate();
+      if (!form.canEdit) return ServiceSubmissionStatus.ignored;
       if (issue != null) {
         return ServiceInvalidField(issue, form.labelOfKey(issue.fieldKey));
       }

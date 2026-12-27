@@ -71,6 +71,10 @@ dependencies:
   screen_retriever: ^0.2.0
   system_theme: ^3.2.0
   google_fonts: ^8.1.0
+  flutter_qjs_next:
+    git:
+      url: https://github.com/The-Brotherhood-of-SCU/flutter_qjs_next.git
+      ref: 949bea7c1d23b7417e0e3506421c59b8a2332ae7
   share_plus: ^13.1.0
   share_plus_ohos:
     git:

@@ -2,10 +2,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:bugaoshan/scu_backend/service_hall/service_form_models.dart';
-import 'package:bugaoshan/scu_backend/service_hall/service_plugin_models.dart';
-import 'package:bugaoshan/pages/campus/service_hall/service_form_controller.dart';
+import 'package:bugaoshan/scu_backend/service_hall/form/models/service_form_models.dart';
+import 'package:bugaoshan/scu_backend/service_hall/form/models/service_plugin_models.dart';
+import 'package:bugaoshan/scu_backend/service_hall/form/engine/service_form_controller.dart';
 import 'package:bugaoshan/widgets/common/service_region_picker.dart';
+
+import 'support/service_quickjs.dart';
 
 /// 用真实抓包（tool/capture_api.js + 被动捕获导出）端到端校准解析器：
 /// 真实 start-data + 真实 get-formv → schema → 模拟填写 → 组装提交体检查。
@@ -25,6 +27,11 @@ void main() {
   final file = File('test/fixtures/service_capture.json');
   if (!file.existsSync()) {
     test('capture fixture 不存在，跳过校准（见文件头注释）', () {}, skip: true);
+    return;
+  }
+
+  if (!quickJsEnabled) {
+    test('真实抓包端到端校准', () {}, skip: quickJsSkipReason);
     return;
   }
 
@@ -105,6 +112,7 @@ void main() {
       ]);
 
       final c = ServiceFormController(schema);
+      addTearDown(c.dispose);
       final detail = schema.pluginByKey('MultiInput_40')!;
       c.setValue('Radio_67', '6');
       expect(c.isFieldVisible(detail), isFalse);
@@ -164,6 +172,7 @@ void main() {
       expect(schema.isRequired('SelectV2_184'), isTrue);
 
       final c = ServiceFormController(schema);
+      addTearDown(c.dispose);
       // 日历预填（'2026-08-10T17:10:21+'）播种为 DateTime
       expect(c.values['Calendar_86'], isA<DateTime>());
 
@@ -226,6 +235,7 @@ void main() {
       expect(rule.secondKey, 'Calendar_61');
 
       final c = ServiceFormController(schema);
+      addTearDown(c.dispose);
       c.setValue('SelectV2_18', '4');
       c.setValue('Calendar_34', DateTime(2026, 7, 10));
       c.setValue('Calendar_61', DateTime(2026, 8, 30));
@@ -262,6 +272,7 @@ void main() {
       expect(schema.pluginByKey('SelectV2_44')!.options.length, 6);
 
       final c = ServiceFormController(schema);
+      addTearDown(c.dispose);
       final sv43 = schema.pluginByKey('SelectV2_43')!;
       final sv44 = schema.pluginByKey('SelectV2_44')!;
       final c15 = schema.pluginByKey('Calendar_15')!;

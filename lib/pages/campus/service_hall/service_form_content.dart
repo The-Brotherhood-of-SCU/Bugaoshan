@@ -124,7 +124,7 @@ class _ServiceFormPreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final schema = controller.schema;
-    final unsupported = schema.unsupportedKeys.toSet();
+    final unsupported = {...schema.unsupportedKeys, ?controller.failedRule};
     final fields = [
       for (final field in schema.editablePlugins)
         if (field.type != ServiceFieldType.user &&

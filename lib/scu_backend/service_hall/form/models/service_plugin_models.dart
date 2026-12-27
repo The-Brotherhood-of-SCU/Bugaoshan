@@ -15,7 +15,7 @@
 ///
 /// 实现按职责拆分：
 /// - `service_field_type.dart` — 字段类型枚举 + 类型推断/解析
-/// - `service_showhide_rule.dart` — ShowHide 规则 + 表达式求值
+/// - `service_showhide_rule.dart` — ShowHide 条件与动作
 /// - `service_form_schema.dart` — 组合字段权限、预填和插件
 /// - `service_field_constraints.dart` — 字段约束与原生渲染能力
 library;
@@ -23,25 +23,25 @@ library;
 import 'dart:convert';
 
 import 'package:bugaoshan/utils/json_values.dart';
-import 'package:bugaoshan/scu_backend/service_hall/service_field_type.dart';
-import 'package:bugaoshan/scu_backend/service_hall/service_form_fields.dart'
-    show ServiceFieldOption;
-import 'package:bugaoshan/scu_backend/service_hall/service_form_models.dart';
-import 'package:bugaoshan/scu_backend/service_hall/service_showhide_rule.dart';
 
-export 'package:bugaoshan/scu_backend/service_hall/service_field_type.dart'
+import '../../expression/service_expression.dart';
+import 'service_field_type.dart';
+import 'service_form_fields.dart' show ServiceFieldOption;
+import 'service_form_models.dart';
+import '../rules/service_showhide_rule.dart';
+
+export 'service_field_type.dart'
     show ServiceFieldType, serviceFieldTypeFromKey, resolveServiceFieldType;
-export 'package:bugaoshan/scu_backend/service_hall/service_showhide_rule.dart'
+export '../rules/service_showhide_rule.dart'
     show
         ServiceShowHideCondition,
         ServiceShowHideControl,
         ServiceShowHideRule,
-        evalServiceShowHideExpression,
         parseServiceDateTime;
 
-part 'service_field_constraints.dart';
+part '../rules/service_field_constraints.dart';
 part 'service_form_schema.dart';
-part 'service_source_graph.dart';
+part '../engine/service_source_graph.dart';
 
 /// DataSource 字段的取数配置（`POST /site/data-source/detail`）。
 ///
@@ -150,7 +150,7 @@ class ServiceFormPlugin {
   /// 服务端下发的字段标签（插件顶层 `description`，如 '离开校区'）。
   final String label;
 
-  /// 排序值（同一 form 内大致递增；350 个别字段异常由 per-app fieldOrder 修正）。
+  /// 服务端提供的字段顺序。
   final int sort;
 
   /// Radio/Select/SelectV2/Checkbox 的选项（`attr.data.options`，
@@ -172,8 +172,8 @@ class ServiceFormPlugin {
   /// Validate 插件的日期顺序校验（type == validate 且 rule 匹配时非空）。
   final ServiceDateOrderRule? dateOrderRule;
 
-  /// 普通 Validate.type=2 规则。解析失败时仅允许预览。
-  final ServicePredicate? validationPredicate;
+  /// Validate 表达式，包含旧表单未声明 type 的日期校验。
+  final ServiceExpression? validationPredicate;
 
   /// ShowHide 插件的显隐规则（type == showHide 且解析成功时非空）。
   final ServiceShowHideRule? showHideRule;
@@ -308,9 +308,8 @@ class ServiceFormPlugin {
       dateOrderRule: dateOrderRule,
       validationPredicate:
           type == ServiceFieldType.validate &&
-              dateOrderRule == null &&
-              safeInt(data['type']) == 2
-          ? compileServiceExpression(safeString(data['rule']))
+              (dateOrderRule != null || safeInt(data['type']) == 2)
+          ? ServiceExpression.parse(safeString(data['rule']))
           : null,
       showHideRule: showHideRule,
       raw: data,

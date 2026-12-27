@@ -1,6 +1,6 @@
 import 'package:bugaoshan/injection/injector.dart';
 import 'package:bugaoshan/pages/campus/service_hall/service_field_widgets.dart';
-import 'package:bugaoshan/scu_backend/service_hall/service_plugin_models.dart';
+import 'package:bugaoshan/scu_backend/service_hall/form/models/service_plugin_models.dart';
 import 'package:bugaoshan/widgets/common/service_region_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';

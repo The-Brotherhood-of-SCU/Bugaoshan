@@ -1,13 +1,15 @@
 import 'dart:convert';
 
 import 'package:bugaoshan/injection/injector.dart';
-import 'package:bugaoshan/pages/campus/service_hall/service_form_controller.dart';
+import 'package:bugaoshan/scu_backend/service_hall/form/engine/service_form_controller.dart';
 import 'package:bugaoshan/scu_backend/service_hall/service_api_service.dart';
-import 'package:bugaoshan/scu_backend/service_hall/service_form_models.dart';
-import 'package:bugaoshan/scu_backend/service_hall/service_plugin_models.dart';
+import 'package:bugaoshan/scu_backend/service_hall/form/models/service_form_models.dart';
+import 'package:bugaoshan/scu_backend/service_hall/form/models/service_plugin_models.dart';
 import 'package:bugaoshan/widgets/common/service_region_picker.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'support/service_quickjs.dart';
 
 Map<String, dynamic> _plugin(
   String type, [
@@ -33,23 +35,27 @@ ServiceFormController _controller(
   int form = 777,
   Map<String, String> auth = const {},
   Map<String, dynamic> data = const {},
-}) => ServiceFormController(
-  ServiceFormSchema.build(
-    appId: app,
-    formvD: {
-      'id': form,
-      'form_version_id': 1,
-      'plugins': jsonEncode({'plugins': plugins}),
-    },
-    startData: ServiceFormDefinition.fromJson({
-      'currform': [form],
-      'auth': {
-        '$form': {for (final k in plugins.keys) k: 'writable', ...auth},
+}) {
+  final c = ServiceFormController(
+    ServiceFormSchema.build(
+      appId: app,
+      formvD: {
+        'id': form,
+        'form_version_id': 1,
+        'plugins': jsonEncode({'plugins': plugins}),
       },
-      'data': {'$form': data},
-    }),
-  ),
-);
+      startData: ServiceFormDefinition.fromJson({
+        'currform': [form],
+        'auth': {
+          '$form': {for (final k in plugins.keys) k: 'writable', ...auth},
+        },
+        'data': {'$form': data},
+      }),
+    ),
+  );
+  addTearDown(c.dispose);
+  return c;
+}
 
 void main() {
   setUp(() async {
@@ -58,7 +64,7 @@ void main() {
   });
   tearDown(() async => getIt.reset());
 
-  test('447 真实字段形态：校历日期、国家和地区、其他原因、证明图片及两类预填', () {
+  testWithQuickJs('447 真实字段形态：校历日期、国家和地区、其他原因、证明图片及两类预填', () {
     final dates = {
       'datetype': 'date',
       'disableType': 'absolute',
@@ -218,7 +224,7 @@ void main() {
     ]);
   });
 
-  test('稀疏条件编号能同时命中多条控制指令，未授权插件不展示', () {
+  testWithQuickJs('稀疏条件编号能同时命中多条控制指令，未授权插件不展示', () {
     final c = _controller(
       {
         'Radio_1': _plugin('dRadio', {
@@ -302,7 +308,7 @@ void main() {
     ]);
   });
 
-  test('校验规则按元数据执行，未知必填组件和任意脚本不能走原生提交', () {
+  test('按元数据校验手机号，未知必填组件和任意脚本只能预览', () {
     final plugins = {
       'User_1': _plugin('dUser', {'ischange': '是'}),
       'Validate_2': _plugin('dValidate', {
@@ -311,17 +317,10 @@ void main() {
         'method': 4,
         'alert': '检查手机号',
       }),
-      'Validate_3': _plugin('dValidate', {
-        'type': 2,
-        'rule': "{p_User_1}.indexOf('000')!=-1",
-        'alert': '请核对',
-      }),
     };
     final c = _controller(plugins);
     c.setValue('User_1', '1');
     expect(c.validate()!.message, '检查手机号');
-    c.setValue('User_1', '10000000000');
-    expect(c.validate()!.message, '请核对');
     c.setValue('User_1', '12345678901');
     expect(c.validate(), isNull);
     expect(
@@ -343,7 +342,22 @@ void main() {
     );
   });
 
-  test('未知表达式即使处于短路分支也只能预览，带逻辑运算符的字面量照常识别', () {
+  testWithQuickJs('自定义校验命中时显示规则提示', () {
+    final c = _controller({
+      'User_1': _plugin('dUser', {'ischange': '是'}),
+      'Validate_3': _plugin('dValidate', {
+        'type': 2,
+        'rule': "{p_User_1}.indexOf('000')!=-1",
+        'alert': '请核对',
+      }),
+    });
+    c.setValue('User_1', '10000000000');
+    expect(c.validate()!.message, '请核对');
+    c.setValue('User_1', '12345678901');
+    expect(c.validate(), isNull);
+  });
+
+  test('未知表达式即使处于短路分支也只能预览', () {
     for (final expression in [
       'true || unsupported()',
       'false && unsupported()',
@@ -366,6 +380,9 @@ void main() {
       );
       expect(c.schema.supportsNativeForm, isFalse);
     }
+  });
+
+  testWithQuickJs('带逻辑运算符的字面量照常识别', () {
     expect(
       evalServiceShowHideExpression(
         "false || {p_Input_1}=='甲 || 乙 && 丙' && true",
@@ -379,7 +396,42 @@ void main() {
     );
   });
 
-  test('整批回填后按最终显隐清空，清空值继续影响下一条规则', () {
+  testWithQuickJs('动态表单由同一 JS 引擎处理数值联动、必填、校验和清空', () {
+    final c = _controller({
+      'Input_1': _plugin('dNumericInput'),
+      'Input_2': _plugin('dIntegerInput'),
+      'Input_3': _plugin('dInput'),
+      'ShowHide_4': _plugin('dShowHide', {
+        'conditions': [
+          {'expression': 'true'},
+          {'expression': '({p_Input_1}+{p_Input_2}) * 2 > 100'},
+        ],
+        'controls': [_action(0, 'Input_3', false), _action(1, 'Input_3', true)],
+      }),
+      'Validate_5': _plugin('dValidate', {
+        'type': 2,
+        'validateKey': 'Input_3',
+        'rule': '{p_Input_3}.length < 3',
+        'alert': '至少三个字',
+      }),
+    });
+    final details = c.schema.pluginByKey('Input_3')!;
+    expect(c.canEdit, isTrue);
+    c.setValues({'Input_1': '30', 'Input_2': '20'});
+    expect(c.isFieldVisible(details), isFalse);
+    c.setValue('Input_2', '21');
+    expect(c.isFieldVisible(details), isTrue);
+    expect(c.validate()?.kind, ServiceValidationKind.required);
+    c.setValue('Input_3', '原因');
+    expect(c.validate()?.message, '至少三个字');
+    c.setValue('Input_3', '完整原因');
+    expect(c.validate(), isNull);
+    c.setValue('Input_1', '2');
+    expect(c.values.containsKey('Input_3'), isFalse);
+    expect(c.validate(), isNull);
+  });
+
+  testWithQuickJs('整批回填后按最终显隐清空，清空值继续影响下一条规则', () {
     final c = _controller(
       {
         'Input_1': _plugin('dInput'),
@@ -457,7 +509,7 @@ void main() {
     ]);
   });
 
-  test('显隐规则清空单值取数的目标后，配对的数据源也不会残留在提交体', () {
+  testWithQuickJs('显隐规则清空单值取数的目标后，配对的数据源也不会残留在提交体', () {
     final c = _controller({
       'Input_1': _plugin('dInput'),
       'Input_2': _plugin('dInput'),

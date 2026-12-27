@@ -1,4 +1,4 @@
-part of 'service_plugin_models.dart';
+part of '../models/service_plugin_models.dart';
 
 /// 字典中既有数字 id（156），也有带前导零的字符串（'036'）。
 /// 网页端把选中的字典项原样放进数组，不能将两者统一转成数值。
@@ -188,8 +188,8 @@ extension ServiceFormSupport on ServiceFormSchema {
           yield p.key;
         }
       }
-      if (p.type == ServiceFieldType.validate && p.dateOrderRule == null) {
-        final type = safeInt(p.raw['type']);
+      if (p.type == ServiceFieldType.validate) {
+        final type = p.dateOrderRule != null ? 2 : safeInt(p.raw['type']);
         final supported = switch (type) {
           1 => serviceValidators.containsKey(safeInt(p.raw['method'])),
           2 => p.validationPredicate != null,

@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:bugaoshan/theme_shape.dart';
-import 'package:bugaoshan/scu_backend/service_hall/service_region.dart';
+import 'package:bugaoshan/scu_backend/service_hall/form/models/service_region.dart';
 
-export 'package:bugaoshan/scu_backend/service_hall/service_region.dart';
+export 'package:bugaoshan/scu_backend/service_hall/form/models/service_region.dart';
 
 /// 省市区三级级联选择器文案（可本地化）。
 class ServiceRegionLabels {

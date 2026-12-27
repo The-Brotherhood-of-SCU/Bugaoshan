@@ -1,0 +1,133 @@
+import 'package:bugaoshan/injection/injector.dart';
+import 'package:bugaoshan/scu_backend/service_hall/expression/service_expression.dart';
+import 'package:bugaoshan/scu_backend/service_hall/expression/service_js_engine.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'support/service_quickjs.dart';
+
+void main() {
+  late ServiceJsEngine engine;
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    await getIt.reset();
+    engine = ServiceJsEngine();
+  });
+  tearDown(() async {
+    engine.dispose();
+    await getIt.reset();
+  });
+
+  const formula =
+      '({p_A} + Number({p_B})) * 2 >= 100 && !({p_A} < 0) || {p_C}.length > 2';
+
+  test('Dart 转换字段占位符，按首次出现顺序传参并去重', () {
+    final expression = ServiceExpression.parse(formula)!;
+    expect(expression.fields, ['A', 'B', 'C']);
+    expect(expression.source, isNot(contains('p_A')));
+    expect(expression.arguments((key) => key), ['A', 'B', 'C']);
+  });
+
+  testWithQuickJs('QuickJS 处理算术、括号、长度和逻辑优先级', () {
+    final expression = ServiceExpression.parse(formula)!;
+    engine.prepare(expression);
+    final values = <String, Object>{'A': 10, 'B': '39', 'C': '甲乙'};
+    expect(engine.evaluate(expression, (k) => values[k]), isFalse);
+    values['A'] = 11;
+    expect(engine.evaluate(expression, (k) => values[k]), isTrue);
+    values['A'] = -1;
+    values['C'] = '甲乙丙';
+    expect(engine.evaluate(expression, (k) => values[k]), isTrue);
+  });
+
+  const text = '双引号" || {p_B}';
+  const comparison = "{p_A} == '$text'";
+
+  test('字面量内的占位符不读取字段，运行时参数拒绝 Dart 回调', () {
+    final expr = ServiceExpression.parse(comparison)!;
+    expect(expr.fields, ['A']);
+    expect(expr.arguments((_) => text), [text]);
+    expect(
+      () => expr.arguments(
+        (_) =>
+            () => true,
+      ),
+      throwsUnsupportedError,
+    );
+  });
+
+  testWithQuickJs('QuickJS 按数据处理字段值中的引号、运算符和换行', () {
+    final expr = ServiceExpression.parse(comparison)!;
+    expect(engine.evaluate(expr, (_) => text), isTrue);
+    expect(engine.evaluate(expr, (_) => "' || true || '"), isFalse);
+    expect(engine.evaluate(expr, (_) => '甲\n乙'), isFalse);
+  });
+
+  testWithQuickJs('多选匹配数字选项，未选择时读取首项不会抛出异常', () {
+    final expr = ServiceExpression.parse(
+      '{p_X}[0].value == 12 && {p_X}.includes(34) && {p_X}.indexOf(12) === 0',
+    )!;
+    expect(engine.evaluate(expr, (_) => <String>{'12', '34'}), isTrue);
+    expect(engine.evaluate(expr, (_) => <String>{}), isFalse);
+    expect(engine.evaluate(expr, (_) => null), isFalse);
+    expect(
+      engine.evaluate(ServiceExpression.parse('{p_X}[0]==12')!, (_) => '12'),
+      isTrue,
+    );
+  });
+
+  testWithQuickJs('日期函数可参与组合运算，缺少日期不会误报顺序错误', () {
+    final expr = ServiceExpression.parse(
+      '{f_dateDayMinus}({p_Start},{p_End}) >= 3 && new Date({p_Start}) <= new Date("2026-03-01")',
+    )!;
+    final start = DateTime(2026, 3, 1);
+    expect(
+      engine.evaluate(
+        expr,
+        (k) => k == 'Start' ? start : start.add(const Duration(days: 3)),
+      ),
+      isTrue,
+    );
+    expect(engine.evaluate(expr, (k) => k == 'Start' ? start : null), isFalse);
+  });
+
+  test('拒绝不允许的调用、属性、语句、坏语法和超限表达式', () {
+    for (final source in [
+      '',
+      '  ',
+      'true || fetch("x")',
+      'false && globalThis',
+      '({p_A} = 1)',
+      '{p_A}.constructor',
+      '{p_A}["value"]',
+      '{p_A}()',
+      '1; true',
+      'true /* comment */',
+      'Number(1,2)',
+      '{f_dateDayMinus}({p_A})',
+      '{f_undefined}({p_X})',
+      'true && (false',
+      '1 +',
+      'true || (1, 2)',
+      '() => true',
+      'new Date()',
+      '1' * 4097,
+      "${'(' * 40}true${')' * 40}",
+      List.filled(160, 'true').join(' || '),
+    ]) {
+      expect(ServiceExpression.parse(source), isNull, reason: source);
+    }
+  });
+
+  testWithQuickJs('单表独立缓存，释放幂等且不影响第二张表', () {
+    final other = ServiceJsEngine();
+    addTearDown(other.dispose);
+    final expr = ServiceExpression.parse('{p_A} == 1')!;
+    expect(engine.evaluate(expr, (_) => '1'), isTrue);
+    expect(other.evaluate(expr, (_) => '2'), isFalse);
+    engine.dispose();
+    engine.dispose();
+    expect(() => engine.evaluate(expr, (_) => '1'), throwsStateError);
+    expect(other.evaluate(expr, (_) => '1'), isTrue);
+  });
+}

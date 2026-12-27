@@ -1,8 +1,10 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:bugaoshan/scu_backend/service_hall/service_form_models.dart';
-import 'package:bugaoshan/scu_backend/service_hall/service_plugin_models.dart';
+import 'package:bugaoshan/scu_backend/service_hall/form/models/service_form_models.dart';
+import 'package:bugaoshan/scu_backend/service_hall/form/models/service_plugin_models.dart';
+
+import 'support/service_quickjs.dart';
 
 /// 构造一份仿真实结构的 get-formv `d` 字段（对照
 /// test/fixtures/service_capture.json 中 350/337/356/357 的响应）：
@@ -446,7 +448,7 @@ void main() {
     Object? Function(String) valueOf(Map<String, Object?> values) =>
         (String key) => values[key];
 
-    test('true/false 与 radio 比较/包含', () {
+    testWithQuickJs('true/false 与 radio 比较/包含', () {
       expect(evalServiceShowHideExpression('true', valueOf({})), isTrue);
       expect(evalServiceShowHideExpression('false', valueOf({})), isFalse);
       // 350: Radio_67 选 7 显示其它事由
@@ -481,7 +483,7 @@ void main() {
       );
     });
 
-    test('SelectV2 数组取值比较', () {
+    testWithQuickJs('SelectV2 数组取值比较', () {
       // 337: {p_SelectV2_186}[0].value==5
       expect(
         evalServiceShowHideExpression(
@@ -507,7 +509,7 @@ void main() {
       );
     });
 
-    test('日期比较（337 早到判断）', () {
+    testWithQuickJs('日期比较（337 早到判断）', () {
       final values = {'Calendar_86': DateTime(2023, 2, 10)};
       expect(
         evalServiceShowHideExpression(
@@ -533,7 +535,7 @@ void main() {
       );
     });
 
-    test('文本包含 / 空串 / || 复合', () {
+    testWithQuickJs('文本包含 / 空串 / || 复合', () {
       expect(
         evalServiceShowHideExpression(
           "{p_MultiInput_43}.includes('同意')",

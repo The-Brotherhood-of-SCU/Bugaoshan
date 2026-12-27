@@ -8,14 +8,14 @@ import 'package:bugaoshan/injection/injector.dart';
 import 'package:bugaoshan/l10n/app_localizations.dart';
 import 'package:bugaoshan/providers/scu_auth_provider.dart';
 import 'package:bugaoshan/scu_backend/service_hall/service_api_service.dart';
-import 'package:bugaoshan/scu_backend/service_hall/service_plugin_models.dart';
+import 'package:bugaoshan/scu_backend/service_hall/form/models/service_plugin_models.dart';
 import 'package:bugaoshan/utils/app_log.dart';
 import 'package:bugaoshan/utils/open_link.dart';
 import 'package:bugaoshan/widgets/common/login_required_widget.dart';
 import 'package:bugaoshan/widgets/common/service_region_picker.dart';
 import 'package:bugaoshan/widgets/common/styled_card.dart';
 import 'package:bugaoshan/pages/campus/service_hall/service_field_widgets.dart';
-import 'package:bugaoshan/pages/campus/service_hall/service_form_controller.dart';
+import 'package:bugaoshan/scu_backend/service_hall/form/engine/service_form_controller.dart';
 import 'package:bugaoshan/pages/campus/service_hall/service_form_session.dart';
 import 'package:bugaoshan/utils/system_insets.dart';
 
@@ -77,6 +77,25 @@ class _ServiceFormPageState extends State<_SignedInForm> {
     unawaited(_loadSchema());
   }
 
+  @override
+  void dispose() {
+    for (final form in _controllers) {
+      form.dispose();
+    }
+    super.dispose();
+  }
+
+  void _ruleError(Object error, StackTrace stack) {
+    // JS 异常可能包含字段值或规则原文，日志只记录错误类型。
+    AppLog.e(
+      _tag,
+      '表单规则无法执行，切换为只读预览',
+      error: error.runtimeType,
+      stackTrace: stack,
+    );
+    if (mounted) setState(() => _unsupported = true);
+  }
+
   /// 按部门获取发起权限和本次生效的表单定义。
   Future<void> _loadSchema() async {
     if (_schemaLoading) return;
@@ -95,8 +114,19 @@ class _ServiceFormPageState extends State<_SignedInForm> {
         starterDepartId: _starterDepartId,
       );
       if (!mounted) return;
-      _unsupported = schemas.any((schema) => !schema.supportsNativeForm);
-      _controllers = schemas.map(ServiceFormController.new).toList();
+      final forms = <ServiceFormController>[];
+      try {
+        for (final schema in schemas) {
+          forms.add(ServiceFormController(schema, onRuleError: _ruleError));
+        }
+      } catch (_) {
+        for (final form in forms) {
+          form.dispose();
+        }
+        rethrow;
+      }
+      _controllers = forms;
+      _unsupported = forms.any((form) => !form.canEdit);
     } on UnsupportedError catch (e) {
       AppLog.w(_tag, 'appId=$appId 无法完整渲染表单', error: e);
       _unsupported = true;

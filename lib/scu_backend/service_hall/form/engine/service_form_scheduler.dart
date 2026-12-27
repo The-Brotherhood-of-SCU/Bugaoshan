@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'service_form_controller.dart';
-import 'service_plugin_models.dart';
+import '../models/service_plugin_models.dart';
 
 typedef ServiceSourceLoader = Future<Map<String, dynamic>?> Function(
   ServiceDataSourceRef ref,
@@ -65,6 +65,11 @@ class ServiceFormScheduler {
   }
 
   void _dispatch() {
+    if (!form.canEdit) {
+      dispose();
+      onChanged();
+      return;
+    }
     final graph = form.schema.sourceGraph;
     for (final source in graph.ordered) {
       if (!_waiting.contains(source)) continue;

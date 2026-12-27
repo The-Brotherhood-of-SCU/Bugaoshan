@@ -5,10 +5,6 @@ import 'package:http/http.dart' as http;
 import 'package:bugaoshan/injection/injector.dart';
 import 'package:bugaoshan/models/student_type.dart';
 import 'package:bugaoshan/scu_backend/core/api_request.dart';
-import 'package:bugaoshan/scu_backend/service_hall/service_form_fields.dart'
-    show ServiceAttachment;
-import 'package:bugaoshan/scu_backend/service_hall/service_form_models.dart';
-import 'package:bugaoshan/scu_backend/service_hall/service_plugin_models.dart';
 import 'package:bugaoshan/scu_backend/core/cookie_client.dart';
 import 'package:bugaoshan/scu_backend/core/scu_exceptions.dart';
 import 'package:bugaoshan/scu_backend/service_hall/service_auth.dart';
@@ -17,8 +13,11 @@ import 'package:bugaoshan/utils/app_logger.dart';
 import 'package:bugaoshan/utils/constants.dart';
 import 'package:bugaoshan/utils/json_utils.dart';
 
-export 'package:bugaoshan/scu_backend/service_hall/service_form_fields.dart'
-    show ServiceAttachment;
+import 'form/models/service_form_fields.dart' show ServiceAttachment;
+import 'form/models/service_form_models.dart';
+import 'form/models/service_plugin_models.dart';
+
+export 'form/models/service_form_fields.dart' show ServiceAttachment;
 
 part 'service_api_models.dart';
 part 'service_form_loader.dart';

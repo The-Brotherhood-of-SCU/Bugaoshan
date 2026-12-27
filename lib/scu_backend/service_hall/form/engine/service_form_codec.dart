@@ -45,8 +45,8 @@ extension ServiceFormSerialization on ServiceFormController {
   ///
   /// 规则（复现 350 已验证 payload + 337/356/357 真实 auth 校准）：
   /// 1. 占位类型（ShowHide/Variate/Validate/Text/Image/Table）→ `''`/`[]`；
-  /// 2. DataSource：有值 → `{list: name}` + resultKey 配对 Input；空 → 整对省略
-  ///    （350 已验证行为）；
+  /// 2. DataSource：有值 → `{list: name}` + resultKey 配对 Input；
+  ///    取数为空时省略空配对，保留可编辑字段的有效值；
   /// 3. 只读/隐藏/User：有值 → 类型感知序列化（预填/取数结果透传），
   ///    空 → `''`（孤儿 auth key 无插件，直接占位兜底）；
   /// 4. 可编辑：可见 → 类型感知序列化；被条件隐藏 → 空值（350 已验证：
@@ -85,7 +85,17 @@ extension ServiceFormSerialization on ServiceFormController {
           }
         } else {
           omitted.add(key);
-          if (paired) omitted.add(target);
+          // 只读配对为空时仍按学校的格式整对省略。可编辑字段可能已由
+          // 用户手动补全，保留通过校验的值，与 auth 中的字段顺序无关。
+          if (paired) {
+            final field = schema.pluginByKey(target);
+            if (field == null ||
+                !_editable.contains(field) ||
+                !isFieldVisible(field) ||
+                !_hasValue(field, values[target])) {
+              omitted.add(target);
+            }
+          }
         }
         continue;
       }

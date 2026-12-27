@@ -1,4 +1,4 @@
-part of 'service_plugin_models.dart';
+part of '../models/service_plugin_models.dart';
 
 /// 按取数依赖排序，和页面控件的 sort 无关。每一张表单独立建图。
 class ServiceSourceGraph {

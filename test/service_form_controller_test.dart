@@ -1,11 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:bugaoshan/pages/campus/service_hall/service_form_controller.dart';
+import 'package:bugaoshan/scu_backend/service_hall/form/engine/service_form_controller.dart';
 import 'package:bugaoshan/scu_backend/service_hall/service_api_service.dart';
-import 'package:bugaoshan/scu_backend/service_hall/service_form_fields.dart'
+import 'package:bugaoshan/scu_backend/service_hall/form/models/service_form_fields.dart'
     show ServiceFieldOption;
-import 'package:bugaoshan/scu_backend/service_hall/service_form_models.dart';
-import 'package:bugaoshan/scu_backend/service_hall/service_plugin_models.dart';
+import 'package:bugaoshan/scu_backend/service_hall/form/models/service_form_models.dart';
+import 'package:bugaoshan/scu_backend/service_hall/form/models/service_plugin_models.dart';
 import 'package:bugaoshan/widgets/common/service_region_picker.dart';
+
+import 'support/service_quickjs.dart';
 
 /// 350（离校请假）的真实 start-data 样例（auth 结构对照
 /// test/fixtures/service_capture.json 的 start-data app=350：
@@ -52,7 +54,10 @@ ServiceFormDefinition realStartData350() {
 }
 
 /// 旧表单同样通过 get-formv 解析，生产代码无需保留任何事项的字段表。
-ServiceFormSchema _leaveSchema(ServiceFormDefinition start) {
+ServiceFormSchema _leaveSchema(
+  ServiceFormDefinition start, {
+  bool withRules = true,
+}) {
   Map<String, dynamic> plugin(int sort, Map<String, dynamic> data) => {
     'sort': sort,
     'attr': {'data': data},
@@ -88,35 +93,40 @@ ServiceFormSchema _leaveSchema(ServiceFormDefinition start) {
         'File_71': plugin(7, {}),
         'Input_84': plugin(8, {}),
         'DataSource_85': plugin(9, {'sourceid': 8, 'resultKey': 'Input_84'}),
-        'ShowHide_44': plugin(10, {
-          'conditions': [
-            {'expression': 'true'},
-            {'expression': '{p_Radio_67}.indexOf(7)!==-1'},
-          ],
-          'controls': [
-            for (var i = 0; i < 2; i++)
-              {
-                'conkey': i,
-                'setInfo': {
-                  'isShow': i,
-                  'isRequired': i,
-                  'plugins': ['MultiInput_40'],
+        if (withRules)
+          'ShowHide_44': plugin(10, {
+            'conditions': [
+              {'expression': 'true'},
+              {'expression': '{p_Radio_67}.indexOf(7)!==-1'},
+            ],
+            'controls': [
+              for (var i = 0; i < 2; i++)
+                {
+                  'conkey': i,
+                  'setInfo': {
+                    'isShow': i,
+                    'isRequired': i,
+                    'plugins': ['MultiInput_40'],
+                  },
                 },
-              },
-          ],
-        }),
-        'Validate_86': plugin(11, {
-          'rule': '{f_dateDayMinus}({p_Calendar_25},{p_Calendar_26})<0',
-          'alert': '返校时间需晚于离校时间',
-        }),
+            ],
+          }),
+        if (withRules)
+          'Validate_86': plugin(11, {
+            'rule': '{f_dateDayMinus}({p_Calendar_25},{p_Calendar_26})<0',
+            'alert': '返校时间需晚于离校时间',
+          }),
       },
     },
   );
 }
 
-ServiceFormController makeController() {
-  final schema = _leaveSchema(realStartData350());
-  return ServiceFormController(schema);
+// 序列化、静态必填、排序等测试不需要执行显隐或日期表达式。
+ServiceFormController makeController({bool withRules = false}) {
+  final schema = _leaveSchema(realStartData350(), withRules: withRules);
+  final c = ServiceFormController(schema);
+  addTearDown(c.dispose);
+  return c;
 }
 
 ServiceRegionSelection chengduRegion() {
@@ -200,8 +210,8 @@ void main() {
       expect(fields['MultiInput_40'], '参加婚礼');
     });
 
-    test('事由=回家(6)时 MultiInput_40 隐藏并提交空串', () {
-      final c = makeController();
+    testWithQuickJs('事由=回家(6)时 MultiInput_40 隐藏并提交空串', () {
+      final c = makeController(withRules: true);
       c.setValue('Radio_30', '1');
       c.setValue('Radio_67', '6');
       c.setValue('Calendar_25', DateTime(2026, 8, 12));
@@ -244,8 +254,8 @@ void main() {
   });
 
   group('ShowHide 动态显隐与必填（服务端规则）', () {
-    test('Radio_67=7 → MultiInput_40 显示且必填；=6 → 隐藏非必填', () {
-      final c = makeController();
+    testWithQuickJs('Radio_67=7 → MultiInput_40 显示且必填；=6 → 隐藏非必填', () {
+      final c = makeController(withRules: true);
       final detail = c.schema.pluginByKey('MultiInput_40')!;
       c.setValue('Radio_67', '7');
       expect(c.isFieldVisible(detail), isTrue);
@@ -294,8 +304,8 @@ void main() {
       expect(c.validate()!.fieldKey, 'Region_80');
     });
 
-    test('事由=其它(7)时其它事由为空 → 动态必填拦截', () {
-      final c = makeController();
+    testWithQuickJs('事由=其它(7)时其它事由为空 → 动态必填拦截', () {
+      final c = makeController(withRules: true);
       c.setValues(validValues());
       c.setValue('Radio_67', '7');
       final issue = c.validate();
@@ -304,8 +314,8 @@ void main() {
       expect(issue.fieldKey, 'MultiInput_40');
     });
 
-    test('返校时间早于离校时间触发服务端日期顺序校验', () {
-      final c = makeController();
+    testWithQuickJs('返校时间早于离校时间触发服务端日期顺序校验', () {
+      final c = makeController(withRules: true);
       c.setValues(validValues());
       c.setValue('Calendar_26', DateTime(2026, 8, 10));
       final issue = c.validate();
@@ -314,8 +324,8 @@ void main() {
       expect(issue.fieldKey, 'Calendar_26');
     });
 
-    test('隐藏字段不阻塞提交', () {
-      final c = makeController();
+    testWithQuickJs('隐藏字段不阻塞提交', () {
+      final c = makeController(withRules: true);
       c.setValues(validValues());
       // Radio_67=6 → MultiInput_40 隐藏
       expect(c.validate(), isNull);
@@ -338,6 +348,7 @@ void main() {
       });
       final schema = _leaveSchema(startData);
       final c = ServiceFormController(schema);
+      addTearDown(c.dispose);
       c.setValue('Radio_30', '2');
       final fields = c.buildFormData()['1419']!;
       expect(fields['Conversion_99'], isA<List>());
@@ -401,6 +412,7 @@ void main() {
         ],
       );
       final c = ServiceFormController(schema);
+      addTearDown(c.dispose);
       c.applyDataSourceValue(schema.pluginByKey('DataSource_163')!, {
         'grade': '2023',
         'back_date': '',
@@ -433,6 +445,7 @@ void main() {
         ],
       );
       final c = ServiceFormController(schema);
+      addTearDown(c.dispose);
       expect(c.values['Calendar_86'], isA<DateTime>());
       expect((c.values['Calendar_86'] as DateTime).day, 10);
     });

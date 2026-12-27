@@ -1,19 +1,22 @@
-/// 单表单状态与规则。无 Flutter、网络或存储依赖。
+/// 单表单状态与规则。QuickJS 只负责条件求值，不接触网络、存储或控件。
 library;
 
 import 'dart:collection';
 
 import 'package:bugaoshan/utils/json_values.dart';
 
-import 'service_form_fields.dart';
-import 'service_plugin_models.dart';
-import 'service_region.dart';
+import '../../expression/service_expression.dart';
+import '../../expression/service_js_engine_stub.dart'
+    if (dart.library.ffi) '../../expression/service_js_engine.dart';
+import '../models/service_form_fields.dart';
+import '../models/service_plugin_models.dart';
+import '../models/service_region.dart';
 
-export 'service_plugin_models.dart' show parseServiceDateTime;
+export '../models/service_plugin_models.dart' show parseServiceDateTime;
 
 part 'service_form_codec.dart';
 part 'service_form_sources.dart';
-part 'service_form_validation.dart';
+part '../rules/service_form_validation.dart';
 
 /// 表单值（[ServiceFormController.values]）的类型约定：
 /// - input / multiInput / dataSource → String
@@ -32,15 +35,65 @@ class ServiceFormController {
   final _visible = <String, bool>{};
   final _required = <String, bool>{};
   late final _editable = schema.editablePlugins;
-  late final _rules = schema.activeShowHidePlugins
-      .map((p) => p.showHideRule!)
-      .toList();
+  late final _rules = schema.activeShowHidePlugins;
+  final _engine = ServiceJsEngine();
+  final void Function(Object error, StackTrace stack)? onRuleError;
+  String? _failedRule;
+  String? get failedRule => _failedRule;
+  bool _disposed = false;
+  late final _supported = schema.supportsNativeForm;
+  bool get canEdit => !_disposed && _failedRule == null && _supported;
 
   /// 外部只能读取。所有写入都经过类型转换和显隐规则。
   late final Map<String, Object?> values = UnmodifiableMapView(_values);
 
-  ServiceFormController(this.schema) {
-    resetToPrefill();
+  ServiceFormController(this.schema, {this.onRuleError}) {
+    // 进入编辑器之前就检查提交时才用到的规则。审批节点不参与。
+    for (final plugin in schema.plugins.where((p) => schema.canWrite(p.key))) {
+      try {
+        for (final condition
+            in plugin.showHideRule?.conditions ??
+                const <ServiceShowHideCondition>[]) {
+          if (condition.predicate case final predicate?) {
+            _engine.prepare(predicate);
+          }
+        }
+        if (plugin.validationPredicate case final predicate?) {
+          _engine.prepare(predicate);
+        }
+      } catch (error, stack) {
+        _ruleFailed(plugin.key, error, stack);
+        break;
+      }
+    }
+    try {
+      resetToPrefill();
+    } catch (_) {
+      dispose();
+      rethrow;
+    }
+  }
+
+  void _ruleFailed(String key, Object error, StackTrace stack) {
+    _failedRule = key;
+    _engine.dispose();
+    onRuleError?.call(error, stack);
+  }
+
+  bool _matches(String key, ServiceExpression? predicate) {
+    if (predicate == null || _failedRule != null) return false;
+    try {
+      return _engine.evaluate(predicate, _ruleValue);
+    } catch (error, stack) {
+      _ruleFailed(key, error, stack);
+      return false;
+    }
+  }
+
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    _engine.dispose();
   }
 
   void resetToPrefill() {
@@ -54,6 +107,7 @@ class ServiceFormController {
   /// 一次处理整批写入，避免用一半新值、一半旧值触发清空规则。
   /// 返回发生变化的字段，包含被显隐规则连带清空的字段。
   Set<String> setValues(Map<String, Object?> updates) {
+    if (_disposed) throw StateError('表单已关闭');
     final changed = <String>{};
     for (final entry in updates.entries) {
       final plugin = schema.pluginByKey(entry.key);
@@ -73,7 +127,13 @@ class ServiceFormController {
   Object? _ruleValue(String key) {
     final value = values[key];
     if (value is ServiceCountry) return value.name;
-    if (value is Set) return value.toList();
+    // 数字控件的输入框仍保存字符串，传给 JS 时才还原为数值。
+    if (value is String) {
+      final component = schema.pluginByKey(key)?.component.toLowerCase();
+      if (component == 'dnumericinput' || component == 'dintegerinput') {
+        return num.tryParse(value) ?? value;
+      }
+    }
     return value;
   }
 
@@ -100,9 +160,12 @@ class ServiceFormController {
       _visible.clear();
       _required.clear();
       final clear = <String>{};
-      for (final rule in _rules) {
+      for (final plugin in _rules) {
+        final rule = plugin.showHideRule!;
         for (final condition in rule.conditions) {
-          if (condition.predicate?.call(_ruleValue) != true) continue;
+          final matches = _matches(plugin.key, condition.predicate);
+          if (_failedRule != null) return cleared;
+          if (!matches) continue;
           for (final control
               in rule.controls[condition.key] ??
                   const <ServiceShowHideControl>[]) {

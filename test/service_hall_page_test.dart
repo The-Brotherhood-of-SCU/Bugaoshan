@@ -6,12 +6,14 @@ import 'package:bugaoshan/providers/app_config_provider.dart';
 import 'package:bugaoshan/providers/scu_auth_provider.dart';
 import 'package:bugaoshan/scu_backend/core/scu_exceptions.dart';
 import 'package:bugaoshan/scu_backend/service_hall/service_api_service.dart';
-import 'package:bugaoshan/scu_backend/service_hall/service_form_models.dart';
-import 'package:bugaoshan/scu_backend/service_hall/service_plugin_models.dart';
+import 'package:bugaoshan/scu_backend/service_hall/form/models/service_form_models.dart';
+import 'package:bugaoshan/scu_backend/service_hall/form/models/service_plugin_models.dart';
 import 'package:bugaoshan/widgets/common/styled_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'support/service_quickjs.dart';
 
 class _Auth extends ChangeNotifier implements ScuAuthProvider {
   @override
@@ -32,6 +34,7 @@ class _Api implements ServiceApiService {
   Map<String, String> unavailable = {};
   bool catalogError = false;
   bool disabled = false;
+  String? validation;
   final catalogTypes = <StudentType>[];
   int get catalogCalls => catalogTypes.length;
   Map<String, dynamic>? submitted;
@@ -152,6 +155,7 @@ class _Api implements ServiceApiService {
         'User_25': 'hidden',
         'Input_1': 'writable',
         if (preview) 'Unknown_192': 'require',
+        if (validation != null) 'Validate_3': 'writable',
       },
       data: {'User_24': '预填示例', 'User_25': '隐藏示例'},
     );
@@ -256,6 +260,13 @@ class _Api implements ServiceApiService {
         'User_24': {'description': '姓名'},
         'User_25': {'description': '学号'},
         'Input_1': {'description': '说明'},
+        if (validation != null)
+          'Validate_3': {
+            'description': '规则检查',
+            'attr': {
+              'data': {'type': 2, 'rule': validation},
+            },
+          },
         if (formId == '9999') ...{
           'Unknown_192': {'description': '不支持的必填组件'},
           'Region_105': {'description': '地区'},
@@ -310,7 +321,7 @@ void main() {
     return AppLocalizations.of(tester.element(find.byType(ServiceHallPage)))!;
   }
 
-  testWidgets('447 在应用内选择国家，国内地址只选到市，模拟请求包含学校字段', (tester) async {
+  testWidgetsWithQuickJs('447 在应用内选择国家，国内地址只选到市，模拟请求包含学校字段', (tester) async {
     final l = await openHall(tester);
     Future<void> tap(String value) async {
       final target = find.text(value).first;
@@ -344,7 +355,7 @@ void main() {
     expect(api.submitted!['1514']['Region_105']['address'], '四川省/成都市');
   });
 
-  testWidgets('相邻同类字段共享面板，日期联动拆分与合并保留独立值和必填标记', (tester) async {
+  testWidgetsWithQuickJs('相邻同类字段共享面板，日期联动拆分与合并保留独立值和必填标记', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(360, 1100);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -436,6 +447,22 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('预填示例'), findsNothing);
     expect(find.text(l.loginRequired), findsOneWidget);
+  });
+
+  testWidgetsWithQuickJs('校验表达式执行出错时立即转到只读预览，不发起申请', (tester) async {
+    api.forms = {'501': '模拟规则异常'};
+    // 合法的词元组合，但第一次 length 的结果是数字，不能再连续取长度。
+    api.validation = '{p_Input_1}.length.length.length > 0';
+    final l = await openHall(tester);
+    await tester.tap(find.text('模拟规则异常'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l.leaveSubmit));
+    await tester.pumpAndSettle();
+    expect(api.submitted, isNull);
+    expect(find.text(l.serviceHallPreviewHint), findsOneWidget);
+    expect(find.text(l.serviceHallOpenOfficial), findsOneWidget);
+    expect(find.text('规则检查'), findsOneWidget);
+    expect(find.text(l.leaveSubmit), findsNothing);
   });
 
   testWidgets('未注册的新事项同样使用原生编辑器，按服务端标题和字段显示', (tester) async {

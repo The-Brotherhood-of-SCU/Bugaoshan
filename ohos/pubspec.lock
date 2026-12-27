@@ -505,6 +505,15 @@ packages:
       url: "https://pub.flutter-io.cn"
     source: hosted
     version: "2.0.35"
+  flutter_qjs_next:
+    dependency: "direct main"
+    description:
+      path: "."
+      ref: "949bea7c1d23b7417e0e3506421c59b8a2332ae7"
+      resolved-ref: "949bea7c1d23b7417e0e3506421c59b8a2332ae7"
+      url: "https://github.com/The-Brotherhood-of-SCU/flutter_qjs_next.git"
+    source: git
+    version: "2.2.3"
   flutter_secure_storage:
     dependency: "direct main"
     description:

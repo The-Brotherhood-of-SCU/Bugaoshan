@@ -1,4 +1,4 @@
-part of 'service_form_controller.dart';
+part of '../engine/service_form_controller.dart';
 
 /// 校验问题类型。
 enum ServiceValidationKind { required, dateRange, invalid, custom }
@@ -25,6 +25,9 @@ extension ServiceFormValidation on ServiceFormController {
   /// 规则：每个**可见**的可编辑字段若当前必填则按类型判空；
   /// 然后检查服务端下发的 Validate 规则。
   ServiceValidationIssue? validate() {
+    if (_failedRule case final key?) {
+      return ServiceValidationIssue(key, ServiceValidationKind.invalid);
+    }
     for (final p in _editable) {
       if (!isFieldVisible(p)) continue;
       final value = values[p.key];
@@ -59,35 +62,34 @@ extension ServiceFormValidation on ServiceFormController {
       final value = values[target]?.toString() ?? '';
       final field = schema.pluginByKey(target);
       if (field != null && !isFieldVisible(field)) continue;
-      final invalid = switch (safeInt(raw['type'])) {
-        1 =>
-          value.isNotEmpty &&
-              serviceValidators[safeInt(raw['method'])]?.hasMatch(value) ==
-                  false,
-        2 =>
-          plugin.dateOrderRule == null &&
-              plugin.validationPredicate?.call(_ruleValue) == true,
-        _ => false,
-      };
-      if (invalid) {
-        final message = safeString(raw['alert']);
-        return ServiceValidationIssue(
-          target,
-          ServiceValidationKind.invalid,
-          message: message.isEmpty ? null : message,
-        );
+      final predicate = plugin.validationPredicate;
+      if (predicate != null) {
+        final hit = _matches(plugin.key, predicate);
+        if (_failedRule != null) {
+          return ServiceValidationIssue(
+            plugin.key,
+            ServiceValidationKind.invalid,
+          );
+        }
+        if (!hit) continue;
+        if (plugin.dateOrderRule case final rule?) {
+          return ServiceValidationIssue(
+            rule.secondKey,
+            ServiceValidationKind.custom,
+            message: rule.message.isEmpty ? null : rule.message,
+          );
+        }
+      } else if (safeInt(raw['type']) != 1 ||
+          value.isEmpty ||
+          serviceValidators[safeInt(raw['method'])]?.hasMatch(value) != false) {
+        continue;
       }
-    }
-    for (final rule in schema.dateOrderRules) {
-      final a = values[rule.firstKey];
-      final b = values[rule.secondKey];
-      if (a is DateTime && b is DateTime && a.isAfter(b)) {
-        return ServiceValidationIssue(
-          rule.secondKey,
-          ServiceValidationKind.custom,
-          message: rule.message,
-        );
-      }
+      final message = safeString(raw['alert']);
+      return ServiceValidationIssue(
+        target,
+        ServiceValidationKind.invalid,
+        message: message.isEmpty ? null : message,
+      );
     }
     return null;
   }

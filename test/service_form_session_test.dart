@@ -3,11 +3,13 @@ import 'dart:async';
 import 'package:bugaoshan/injection/injector.dart';
 import 'package:bugaoshan/pages/campus/service_hall/service_form_session.dart';
 import 'package:bugaoshan/scu_backend/service_hall/service_api_service.dart';
-import 'package:bugaoshan/scu_backend/service_hall/service_form_controller.dart';
-import 'package:bugaoshan/scu_backend/service_hall/service_plugin_models.dart';
+import 'package:bugaoshan/scu_backend/service_hall/form/engine/service_form_controller.dart';
+import 'package:bugaoshan/scu_backend/service_hall/form/models/service_plugin_models.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'support/service_quickjs.dart';
 
 class _Request {
   final ServiceDataSourceRef ref;
@@ -53,6 +55,7 @@ ServiceFormController _form({
   String id = '1',
   Map<String, dynamic> data = const {},
   Map<String, Map<String, dynamic>>? sources,
+  Map<String, String> auth = const {},
 }) {
   // 服务端展示顺序故意和取数顺序相反。
   final fields = <String, Map<String, dynamic>>{
@@ -66,7 +69,7 @@ ServiceFormController _form({
       'DataSource_2': _source('Input_2', 'Input_1'),
     },
   };
-  return ServiceFormController(
+  final c = ServiceFormController(
     ServiceFormSchema(
       appId: 'demo',
       formId: id,
@@ -77,10 +80,12 @@ ServiceFormController _form({
             'attr': {'data': entry.value},
           }, formId: id),
       ],
-      auth: {for (final key in fields.keys) key: 'writable'},
+      auth: {for (final key in fields.keys) key: 'writable', ...auth},
       data: data,
     ),
   );
+  addTearDown(c.dispose);
+  return c;
 }
 
 void main() {
@@ -193,6 +198,26 @@ void main() {
     });
   });
 
+  test('辅助取数失败后，手动补全的必填字段仍在提交体内', () {
+    fakeAsync((time) {
+      final form = _form(
+        sources: {'DataSource_1': _source('Input_1')},
+        auth: {'Input_1': 'require'},
+      );
+      open([form]);
+      api.requests.single.response.complete(null);
+      time.flushMicrotasks();
+      expect(session.failed, isTrue);
+      expect(form.validate()?.fieldKey, 'Input_1');
+      session.change(form, 'Input_1', '手动补全');
+      expect(form.validate(), isNull);
+      final fields = form.buildFormFields();
+      expect(fields['Input_1'], '手动补全');
+      expect(fields.containsKey('DataSource_1'), isFalse);
+      session.dispose();
+    });
+  });
+
   test('独立上游并行，汇合节点等待全部上游且只执行一次', () {
     fakeAsync((time) {
       final form = _form(
@@ -234,7 +259,7 @@ void main() {
     expect(form.displayPlugins, hasLength(4));
   });
 
-  test('回填引发规则清空时，在途的关联请求一并失效', () {
+  testWithQuickJs('回填引发规则清空时，在途的关联请求一并失效', () {
     fakeAsync((time) {
       final form = _form(
         data: {'Input_1': '原值'},
