@@ -57,6 +57,11 @@ class _BalanceCacheKey {
   int get hashCode => Object.hash(roomKey, balanceType);
 }
 
+class _OrderSyncEntry {
+  DateTime? updatedAt;
+  Future<void>? inFlight;
+}
+
 class _OrderSyncKey {
   const _OrderSyncKey(this.roomKey, this.balanceType, this.cusNo);
 
@@ -117,6 +122,8 @@ class _TrendCacheKey {
 }
 
 class _TrendEntry {
+  _OrderSyncKey? syncKey;
+  bool invalidated = false;
   List<BalanceRecord>? records;
   TrendResult trend = const TrendResult.empty();
   bool isLoading = false;

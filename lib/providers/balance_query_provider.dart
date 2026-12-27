@@ -15,6 +15,7 @@ import 'package:bugaoshan/services/database_service.dart';
 import 'package:bugaoshan/utils/app_log.dart';
 import 'package:bugaoshan/utils/storage_keys.dart';
 
+part 'balance_order_sync.dart';
 part 'balance_query_state.dart';
 
 const _keyBindingInfo = 'balance_query_binding';
@@ -52,8 +53,7 @@ class BalanceQueryProvider extends ChangeNotifier {
 
   final _balanceEntries = <_BalanceCacheKey, _ResourceEntry<RoomInfo>>{};
   final _trendEntries = <_TrendCacheKey, _TrendEntry>{};
-  final _orderSyncUpdatedAt = <_OrderSyncKey, DateTime>{};
-  final _orderSyncInFlight = <_OrderSyncKey, Future<void>>{};
+  final _orderSyncEntries = <_OrderSyncKey, _OrderSyncEntry>{};
   final _campusEntry = _ResourceEntry<List<CampusItem>>();
   final _buildingEntries = <String, _ResourceEntry<List<BuildingItem>>>{};
   final _unitEntries = <String, _ResourceEntry<List<UnitItem>>>{};
@@ -76,7 +76,7 @@ class BalanceQueryProvider extends ChangeNotifier {
 
   /// PayAppAuth 状态变化：isReady 由 false→true 时（登录成功或 SSO 重连），
   /// 若用户开启了自动采样开关且距上次采样已超过 [_autoSampleMinInterval]（2 小时），
-  /// 则静默采样一次并增量同步本人充值记录，提高采样密度、缩小未知充值盲区。
+  /// 则静默采样一次。订单在进入趋势页时同步。
   void _onPayAppAuthChanged() {
     final ready = _payAppAuth.isReady;
     if (ready && !_lastPayAppReady) {
@@ -463,7 +463,7 @@ class BalanceQueryProvider extends ChangeNotifier {
   ///
   /// [syncOrders] 为 true 时会先静默尝试增量同步当前账号的 `queryOrder`
   /// 充值记录（受 30 分钟节流保护，[force] 为 true 时强制刷新）；网络或登录
-  /// 异常不会阻塞本地趋势展示。
+  /// 异常时仍会加载本地趋势。
   Future<void> ensureTrend({
     required int balanceType,
     DateTime? since,
@@ -475,9 +475,27 @@ class BalanceQueryProvider extends ChangeNotifier {
     if (binding == null) return;
     final roomKey = _roomKeyFor(binding);
     final entry = _trendEntryFor(binding, balanceType, since, until);
-    if (!force && entry.records != null) return;
+    final syncKey = syncOrders ? _orderSyncKeyFor(binding, balanceType) : null;
     final pending = entry.inFlight;
-    if (pending != null) return pending;
+    if (pending != null) {
+      if (syncKey == null || syncKey == entry.syncKey) return pending;
+      // 同一范围正在加载时换了账号，等旧请求完成后再补齐新账号的订单。
+      await pending;
+      if (currentBinding != binding) return;
+      return ensureTrend(
+        balanceType: balanceType,
+        since: since,
+        until: until,
+        force: force,
+      );
+    }
+
+    // 趋势按房间和范围缓存，订单同步按房间和账号节流，两者分别判断。
+    final sync = syncKey == null
+        ? null
+        : _syncOrdersIfNeeded(binding, syncKey, force: force);
+    if (!force && entry.records != null && sync == null) return;
+    entry.syncKey = syncKey;
 
     entry.isLoading = true;
     entry.error = null;
@@ -485,36 +503,33 @@ class BalanceQueryProvider extends ChangeNotifier {
       entry.records = null;
       entry.trend = const TrendResult.empty();
     }
-    notifyListeners();
 
     final from = since ?? _now().toUtc().subtract(_balanceHistoryRetention);
     Future<void> load() async {
       try {
-        if (syncOrders) {
-          await _silentlySyncOrdersFor(
-            binding,
-            balanceType,
-            force: force,
-            exceptEntry: entry,
+        if (sync != null) await sync;
+        // 读库期间可能发生导入或新采样。仅在快照失效时重读本地数据。
+        do {
+          entry.invalidated = false;
+          final records = await _db.getBalanceRecords(
+            roomKey: roomKey,
+            balanceType: balanceType,
+            since: from,
+            until: until,
           );
-        }
-        final records = await _db.getBalanceRecords(
-          roomKey: roomKey,
-          balanceType: balanceType,
-          since: from,
-          until: until,
-        );
-        final recharges = await _db.getBalanceRecharges(
-          roomKey: roomKey,
-          balanceType: balanceType,
-          since: from.subtract(BalanceTrendCalculator.creditDelayTolerance),
-          until: until?.add(BalanceTrendCalculator.creditDelayTolerance),
-        );
-        entry.records = List.unmodifiable(records);
-        entry.trend = BalanceTrendCalculator.calculate(
-          entry.records!,
-          recharges: recharges,
-        );
+          final recharges = await _db.getBalanceRecharges(
+            roomKey: roomKey,
+            balanceType: balanceType,
+            since: from.subtract(BalanceTrendCalculator.creditDelayTolerance),
+            until: until?.add(BalanceTrendCalculator.creditDelayTolerance),
+          );
+          if (entry.invalidated) continue;
+          entry.records = List.unmodifiable(records);
+          entry.trend = BalanceTrendCalculator.calculate(
+            records,
+            recharges: recharges,
+          );
+        } while (entry.invalidated);
       } catch (e, logStackTrace) {
         AppLog.e(_tag, 'load 失败', error: e, stackTrace: logStackTrace);
         entry.error = e;
@@ -528,6 +543,7 @@ class BalanceQueryProvider extends ChangeNotifier {
 
     final request = load();
     entry.inFlight = request;
+    notifyListeners();
     return request;
   }
 
@@ -578,7 +594,7 @@ class BalanceQueryProvider extends ChangeNotifier {
     final roomKey = _roomKeyFor(binding);
     final BalanceRoomSharePayload payload;
     try {
-      payload = BalanceRoomShareCodec.decode(rawJson);
+      payload = BalanceRoomShareCodec.decode(rawJson, localRoomKey: roomKey);
     } on FormatException catch (e) {
       throw BalanceQueryException(e.message);
     }
@@ -608,164 +624,17 @@ class BalanceQueryProvider extends ChangeNotifier {
     );
   }
 
-  Future<void> _silentlySyncOrdersFor(
-    RoomBinding binding,
-    int balanceType, {
-    bool force = false,
-    _TrendEntry? exceptEntry,
-  }) async {
-    try {
-      await _syncOrdersFor(
-        binding,
-        balanceType,
-        force: force,
-        exceptEntry: exceptEntry,
-      );
-    } catch (e, logStackTrace) {
-      AppLog.e(
-        _tag,
-        '_silentlySyncOrdersFor 失败',
-        error: e,
-        stackTrace: logStackTrace,
-      );
-    }
-  }
-
-  /// 解析当前用于 `queryOrder` 的学号：优先使用当前登录账号已持久化的
-  /// `kScuUserNumber`（避免同设备切换舍友账号时传错人，也补救绑定时学号为空的老数据），
-  /// 未获取到时回退至绑定记录中的 `cusNo`。
-  String _effectiveCusNoFor(RoomBinding binding) {
-    final active = (_prefs.getString(kScuUserNumber) ?? '').trim();
-    return active.isNotEmpty ? active : binding.cusNo.trim();
-  }
-
-  Future<void> _syncOrdersFor(
-    RoomBinding binding,
-    int balanceType, {
-    bool force = false,
-    _TrendEntry? exceptEntry,
-  }) {
-    final cusNo = _effectiveCusNoFor(binding);
-    if (cusNo.isEmpty) return Future.value();
-
-    final roomKey = _roomKeyFor(binding);
-    final key = _OrderSyncKey(roomKey, balanceType, cusNo);
-    final lastUpdated = _orderSyncUpdatedAt[key];
-    if (!force &&
-        lastUpdated != null &&
-        _now().difference(lastUpdated) < _orderSyncCacheDuration) {
-      return Future.value();
-    }
-    final inFlight = _orderSyncInFlight[key];
-    if (inFlight != null) return inFlight;
-
-    Future<void> run() async {
-      try {
-        final nowUtc = _now().toUtc();
-        final cutoff = nowUtc.subtract(_balanceHistoryRetention);
-        final pendingCutoff = nowUtc.subtract(_orderPendingTrackWindow);
-        final existing = await _db.getBalanceRecharges(
-          roomKey: roomKey,
-          balanceType: balanceType,
-        );
-        final existingStates = {
-          for (final r in existing) r.orderNo: r.orderState,
-        };
-        final pendingOrderNos = <String>{
-          for (final r in existing)
-            if (r.orderState == BalanceRecharge.statePaidPending &&
-                !r.timestamp.isBefore(pendingCutoff))
-              r.orderNo,
-        };
-
-        final toUpsert = <BalanceRecharge>[];
-        var totalPages = 1;
-        for (int page = 1; page <= totalPages && page <= _orderSyncMaxPages; page++) {
-          final orderPage = await _payappApi.queryOrder(
-            cusNo: cusNo,
-            type: balanceType,
-            pageIndex: page,
-            pageSize: _orderSyncPageSize,
-          );
-          if (orderPage.pages > 0) {
-            totalPages = orderPage.pages;
-          }
-          if (orderPage.rows.isEmpty) break;
-
-          var allOlderThanCutoff = true;
-          var sawMatchingRow = false;
-          var allMatchingAlreadyTerminal = true;
-
-          for (final item in orderPage.rows) {
-            final ts = item.timestamp;
-            if (item.orderNo.isEmpty || ts == null) continue;
-            if (!ts.isBefore(cutoff)) {
-              allOlderThanCutoff = false;
-            }
-            if (!binding.matchesFeeName(item.feeName)) continue;
-
-            sawMatchingRow = true;
-            final previousState = existingStates[item.orderNo];
-            final prevTerminal =
-                previousState == BalanceRecharge.stateCredited ||
-                previousState == BalanceRecharge.stateUnpaid;
-            if (!prevTerminal) {
-              allMatchingAlreadyTerminal = false;
-            }
-            pendingOrderNos.remove(item.orderNo);
-
-            if (!ts.isBefore(cutoff)) {
-              toUpsert.add(
-                BalanceRecharge(
-                  orderNo: item.orderNo,
-                  roomKey: roomKey,
-                  balanceType: balanceType,
-                  timestamp: ts,
-                  amountYuan: item.rechargeAmt,
-                  orderState: item.orderState,
-                  source: BalanceRecharge.sourceApiSelf,
-                ),
-              );
-            }
-          }
-
-          if (allOlderThanCutoff) break;
-          if (sawMatchingRow &&
-              allMatchingAlreadyTerminal &&
-              pendingOrderNos.isEmpty) {
-            break;
-          }
-        }
-
-        if (toUpsert.isNotEmpty) {
-          await _db.upsertBalanceRecharges(toUpsert);
-        }
-        await _db.deleteBalanceRechargesBefore(cutoff);
-        _orderSyncUpdatedAt[key] = _now();
-        if (toUpsert.isNotEmpty) {
-          _invalidateTrendCache(roomKey, balanceType, except: exceptEntry);
-        }
-      } finally {
-        unawaited(_orderSyncInFlight.remove(key));
+  void _invalidateTrendCache(String roomKey, int balanceType) {
+    _trendEntries.removeWhere((key, entry) {
+      if (key.roomKey != roomKey || key.balanceType != balanceType) {
+        return false;
       }
-    }
-
-    final future = run();
-    _orderSyncInFlight[key] = future;
-    return future;
-  }
-
-  void _invalidateTrendCache(
-    String roomKey,
-    int balanceType, {
-    _TrendEntry? except,
-  }) {
-    _trendEntries.removeWhere(
-      (key, value) =>
-          key.roomKey == roomKey &&
-          key.balanceType == balanceType &&
-          !identical(value, except),
-    );
+      // 多个日期范围可能在等待同一笔同步。保留所有加载中的条目，
+      // 避免请求完成后把结果写到已经从缓存移除的对象上。
+      if (!entry.isLoading) return true;
+      entry.invalidated = true;
+      return false;
+    });
   }
 
   /// 拉取指定房间+类型的历史记录(默认 1 年)。
@@ -796,7 +665,7 @@ class BalanceQueryProvider extends ChangeNotifier {
     final roomKey = _roomKeyFor(binding);
     _balanceEntries.removeWhere((key, _) => key.roomKey == roomKey);
     _trendEntries.removeWhere((key, _) => key.roomKey == roomKey);
-    _orderSyncUpdatedAt.removeWhere((key, _) => key.roomKey == roomKey);
+    _orderSyncEntries.removeWhere((key, _) => key.roomKey == roomKey);
   }
 
   _TrendEntry _trendEntryFor(

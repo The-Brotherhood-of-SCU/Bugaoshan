@@ -81,27 +81,38 @@ void main() {
       expect(r.totalKwh, closeTo(15, 1e-9));
     });
 
-    test('self recharge back to exact original balance computes exact usage', () {
-      final r = BalanceTrendCalculator.calculate(
-        [
-          _rec(DateTime.utc(2026, 1, 1, 2), 100, 0.5),
-          _rec(DateTime.utc(2026, 1, 2, 2), 100, 0.5),
-        ],
-        recharges: [
-          _chg('E1', DateTime.utc(2026, 1, 1, 12), 5.0),
-          // 支付成功(2) 与 未支付(3) 不计入
-          _chg('E2', DateTime.utc(2026, 1, 1, 13), 10.0,
-              orderState: BalanceRecharge.statePaidPending),
-          _chg('E3', DateTime.utc(2026, 1, 1, 14), 20.0,
-              orderState: BalanceRecharge.stateUnpaid),
-        ],
-      );
-      expect(r.totalKwh, closeTo(10, 1e-9));
-      expect(r.totalCost, closeTo(5, 1e-9));
-      expect(r.knownRechargeYuan, closeTo(5, 1e-9));
-      expect(r.matchedRechargeCount, 1);
-      expect(r.skippedRechargeSegments, 0);
-    });
+    test(
+      'self recharge back to exact original balance computes exact usage',
+      () {
+        final r = BalanceTrendCalculator.calculate(
+          [
+            _rec(DateTime.utc(2026, 1, 1, 2), 100, 0.5),
+            _rec(DateTime.utc(2026, 1, 2, 2), 100, 0.5),
+          ],
+          recharges: [
+            _chg('E1', DateTime.utc(2026, 1, 1, 12), 5.0),
+            // 支付成功(2) 与 未支付(3) 不计入
+            _chg(
+              'E2',
+              DateTime.utc(2026, 1, 1, 13),
+              10.0,
+              orderState: BalanceRecharge.statePaidPending,
+            ),
+            _chg(
+              'E3',
+              DateTime.utc(2026, 1, 1, 14),
+              20.0,
+              orderState: BalanceRecharge.stateUnpaid,
+            ),
+          ],
+        );
+        expect(r.totalKwh, closeTo(10, 1e-9));
+        expect(r.totalCost, closeTo(5, 1e-9));
+        expect(r.knownRechargeYuan, closeTo(5, 1e-9));
+        expect(r.matchedRechargeCount, 1);
+        expect(r.skippedRechargeSegments, 0);
+      },
+    );
 
     test('meter credit delay across snapshot boundary is re-associated', () {
       final r = BalanceTrendCalculator.calculate(
@@ -126,6 +137,64 @@ void main() {
       );
       expect(slowClock.skippedRechargeSegments, 0);
       expect(slowClock.totalKwh, closeTo(6, 1e-9));
+    });
+
+    test('到账前连续刷新，5 分钟内跨多个采样点只补偿一次', () {
+      final start = DateTime.utc(2026, 12, 24, 10);
+      DateTime at(int minutes) => start.add(Duration(minutes: minutes));
+      final trend = BalanceTrendCalculator.calculate(
+        [
+          _rec(at(0), 100, .5),
+          _rec(at(60), 99, .5),
+          _rec(at(61), 99, .5),
+          _rec(at(62), 119, .5),
+        ],
+        recharges: [_chg('delayed', at(59), 10)],
+      );
+      expect(trend.totalKwh, 1);
+      expect(trend.totalCost, .5);
+      expect(trend.matchedRechargeCount, 1);
+      expect(trend.skippedRechargeSegments, 0);
+    });
+
+    test('反向时钟偏差可跨多次采样，超过 5 分钟不能再匹配', () {
+      final start = DateTime.utc(2026, 12, 24, 10);
+      DateTime at(int minutes) => start.add(Duration(minutes: minutes));
+      final records = [
+        _rec(at(0), 100, .5),
+        _rec(at(60), 119, .5),
+        _rec(at(61), 119, .5),
+        _rec(at(62), 118, .5),
+      ];
+      final trend = BalanceTrendCalculator.calculate(
+        records,
+        recharges: [_chg('skew', at(65), 10)],
+      );
+      expect(trend.totalKwh, 2);
+      expect(trend.matchedRechargeCount, 1);
+      final late = BalanceTrendCalculator.calculate(
+        records,
+        recharges: [_chg('late', at(66), 10)],
+      );
+      expect(late.skippedRechargeSegments, 1);
+      expect(late.matchedRechargeCount, 0);
+    });
+
+    test('已用于解释原段余额上涨的订单不能再次补偿', () {
+      final start = DateTime.utc(2026, 12, 24, 10);
+      DateTime at(int minutes) => start.add(Duration(minutes: minutes));
+      final trend = BalanceTrendCalculator.calculate(
+        [
+          _rec(at(0), 100, .5),
+          _rec(at(60), 119, .5),
+          _rec(at(61), 119, .5),
+          _rec(at(62), 139, .5),
+        ],
+        recharges: [_chg('credited', at(59), 10)],
+      );
+      expect(trend.totalKwh, 1);
+      expect(trend.knownRechargeYuan, 10);
+      expect(trend.skippedRechargeSegments, 1);
     });
 
     test('Beijing day boundary splits chart points properly', () {

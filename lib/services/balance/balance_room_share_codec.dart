@@ -11,6 +11,12 @@ class BalanceRoomShareCodec {
   static const int currentVersion = 1;
   static final RegExp _gzipPattern = RegExp(r'BGS-ELEC-GZ:[A-Za-z0-9_\-=]+');
 
+  /// 只规范化手输的房间号，保留校区、楼栋和单元编码的大小写。
+  static String _shareRoomKey(String key) {
+    final start = key.lastIndexOf('_') + 1;
+    return key.substring(0, start) + key.substring(start).trim().toUpperCase();
+  }
+
   static String encodeJson({
     required String roomKey,
     required int balanceType,
@@ -18,7 +24,7 @@ class BalanceRoomShareCodec {
     required List<BalanceRecharge> recharges,
   }) => jsonEncode({
     'v': currentVersion,
-    'roomKey': roomKey,
+    'roomKey': _shareRoomKey(roomKey),
     'balanceType': balanceType,
     'records': [
       for (final r in records)
@@ -47,7 +53,12 @@ class BalanceRoomShareCodec {
   }
 
   /// 自动识别明文 JSON 与 `BGS-ELEC-GZ:` 压缩串。
-  static BalanceRoomSharePayload decode(String rawInput) {
+  /// 同一房间的大小写可能不同，匹配后使用本机原有的 key 写入采样与订单，
+  /// 以便和升级前保存的历史记录一起查询、去重。
+  static BalanceRoomSharePayload decode(
+    String rawInput, {
+    String? localRoomKey,
+  }) {
     final trimmed = rawInput.trim();
     if (trimmed.isEmpty) throw const FormatException('导入内容为空');
 
@@ -77,12 +88,17 @@ class BalanceRoomShareCodec {
     if (version != currentVersion) {
       throw FormatException('不支持的数据版本: $version');
     }
-    final roomKey = safeString(map['roomKey']).trim();
+    final sharedKey = safeString(map['roomKey']).trim();
     final balanceType = safeInt(map['balanceType']);
-    if (roomKey.isEmpty || (balanceType != 1 && balanceType != 2)) {
+    if (sharedKey.isEmpty || (balanceType != 1 && balanceType != 2)) {
       throw const FormatException('房间标识或电费类型无效');
     }
 
+    final roomKey =
+        localRoomKey != null &&
+            _shareRoomKey(localRoomKey) == _shareRoomKey(sharedKey)
+        ? localRoomKey
+        : sharedKey;
     final records = <BalanceRecord>[
       for (final item in (map['records'] as List? ?? const []))
         if (item is List && item.length >= 3 && safeInt(item[0]) > 0)

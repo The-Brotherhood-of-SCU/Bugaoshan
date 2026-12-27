@@ -158,9 +158,14 @@ class _BalanceTrendPageState extends State<BalanceTrendPage> {
     showModalBottomSheet(
       context: context,
       showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (sheetContext) => StatefulBuilder(
-        builder: (sheetContext, setSheetState) => Padding(
-          padding: const EdgeInsets.fromLTRB(0, 0, 0, 16),
+        builder: (sheetContext, setSheetState) => SingleChildScrollView(
+          padding: withSystemBottomInset(
+            sheetContext,
+            const EdgeInsets.only(bottom: 16),
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -216,15 +221,13 @@ class _BalanceTrendPageState extends State<BalanceTrendPage> {
       );
       await Clipboard.setData(ClipboardData(text: data));
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.balanceTrendCopied)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(l10n.balanceTrendCopied)));
     } catch (e, logStackTrace) {
       AppLog.e(_tag, '_copyExportData 失败', error: e, stackTrace: logStackTrace);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString())),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.toString())));
     }
   }
 
@@ -258,11 +261,15 @@ class _BalanceTrendPageState extends State<BalanceTrendPage> {
         ),
       );
     } catch (e, logStackTrace) {
-      AppLog.e(_tag, '_importFromClipboard 失败', error: e, stackTrace: logStackTrace);
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString())),
+      AppLog.e(
+        _tag,
+        '_importFromClipboard 失败',
+        error: e,
+        stackTrace: logStackTrace,
       );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.toString())));
     }
   }
 

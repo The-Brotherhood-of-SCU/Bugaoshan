@@ -9,6 +9,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:bugaoshan/l10n/app_localizations.dart';
 import 'package:bugaoshan/models/balance_recharge.dart';
 import 'package:bugaoshan/models/balance_record.dart';
+import 'package:bugaoshan/pages/campus/balance_query/balance_trend_page.dart';
 import 'package:bugaoshan/pages/campus/balance_query/widgets/balance_list.dart';
 import 'package:bugaoshan/providers/app_config_provider.dart';
 import 'package:bugaoshan/providers/balance_query_provider.dart';
@@ -17,8 +18,12 @@ import 'package:bugaoshan/scu_backend/payapp/payapp_api_service.dart';
 import 'package:bugaoshan/scu_backend/payapp/payapp_auth.dart';
 import 'package:bugaoshan/scu_backend/core/scu_auth.dart';
 import 'package:bugaoshan/scu_backend/wfw/wfw_auth.dart';
+import 'package:bugaoshan/services/balance/balance_room_share_codec.dart';
 import 'package:bugaoshan/services/database_service.dart';
 import 'package:bugaoshan/utils/app_logger.dart';
+import 'package:bugaoshan/utils/storage_keys.dart';
+
+part 'balance_order_sync_cases.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -411,6 +416,8 @@ void main() {
     expect(repeatImport.addedRecharges, 0);
   });
 
+  _registerOrderSyncTests();
+
   test('matchesFeeName 兼容房间号大小写、校区后缀与无单元双横杠', () {
     final withUnit = RoomBinding(
       cusNo: '',
@@ -530,7 +537,10 @@ class _FakePayAppApiService implements PayAppApiService {
   int campusCalls = 0;
   int architectureCalls = 0;
   int unitCalls = 0;
-  int orderCalls = 0;
+  final orderStarted = Completer<void>();
+  Completer<OrderPage>? pendingOrders;
+  final orderUsers = <String>[];
+  int get orderCalls => orderUsers.length;
   int remainingQueryFailures = 0;
   Completer<RoomInfo>? pendingQuery;
   Map<int, OrderPage> orderPages = const {};
@@ -590,7 +600,13 @@ class _FakePayAppApiService implements PayAppApiService {
     int pageIndex = 1,
     int pageSize = 20,
   }) async {
-    orderCalls++;
+    orderUsers.add(cusNo);
+    if (!orderStarted.isCompleted) orderStarted.complete();
+    final pending = pendingOrders;
+    if (pending != null) {
+      pendingOrders = null;
+      return pending.future;
+    }
     return orderPages[pageIndex] ??
         OrderPage(
           pageIndex: pageIndex,

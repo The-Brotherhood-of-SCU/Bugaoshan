@@ -58,36 +58,11 @@ class BalanceTrendCalculator {
       );
     }
 
-    final credited = recharges.where((r) => r.isCredited).toList()
-      ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
-    final segRecharges = List.generate(segmentCount, (_) => <BalanceRecharge>[]);
-    final leading = <BalanceRecharge>[];
-    final trailing = <BalanceRecharge>[];
-    final firstTime = points.first.timestamp;
-    final lastTime = points.last.timestamp;
-
-    var segCursor = 0;
-    for (final r in credited) {
-      if (r.timestamp.isAfter(lastTime)) {
-        if (r.timestamp.difference(lastTime) <= creditDelayTolerance) {
-          trailing.add(r);
-        }
-        continue;
-      }
-      if (!r.timestamp.isAfter(firstTime)) {
-        if (firstTime.difference(r.timestamp) <= creditDelayTolerance) {
-          leading.add(r);
-        }
-        continue;
-      }
-      while (segCursor < segmentCount - 1 &&
-          r.timestamp.isAfter(points[segCursor + 1].timestamp)) {
-        segCursor++;
-      }
-      segRecharges[segCursor].add(r);
-    }
-
-    _reassociateBoundaryRecharges(points, segRecharges, leading, trailing);
+    final segments = [
+      for (var i = 0; i < segmentCount; i++)
+        _UsageSegment(points[i], points[i + 1]),
+    ];
+    _assignRecharges(segments, recharges);
 
     double totalCost = 0;
     double totalKwh = 0;
@@ -96,26 +71,18 @@ class BalanceTrendCalculator {
     int matchedRechargeCount = 0;
     int skippedRechargeSegments = 0;
 
-    for (int i = 0; i < segmentCount; i++) {
-      final a = points[i];
-      final b = points[i + 1];
-      final dt = b.timestamp.difference(a.timestamp).inSeconds / 86400.0;
-      if (dt <= 0) continue;
-
-      final pAvg = _segmentPrice(a, b);
-      final yuan = _sumYuan(segRecharges[i]);
-      final db = a.balance - b.balance;
-      final netKwh = db + (pAvg > 0 ? yuan / pAvg : 0.0);
+    for (final segment in segments) {
+      final netKwh = segment.netKwh;
       if (netKwh < -_eps) {
         skippedRechargeSegments++;
         continue;
       }
-      final netCost = db * pAvg + yuan;
       totalKwh += netKwh < 0 ? 0.0 : netKwh;
-      totalCost += netCost < 0 ? 0.0 : netCost;
-      totalDays += dt;
-      knownRechargeYuan += yuan;
-      matchedRechargeCount += segRecharges[i].length;
+      totalCost += segment.netCost < 0 ? 0.0 : segment.netCost;
+      final dt = segment.end.timestamp.difference(segment.start.timestamp);
+      totalDays += dt.inMicroseconds / Duration.microsecondsPerDay;
+      knownRechargeYuan += segment.rechargeYuan;
+      matchedRechargeCount += segment.rechargeCount;
     }
 
     return TrendResult(
@@ -135,88 +102,92 @@ class BalanceTrendCalculator {
     );
   }
 
-  static void _reassociateBoundaryRecharges(
-    List<BalanceRecord> points,
-    List<List<BalanceRecharge>> segRecharges,
-    List<BalanceRecharge> leading,
-    List<BalanceRecharge> trailing,
+  /// 先按 (起点, 终点] 入账，再逐笔处理延迟到账和时钟偏差。
+  /// 即使窗口中连续刷新多次，也只把一笔订单移到一个余额上涨的区间。
+  static void _assignRecharges(
+    List<_UsageSegment> segments,
+    List<BalanceRecharge> recharges,
   ) {
-    final m = segRecharges.length;
-    for (int k = leading.length - 1;
-        k >= 0 && _netKwh(points[0], points[1], segRecharges[0]) < -_eps;
-        k--) {
-      segRecharges[0].add(leading[k]);
+    final credited = recharges.where((r) => r.isCredited).toList()
+      ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
+    final assignments = <(BalanceRecharge, _UsageSegment?)>[];
+    var cursor = 0;
+    for (final order in credited) {
+      while (cursor < segments.length &&
+          order.timestamp.isAfter(segments[cursor].end.timestamp)) {
+        cursor++;
+      }
+      // 采样范围外的订单也可能在边界附近到账，仅在能匹配上涨段时计入。
+      final source =
+          cursor < segments.length &&
+              order.timestamp.isAfter(segments[cursor].start.timestamp)
+          ? segments[cursor]
+          : null;
+      source?.add(order);
+      assignments.add((order, source));
     }
-    for (int k = 0;
-        k < trailing.length &&
-            _netKwh(points[m - 1], points[m], segRecharges[m - 1]) < -_eps;
-        k++) {
-      segRecharges[m - 1].add(trailing[k]);
-    }
-    // 前向顺延：下单早于采样，电表上账晚于采样
-    for (int i = 0; i < m - 1; i++) {
-      if (_netKwh(points[i + 1], points[i + 2], segRecharges[i + 1]) >= -_eps) {
+
+    var first = 0;
+    for (final (order, source) in assignments) {
+      // 原段已经用这笔充值解释了余额上涨，不能再挪给其他段。
+      if (source != null &&
+          source.kwhWith(source.rechargeYuan - order.amountYuan) < -_eps) {
         continue;
       }
-      final boundary = points[i + 1].timestamp;
-      final cur = segRecharges[i];
-      for (int k = cur.length - 1; k >= 0; k--) {
-        if (boundary.difference(cur[k].timestamp) > creditDelayTolerance) break;
-        final moved = cur.removeAt(k);
-        if (_netKwh(points[i], points[i + 1], cur) >= -_eps) {
-          segRecharges[i + 1].insert(0, moved);
-          if (_netKwh(points[i + 1], points[i + 2], segRecharges[i + 1]) >=
-              -_eps) {
-            break;
-          }
-        } else {
-          cur.insert(k, moved);
+      while (first < segments.length &&
+          order.timestamp.difference(segments[first].end.timestamp) >
+              creditDelayTolerance) {
+        first++;
+      }
+      _UsageSegment? target;
+      var nearest = creditDelayTolerance;
+      for (var i = first; i < segments.length; i++) {
+        final candidate = segments[i];
+        final delay = candidate.start.timestamp.difference(order.timestamp);
+        if (delay > nearest) break;
+        if (candidate == source || candidate.netKwh >= -_eps) continue;
+        // 按订单到区间最近端点的距离匹配，优先解释下单后才到账的情形。
+        final distance = delay.isNegative
+            ? order.timestamp.difference(candidate.end.timestamp)
+            : delay;
+        if (distance <= nearest) {
+          nearest = distance;
+          target = candidate;
         }
       }
-    }
-    // 后向回拉：手机时钟略慢于服务端，到账已体现在前一段采样中
-    for (int i = m - 1; i >= 1; i--) {
-      if (_netKwh(points[i - 1], points[i], segRecharges[i - 1]) >= -_eps) {
-        continue;
-      }
-      final boundary = points[i].timestamp;
-      final cur = segRecharges[i];
-      for (int k = 0; k < cur.length;) {
-        if (cur[k].timestamp.difference(boundary) > creditDelayTolerance) break;
-        final moved = cur.removeAt(k);
-        if (_netKwh(points[i], points[i + 1], cur) >= -_eps) {
-          segRecharges[i - 1].add(moved);
-          if (_netKwh(points[i - 1], points[i], segRecharges[i - 1]) >= -_eps) {
-            break;
-          }
-        } else {
-          cur.insert(k, moved);
-          k++;
-        }
+      if (target != null) {
+        source?.remove(order);
+        target.add(order);
       }
     }
   }
+}
 
-  static double _segmentPrice(BalanceRecord a, BalanceRecord b) {
-    if (a.price > 0 && b.price > 0) return (a.price + b.price) / 2;
-    return a.price > 0 ? a.price : b.price;
+class _UsageSegment {
+  _UsageSegment(this.start, this.end)
+    : price = start.price > 0 && end.price > 0
+          ? (start.price + end.price) / 2
+          : (start.price > 0 ? start.price : end.price);
+
+  final BalanceRecord start;
+  final BalanceRecord end;
+  final double price;
+  double rechargeYuan = 0;
+  int rechargeCount = 0;
+
+  double kwhWith(double yuan) =>
+      start.balance - end.balance + (price > 0 ? yuan / price : 0.0);
+  double get netKwh => kwhWith(rechargeYuan);
+  double get netCost => (start.balance - end.balance) * price + rechargeYuan;
+
+  void add(BalanceRecharge order) {
+    rechargeYuan += order.amountYuan;
+    rechargeCount++;
   }
 
-  static double _sumYuan(List<BalanceRecharge> list) {
-    var sum = 0.0;
-    for (final r in list) {
-      sum += r.amountYuan;
-    }
-    return sum;
-  }
-
-  static double _netKwh(
-    BalanceRecord a,
-    BalanceRecord b,
-    List<BalanceRecharge> list,
-  ) {
-    final p = _segmentPrice(a, b);
-    return (a.balance - b.balance) + (p > 0 ? _sumYuan(list) / p : 0.0);
+  void remove(BalanceRecharge order) {
+    rechargeYuan -= order.amountYuan;
+    rechargeCount--;
   }
 }
 
