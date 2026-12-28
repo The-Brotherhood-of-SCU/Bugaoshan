@@ -125,6 +125,24 @@ void main() {
     );
   });
 
+  testWithQuickJs('date 兼容空格分隔时间和尾部加号，includes 容忍数字与空值', () {
+    final dateExpr = ServiceExpression.parse(
+      'new Date({p_A}) < new Date({p_B}) && {f_dateDayMinus}({p_C},{p_D}) == 1',
+    )!;
+    expect(
+      engine.evaluate(dateExpr, (k) => switch (k) {
+        'A' => '2026-03-01 08:00:00',
+        'B' => '2026-03-01T17:10:21+',
+        'C' => '2026-03-01',
+        _ => '2026-03-02',
+      }),
+      isTrue,
+    );
+    final includesExpr = ServiceExpression.parse('{p_X}.includes(2)')!;
+    expect(engine.evaluate(includesExpr, (_) => 123), isTrue);
+    expect(engine.evaluate(includesExpr, (_) => null), isFalse);
+  });
+
   testWithQuickJs('单表独立缓存，释放幂等且不影响第二张表', () {
     final other = ServiceJsEngine();
     addTearDown(other.dispose);

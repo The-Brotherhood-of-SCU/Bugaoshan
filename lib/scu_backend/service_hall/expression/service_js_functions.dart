@@ -5,12 +5,16 @@ part of 'service_js_engine.dart';
 const _helpers = r'''
 "use strict";
 const first = x => Array.isArray(x) ? (x[0] ?? '') : x;
-const indexOf = (x, item) => x.indexOf(String(item));
+const indexOf = (x, item) =>
+  Array.isArray(x)
+    ? x.indexOf(String(item))
+    : String(x ?? '').indexOf(String(item));
 const includes = (x, item) => indexOf(x, item) !== -1;
 const date = x => {
-  const s = String(x).replace(/\+$/, '');
-  if (!s) return NaN;
-  return Date.parse(s.includes('T') ? s : s + 'T00:00:00');
+  const s = String(x ?? '').trim();
+  const m = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}(?::\d{2})?))?/.exec(s);
+  if (!m) return NaN;
+  return Date.parse(m[2] ? `${m[1]}T${m[2]}` : `${m[1]}T00:00:00`);
 };
 const dateDayMinus = (a, b) => (date(b) - date(a)) / 86400000;
 ''';
