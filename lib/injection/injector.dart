@@ -60,6 +60,7 @@ import 'package:bugaoshan/scu_backend/zhjw/zhjw_auth.dart';
 import 'package:bugaoshan/services/background_cache_service.dart';
 import 'package:bugaoshan/third_party/ccfddl/ccfddl_service.dart';
 import 'package:bugaoshan/services/database_service.dart';
+import 'package:bugaoshan/services/balance/balance_room_share_service.dart';
 import 'package:bugaoshan/services/download_manager.dart';
 import 'package:bugaoshan/services/exit_service.dart';
 import 'package:bugaoshan/services/github_resource_service.dart';
@@ -425,16 +426,22 @@ void _configureAsyncDependencies() {
     await getIt.isReady<ServiceApiService>();
     return ServiceApplicationsProvider(getIt<ServiceApiService>());
   });
+  getIt.registerSingletonAsync<BalanceRoomShareService>(() async {
+    await getIt.isReady<DatabaseService>();
+    return BalanceRoomShareService(getIt<DatabaseService>());
+  });
   getIt.registerSingletonAsync<BalanceQueryProvider>(() async {
     await getIt.isReady<SharedPreferences>();
     await getIt.isReady<PayAppApiService>();
     await getIt.isReady<DatabaseService>();
+    await getIt.isReady<BalanceRoomShareService>();
     await getIt.isReady<PayAppAuth>();
     await getIt.isReady<AppConfigProvider>();
     return BalanceQueryProvider(
       getIt<SharedPreferences>(),
       getIt<PayAppApiService>(),
       getIt<DatabaseService>(),
+      getIt<BalanceRoomShareService>(),
       getIt<PayAppAuth>(),
       getIt<AppConfigProvider>(),
     );

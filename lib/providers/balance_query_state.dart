@@ -57,6 +57,29 @@ class _BalanceCacheKey {
   int get hashCode => Object.hash(roomKey, balanceType);
 }
 
+class _OrderSyncEntry {
+  DateTime? updatedAt;
+  Future<void>? inFlight;
+}
+
+class _OrderSyncKey {
+  const _OrderSyncKey(this.roomKey, this.balanceType, this.cusNo);
+
+  final String roomKey;
+  final int balanceType;
+  final String cusNo;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _OrderSyncKey &&
+      other.roomKey == roomKey &&
+      other.balanceType == balanceType &&
+      other.cusNo == cusNo;
+
+  @override
+  int get hashCode => Object.hash(roomKey, balanceType, cusNo);
+}
+
 /// Provider 暴露给余额趋势页的历史记录快照。
 ///
 /// 日期范围是查询条件的一部分，因此每个房间、余额类型和范围各自拥有一份
@@ -99,6 +122,8 @@ class _TrendCacheKey {
 }
 
 class _TrendEntry {
+  _OrderSyncKey? syncKey;
+  bool invalidated = false;
   List<BalanceRecord>? records;
   TrendResult trend = const TrendResult.empty();
   bool isLoading = false;
@@ -142,6 +167,33 @@ class RoomBinding {
   });
 
   String get displayName => '$schoolName $regName $unitName $roomNo';
+
+  /// 判断订单 `feeName`（如 `江安校区-西园7舍-6单元-501C`）是否属于当前绑定房间。
+  ///
+  /// 忽略空白、连续连字符与房间号大小写（用户手输 `501c` 可匹配 `501C`），
+  /// 并兼容校区首段带或不带「校区」后缀及无单元楼栋。
+  bool matchesFeeName(String feeName) {
+    List<String> splitSegments(Iterable<String> parts) => parts
+        .expand((p) => p.split('-'))
+        .map((s) => s.replaceAll(RegExp(r'\s+'), '').toLowerCase())
+        .where((s) => s.isNotEmpty)
+        .toList(growable: false);
+
+    final target = splitSegments([schoolName, regName, unitName, roomNo]);
+    final input = splitSegments([feeName]);
+    if (target.length < 2 || target.length != input.length) return false;
+
+    String stripCampusSuffix(String s) =>
+        s.endsWith('校区') && s.length > 2 ? s.substring(0, s.length - 2) : s;
+
+    if (stripCampusSuffix(target[0]) != stripCampusSuffix(input[0])) {
+      return false;
+    }
+    for (int i = 1; i < target.length; i++) {
+      if (target[i] != input[i]) return false;
+    }
+    return true;
+  }
 
   factory RoomBinding.fromJson(Map<String, dynamic> json) {
     return RoomBinding(

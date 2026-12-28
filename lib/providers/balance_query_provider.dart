@@ -3,16 +3,20 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:bugaoshan/models/balance_recharge.dart';
 import 'package:bugaoshan/models/balance_record.dart';
+import 'package:bugaoshan/models/balance_room_share.dart';
 import 'package:bugaoshan/providers/app_config_provider.dart';
 import 'package:bugaoshan/scu_backend/payapp/balance_query_service.dart';
 import 'package:bugaoshan/scu_backend/payapp/payapp_api_service.dart';
 import 'package:bugaoshan/scu_backend/payapp/payapp_auth.dart';
+import 'package:bugaoshan/services/balance/balance_room_share_service.dart';
 import 'package:bugaoshan/services/balance/balance_trend_calculator.dart';
 import 'package:bugaoshan/services/database_service.dart';
 import 'package:bugaoshan/utils/app_log.dart';
-import 'package:bugaoshan/utils/beijing_time.dart';
+import 'package:bugaoshan/utils/storage_keys.dart';
 
+part 'balance_order_sync.dart';
 part 'balance_query_state.dart';
 
 const _keyBindingInfo = 'balance_query_binding';
@@ -26,6 +30,11 @@ const int kBalanceTypeAc = 2;
 
 const _balanceHistoryRetention = Duration(days: 365);
 const _balanceCacheDuration = Duration(minutes: 30);
+const _autoSampleMinInterval = Duration(hours: 2);
+const _orderSyncCacheDuration = Duration(minutes: 30);
+const _orderPendingTrackWindow = Duration(days: 7);
+const _orderSyncPageSize = 20;
+const _orderSyncMaxPages = 10;
 
 /// 余额查询状态管理。
 ///
@@ -39,12 +48,14 @@ class BalanceQueryProvider extends ChangeNotifier {
   final SharedPreferences _prefs;
   final PayAppApiService _payappApi;
   final DatabaseService _db;
+  final BalanceRoomShareService _roomShareService;
   final PayAppAuth _payAppAuth;
   final AppConfigProvider _appConfig;
   final DateTime Function() _now;
 
   final _balanceEntries = <_BalanceCacheKey, _ResourceEntry<RoomInfo>>{};
   final _trendEntries = <_TrendCacheKey, _TrendEntry>{};
+  final _orderSyncEntries = <_OrderSyncKey, _OrderSyncEntry>{};
   final _campusEntry = _ResourceEntry<List<CampusItem>>();
   final _buildingEntries = <String, _ResourceEntry<List<BuildingItem>>>{};
   final _unitEntries = <String, _ResourceEntry<List<UnitItem>>>{};
@@ -56,6 +67,7 @@ class BalanceQueryProvider extends ChangeNotifier {
     this._prefs,
     this._payappApi,
     this._db,
+    this._roomShareService,
     this._payAppAuth,
     this._appConfig, {
     DateTime Function()? now,
@@ -65,8 +77,9 @@ class BalanceQueryProvider extends ChangeNotifier {
     _lastPayAppReady = _payAppAuth.isReady;
   }
 
-  /// PayAppAuth 状态变化:isReady 由 false→true 时(登录成功或 SSO 重连),
-  /// 若用户开启了"登录后自动采样"开关,且当前房间今日尚无记录,则静默采样一次。
+  /// PayAppAuth 状态变化：isReady 由 false→true 时（登录成功或 SSO 重连），
+  /// 若用户开启了自动采样开关且距上次采样已超过 [_autoSampleMinInterval]（2 小时），
+  /// 则静默采样一次。订单在进入趋势页时同步。
   void _onPayAppAuthChanged() {
     final ready = _payAppAuth.isReady;
     if (ready && !_lastPayAppReady) {
@@ -84,17 +97,16 @@ class BalanceQueryProvider extends ChangeNotifier {
     _autoSampling = true;
     try {
       final roomKey = _roomKeyFor(binding);
-      // 以北京日界为基准判定"今日已采样否",不依赖设备本地时区。
-      final startOfTodayUtc = beijingStartOfTodayUtc();
+      final thresholdUtc = _now().toUtc().subtract(_autoSampleMinInterval);
       final electricRecords = await _db.getBalanceRecords(
         roomKey: roomKey,
         balanceType: kBalanceTypeElectric,
-        since: startOfTodayUtc,
+        since: thresholdUtc,
       );
       final acRecords = await _db.getBalanceRecords(
         roomKey: roomKey,
         balanceType: kBalanceTypeAc,
-        since: startOfTodayUtc,
+        since: thresholdUtc,
       );
 
       if (electricRecords.isEmpty) {
@@ -236,9 +248,10 @@ class BalanceQueryProvider extends ChangeNotifier {
     _evictBalanceEntriesFor(removed);
     await _saveBindingInfo();
     notifyListeners();
-    // 同步删除该房间的历史记录,避免残留。
+    // 同步删除该房间的历史余额与充值记录,避免残留。
     try {
       await _db.deleteBalanceRecordsByRoom(roomKey);
+      await _db.deleteBalanceRechargesByRoom(roomKey);
     } catch (e, logStackTrace) {
       AppLog.e(_tag, 'removeBinding 失败', error: e, stackTrace: logStackTrace);
     }
@@ -438,6 +451,9 @@ class BalanceQueryProvider extends ChangeNotifier {
     return future;
   }
 
+  DateTime get _historyStart =>
+      _now().toUtc().subtract(_balanceHistoryRetention);
+
   /// 读取当前房间和日期范围对应的趋势快照。
   BalanceTrendState trendStateFor({
     required int balanceType,
@@ -450,19 +466,42 @@ class BalanceQueryProvider extends ChangeNotifier {
   }
 
   /// 确保指定房间、余额类型和日期范围的趋势历史已加载。
+  ///
+  /// [syncOrders] 为 true 时会先静默尝试增量同步当前账号的 `queryOrder`
+  /// 充值记录（受 30 分钟节流保护，[force] 为 true 时强制刷新）；网络或登录
+  /// 异常时仍会加载本地趋势。
   Future<void> ensureTrend({
     required int balanceType,
     DateTime? since,
     DateTime? until,
     bool force = false,
+    bool syncOrders = true,
   }) async {
     final binding = currentBinding;
     if (binding == null) return;
     final roomKey = _roomKeyFor(binding);
     final entry = _trendEntryFor(binding, balanceType, since, until);
-    if (!force && entry.records != null) return;
+    final syncKey = syncOrders ? _orderSyncKeyFor(binding, balanceType) : null;
     final pending = entry.inFlight;
-    if (pending != null) return pending;
+    if (pending != null) {
+      if (syncKey == null || syncKey == entry.syncKey) return pending;
+      // 同一范围正在加载时换了账号，等旧请求完成后再补齐新账号的订单。
+      await pending;
+      if (currentBinding != binding) return;
+      return ensureTrend(
+        balanceType: balanceType,
+        since: since,
+        until: until,
+        force: force,
+      );
+    }
+
+    // 趋势按房间和范围缓存，订单同步按房间和账号节流，两者分别判断。
+    final sync = syncKey == null
+        ? null
+        : _syncOrdersIfNeeded(binding, syncKey, force: force);
+    if (!force && entry.records != null && sync == null) return;
+    entry.syncKey = syncKey;
 
     entry.isLoading = true;
     entry.error = null;
@@ -470,19 +509,33 @@ class BalanceQueryProvider extends ChangeNotifier {
       entry.records = null;
       entry.trend = const TrendResult.empty();
     }
-    notifyListeners();
 
-    final from = since ?? _now().toUtc().subtract(_balanceHistoryRetention);
+    final from = since ?? _historyStart;
     Future<void> load() async {
       try {
-        final records = await _db.getBalanceRecords(
-          roomKey: roomKey,
-          balanceType: balanceType,
-          since: from,
-          until: until,
-        );
-        entry.records = List.unmodifiable(records);
-        entry.trend = BalanceTrendCalculator.calculate(entry.records!);
+        if (sync != null) await sync;
+        // 读库期间可能发生导入或新采样。仅在快照失效时重读本地数据。
+        do {
+          entry.invalidated = false;
+          final records = await _db.getBalanceRecords(
+            roomKey: roomKey,
+            balanceType: balanceType,
+            since: from,
+            until: until,
+          );
+          final recharges = await _db.getBalanceRecharges(
+            roomKey: roomKey,
+            balanceType: balanceType,
+            since: from.subtract(BalanceTrendCalculator.creditDelayTolerance),
+            until: until?.add(BalanceTrendCalculator.creditDelayTolerance),
+          );
+          if (entry.invalidated) continue;
+          entry.records = List.unmodifiable(records);
+          entry.trend = BalanceTrendCalculator.calculate(
+            records,
+            recharges: recharges,
+          );
+        } while (entry.invalidated);
       } catch (e, logStackTrace) {
         AppLog.e(_tag, 'load 失败', error: e, stackTrace: logStackTrace);
         entry.error = e;
@@ -496,7 +549,57 @@ class BalanceQueryProvider extends ChangeNotifier {
 
     final request = load();
     entry.inFlight = request;
+    notifyListeners();
     return request;
+  }
+
+  /// 导出当前房间的共享快照，默认范围与趋势历史一致。
+  Future<String> exportRoomShareJson(
+    int balanceType, {
+    DateTime? since,
+    bool compress = false,
+  }) async {
+    final binding = currentBinding;
+    if (binding == null) throw BalanceQueryException('未绑定房间');
+    return _roomShareService.exportData(
+      roomKey: _roomKeyFor(binding),
+      balanceType: balanceType,
+      since: since ?? _historyStart,
+      compress: compress,
+    );
+  }
+
+  /// 导入成功且有新增数据时，仅刷新对应房间和电费类型的趋势。
+  Future<BalanceRoomImportResult> importRoomShareJson({
+    required int balanceType,
+    required String rawJson,
+  }) async {
+    final binding = currentBinding;
+    if (binding == null) throw BalanceQueryException('未绑定房间');
+    final roomKey = _roomKeyFor(binding);
+    final result = await _roomShareService.importData(
+      roomKey: roomKey,
+      balanceType: balanceType,
+      rawJson: rawJson,
+    );
+    if (result.hasChanges) {
+      _invalidateTrendCache(roomKey, balanceType);
+      notifyListeners();
+    }
+    return result;
+  }
+
+  void _invalidateTrendCache(String roomKey, int balanceType) {
+    _trendEntries.removeWhere((key, entry) {
+      if (key.roomKey != roomKey || key.balanceType != balanceType) {
+        return false;
+      }
+      // 多个日期范围可能在等待同一笔同步。保留所有加载中的条目，
+      // 避免请求完成后把结果写到已经从缓存移除的对象上。
+      if (!entry.isLoading) return true;
+      entry.invalidated = true;
+      return false;
+    });
   }
 
   /// 拉取指定房间+类型的历史记录(默认 1 年)。
@@ -527,6 +630,7 @@ class BalanceQueryProvider extends ChangeNotifier {
     final roomKey = _roomKeyFor(binding);
     _balanceEntries.removeWhere((key, _) => key.roomKey == roomKey);
     _trendEntries.removeWhere((key, _) => key.roomKey == roomKey);
+    _orderSyncEntries.removeWhere((key, _) => key.roomKey == roomKey);
   }
 
   _TrendEntry _trendEntryFor(
@@ -580,10 +684,7 @@ class BalanceQueryProvider extends ChangeNotifier {
       await _db.deleteBalanceRecordsBefore(
         now.subtract(_balanceHistoryRetention),
       );
-      _trendEntries.removeWhere(
-        (key, _) =>
-            key.roomKey == record.roomKey && key.balanceType == balanceType,
-      );
+      _invalidateTrendCache(record.roomKey, balanceType);
     } catch (e, logStackTrace) {
       AppLog.e(_tag, '_recordHistory 失败', error: e, stackTrace: logStackTrace);
     }

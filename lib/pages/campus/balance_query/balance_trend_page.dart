@@ -1,8 +1,11 @@
+import 'package:bugaoshan/l10n/app_localizations.dart';
 import 'package:bugaoshan/theme_shape.dart';
 import 'package:bugaoshan/utils/app_log.dart';
 import 'package:bugaoshan/utils/beijing_time.dart';
+import 'package:bugaoshan/widgets/adaptive/adaptive_glass_controls.dart';
 import 'package:bugaoshan/widgets/dialog/dialog.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:bugaoshan/providers/balance_query_provider.dart';
 import 'package:bugaoshan/pages/campus/balance_query/widgets/balance_trend_chart_card.dart';
 import 'package:bugaoshan/pages/campus/balance_query/widgets/balance_trend_custom_range_card.dart';
@@ -48,6 +51,7 @@ class _BalanceTrendPageState extends State<BalanceTrendPage> {
   /// 懒初始化:首次切到 custom 时设为"倒数 7 天 ~ 今天"。
   DateTime? _customStart;
   DateTime? _customEnd;
+  bool _compressExport = false;
 
   @override
   void initState() {
@@ -149,10 +153,140 @@ class _BalanceTrendPageState extends State<BalanceTrendPage> {
     _loadHistory();
   }
 
+  void _showShareSyncSheet() {
+    final l10n = AppLocalizations.of(context)!;
+    showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) => SingleChildScrollView(
+          padding: withSystemBottomInset(
+            sheetContext,
+            const EdgeInsets.only(bottom: 16),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 8, 24, 4),
+                child: Text(
+                  l10n.balanceTrendShareSync,
+                  style: Theme.of(sheetContext).textTheme.titleMedium,
+                ),
+              ),
+              AdaptiveGlassSwitchListTile(
+                secondary: const Icon(Icons.compress_outlined),
+                title: Text(l10n.balanceTrendExportGzipToggle),
+                subtitle: Text(l10n.balanceTrendExportGzipDesc),
+                value: _compressExport,
+                onChanged: (value) {
+                  setState(() => _compressExport = value);
+                  setSheetState(() {});
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.copy_outlined),
+                title: Text(l10n.balanceTrendExportJson),
+                subtitle: Text(l10n.balanceTrendExportJsonDesc),
+                onTap: () async {
+                  Navigator.pop(sheetContext);
+                  await _copyExportData();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.content_paste_go_outlined),
+                title: Text(l10n.balanceTrendImportClipboard),
+                subtitle: Text(l10n.balanceTrendImportClipboardDesc),
+                onTap: () async {
+                  Navigator.pop(sheetContext);
+                  await _importFromClipboard();
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _copyExportData() async {
+    final l10n = AppLocalizations.of(context)!;
+    try {
+      final data = await widget.provider.exportRoomShareJson(
+        widget.balanceType,
+        compress: _compressExport,
+      );
+      await Clipboard.setData(ClipboardData(text: data));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(l10n.balanceTrendCopied)));
+    } catch (e, logStackTrace) {
+      AppLog.e(_tag, '_copyExportData 失败', error: e, stackTrace: logStackTrace);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.toString())));
+    }
+  }
+
+  Future<void> _importFromClipboard() async {
+    final l10n = AppLocalizations.of(context)!;
+    try {
+      final data = await Clipboard.getData(Clipboard.kTextPlain);
+      final raw = data?.text?.trim() ?? '';
+      if (raw.isEmpty) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.balanceTrendClipboardEmpty)),
+        );
+        return;
+      }
+      final result = await widget.provider.importRoomShareJson(
+        balanceType: widget.balanceType,
+        rawJson: raw,
+      );
+      await _loadHistory(force: false);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '${l10n.balanceTrendImportSuccess}: +${result.addedRecords} / +${result.addedRecharges}',
+          ),
+          action: SnackBarAction(
+            label: l10n.balanceTrendReplyExport,
+            onPressed: _copyExportData,
+          ),
+        ),
+      );
+    } catch (e, logStackTrace) {
+      AppLog.e(
+        _tag,
+        '_importFromClipboard 失败',
+        error: e,
+        stackTrace: logStackTrace,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.toString())));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     return Scaffold(
-      appBar: AppBar(title: Text(widget.title)),
+      appBar: AppBar(
+        title: Text(widget.title),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.sync_alt),
+            tooltip: l10n.balanceTrendShareSync,
+            onPressed: _showShareSyncSheet,
+          ),
+        ],
+      ),
       body: ListenableBuilder(
         listenable: widget.provider,
         builder: (context, _) {

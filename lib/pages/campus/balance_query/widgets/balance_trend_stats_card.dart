@@ -119,6 +119,12 @@ class BalanceTrendStatsCard extends StatelessWidget {
               l10n.balanceTrendRecordCount,
               isLoading ? placeholder : '${trend.recordCount}',
             ),
+            if (!isLoading && trend.knownRechargeYuan > 0)
+              _infoRow(
+                context,
+                l10n.balanceTrendKnownRecharges,
+                '${formatMoney(trend.knownRechargeYuan)} (${trend.matchedRechargeCount})',
+              ),
             if (!isLoading && trend.skippedRechargeSegments > 0)
               _infoRow(
                 context,

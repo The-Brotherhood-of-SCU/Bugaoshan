@@ -69,4 +69,22 @@ class PayAppApiService {
       (client) => _service.queryRoomInfo(client, cusNo, type, cusName),
     );
   }
+
+  /// 分页查询个人充值订单记录（type: 1=照明，2=空调）
+  Future<OrderPage> queryOrder({
+    required String cusNo,
+    required int type,
+    int pageIndex = 1,
+    int pageSize = 20,
+  }) {
+    return _request(
+      (client) => _service.queryOrder(
+        client,
+        cusNo: cusNo,
+        type: type,
+        pageIndex: pageIndex,
+        pageSize: pageSize,
+      ),
+    );
+  }
 }

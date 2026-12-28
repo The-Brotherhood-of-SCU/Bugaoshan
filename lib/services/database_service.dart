@@ -8,14 +8,16 @@ import 'package:path_provider/path_provider.dart';
 import 'package:bugaoshan/utils/app_log.dart';
 
 import 'package:sqflite/sqflite.dart';
+import 'package:bugaoshan/models/balance_recharge.dart';
 import 'package:bugaoshan/models/balance_record.dart';
+import 'package:bugaoshan/models/balance_room_share.dart';
 import 'package:bugaoshan/models/course.dart';
 
 const String _keyCurrentScheduleId = 'currentScheduleId';
 
 class DatabaseService {
   static const String _tag = 'DatabaseService';
-  static const int _schemaVersion = 3;
+  static const int _schemaVersion = 4;
 
   late Database _db;
 
@@ -33,10 +35,11 @@ class DatabaseService {
   @visibleForTesting
   DatabaseService.forTesting(Database db) : _db = db;
 
-  /// 测试用:确保 balance_records 表存在(供 [forTesting] 后调用)。
+  /// 测试用:确保 balance_records 与 balance_recharges 表存在(供 [forTesting] 后调用)。
   @visibleForTesting
   Future<void> ensureBalanceRecordsTableForTesting() async {
     await _createBalanceRecordsTable(_db);
+    await _createBalanceRechargesTable(_db);
   }
 
   /// 按实际表结构补齐当前所需字段，不依赖旧版本号推断字段是否存在。
@@ -74,9 +77,9 @@ class DatabaseService {
     return true;
   }
 
-  /// 打开数据库，仅对版本低于3的旧库检查并修复结构。
+  /// 打开数据库，仅对版本低于当前支持版本的旧库检查并修复结构。
   ///
-  /// 版本3及以上视为已具备当前结构，跳过补列、补表和迁移事务。
+  /// 版本达到当前支持版本及以上视为已具备当前结构，跳过补列、补表和迁移事务。
   /// 不向 sqflite 传 version，避免它回写更低的版本号。
   /// 打开或修复失败时记录原始异常和堆栈，并继续向上传播。
   Future<Database> openDatabaseAtPath(String path) {
@@ -103,6 +106,7 @@ class DatabaseService {
             await _createSchema(txn);
             await _ensureCourseColumns(txn);
             await _createBalanceRecordsTable(txn);
+            await _createBalanceRechargesTable(txn);
             await txn.execute('PRAGMA user_version = $_schemaVersion');
           }, exclusive: true);
         },
@@ -528,6 +532,131 @@ class DatabaseService {
   Future<int> deleteBalanceRecordsByRoom(String roomKey) async {
     return await _db.delete(
       'balance_records',
+      where: 'room_key = ?',
+      whereArgs: [roomKey],
+    );
+  }
+
+  /// 共享导入仅补缺失数据。查重和两张表的写入共用事务，
+  /// 避免并发导入重复计数，或订单写入失败时只留下采样点。
+  Future<BalanceRoomImportResult> mergeBalanceRoomShare(
+    BalanceRoomSharePayload payload,
+  ) {
+    return _db.transaction((txn) async {
+      final batch = txn.batch();
+      var addedRecords = 0;
+      var addedRecharges = 0;
+      if (payload.records.isNotEmpty) {
+        final rows = await txn.query(
+          'balance_records',
+          columns: ['timestamp'],
+          where: 'room_key = ? AND balance_type = ?',
+          whereArgs: [payload.roomKey, payload.balanceType],
+        );
+        final timestamps = {for (final row in rows) row['timestamp'] as int};
+        for (final record in payload.records) {
+          if (!timestamps.add(record.timestamp.millisecondsSinceEpoch)) {
+            continue;
+          }
+          batch.insert('balance_records', record.toRow()..remove('id'));
+          addedRecords++;
+        }
+      }
+      if (payload.recharges.isNotEmpty) {
+        // order_no 是全表主键，不能用导入的快照覆盖缴费平台同步的订单。
+        final rows = await txn.query(
+          'balance_recharges',
+          columns: ['order_no'],
+        );
+        final orderNos = {for (final row in rows) row['order_no'] as String};
+        for (final recharge in payload.recharges) {
+          if (!orderNos.add(recharge.orderNo)) continue;
+          batch.insert('balance_recharges', recharge.toRow());
+          addedRecharges++;
+        }
+      }
+      if (batch.length > 0) await batch.commit(noResult: true);
+      return BalanceRoomImportResult(
+        addedRecords: addedRecords,
+        addedRecharges: addedRecharges,
+      );
+    });
+  }
+
+  // ==================== Balance Recharges ====================
+
+  Future<void> _createBalanceRechargesTable(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS balance_recharges (
+        order_no TEXT PRIMARY KEY,
+        room_key TEXT NOT NULL,
+        balance_type INTEGER NOT NULL,
+        timestamp INTEGER NOT NULL,
+        amount_yuan REAL NOT NULL,
+        order_state INTEGER NOT NULL,
+        source TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_balance_recharges_lookup
+      ON balance_recharges(room_key, balance_type, timestamp)
+    ''');
+  }
+
+  Future<void> upsertBalanceRecharges(List<BalanceRecharge> recharges) async {
+    if (recharges.isEmpty) return;
+    await _db.transaction((txn) async {
+      for (final recharge in recharges) {
+        await txn.insert(
+          'balance_recharges',
+          recharge.toRow(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+    });
+  }
+
+  Future<List<BalanceRecharge>> getBalanceRecharges({
+    required String roomKey,
+    required int balanceType,
+    DateTime? since,
+    DateTime? until,
+    bool onlyCredited = false,
+  }) async {
+    final where = StringBuffer('room_key = ? AND balance_type = ?');
+    final whereArgs = <dynamic>[roomKey, balanceType];
+    if (onlyCredited) {
+      where.write(' AND order_state = ? AND amount_yuan > 0');
+      whereArgs.add(BalanceRecharge.stateCredited);
+    }
+    if (since != null) {
+      where.write(' AND timestamp >= ?');
+      whereArgs.add(since.millisecondsSinceEpoch);
+    }
+    if (until != null) {
+      where.write(' AND timestamp <= ?');
+      whereArgs.add(until.millisecondsSinceEpoch);
+    }
+    final rows = await _db.query(
+      'balance_recharges',
+      where: where.toString(),
+      whereArgs: whereArgs,
+      orderBy: 'timestamp ASC',
+    );
+    return rows.map(BalanceRecharge.fromRow).toList();
+  }
+
+  Future<int> deleteBalanceRechargesBefore(DateTime threshold) async {
+    return await _db.delete(
+      'balance_recharges',
+      where: 'timestamp < ?',
+      whereArgs: [threshold.millisecondsSinceEpoch],
+    );
+  }
+
+  Future<int> deleteBalanceRechargesByRoom(String roomKey) async {
+    return await _db.delete(
+      'balance_recharges',
       where: 'room_key = ?',
       whereArgs: [roomKey],
     );

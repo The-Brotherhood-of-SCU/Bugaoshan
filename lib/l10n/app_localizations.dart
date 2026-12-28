@@ -3469,6 +3469,78 @@ abstract class AppLocalizations {
   /// **'CNY/kWh'**
   String get balanceTrendUnitYuanPerKwh;
 
+  /// No description provided for @balanceTrendKnownRecharges.
+  ///
+  /// In en, this message translates to:
+  /// **'Matched Recharges'**
+  String get balanceTrendKnownRecharges;
+
+  /// No description provided for @balanceTrendShareSync.
+  ///
+  /// In en, this message translates to:
+  /// **'Dorm Sync'**
+  String get balanceTrendShareSync;
+
+  /// No description provided for @balanceTrendExportGzipToggle.
+  ///
+  /// In en, this message translates to:
+  /// **'Compress with Gzip'**
+  String get balanceTrendExportGzipToggle;
+
+  /// No description provided for @balanceTrendExportGzipDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Shortens long histories; import auto-detects'**
+  String get balanceTrendExportGzipDesc;
+
+  /// No description provided for @balanceTrendExportJson.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy Export Data'**
+  String get balanceTrendExportJson;
+
+  /// No description provided for @balanceTrendExportJsonDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Samples & order IDs/amounts only (no student ID or name)'**
+  String get balanceTrendExportJsonDesc;
+
+  /// No description provided for @balanceTrendImportClipboard.
+  ///
+  /// In en, this message translates to:
+  /// **'Import from Clipboard'**
+  String get balanceTrendImportClipboard;
+
+  /// No description provided for @balanceTrendImportClipboardDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-detects plain JSON or Gzip and merges idempotently'**
+  String get balanceTrendImportClipboardDesc;
+
+  /// No description provided for @balanceTrendClipboardEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Clipboard is empty. Copy your roommate\'s exported data first.'**
+  String get balanceTrendClipboardEmpty;
+
+  /// No description provided for @balanceTrendReplyExport.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy Reply'**
+  String get balanceTrendReplyExport;
+
+  /// No description provided for @balanceTrendCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied to clipboard'**
+  String get balanceTrendCopied;
+
+  /// No description provided for @balanceTrendImportSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Import completed'**
+  String get balanceTrendImportSuccess;
+
   /// No description provided for @balanceQuerySettings.
   ///
   /// In en, this message translates to:
@@ -3484,7 +3556,7 @@ abstract class AppLocalizations {
   /// No description provided for @autoSampleBalanceOnLoginDesc.
   ///
   /// In en, this message translates to:
-  /// **'After login, if no record exists for today, automatically query the current room\'s electricity and AC balance once to improve the statistics'**
+  /// **'When payment session is ready and over 2 hours since the last record, automatically query electricity and AC balances once to improve statistics'**
   String get autoSampleBalanceOnLoginDesc;
 
   /// No description provided for @scuLoginDisclaimerPwd.
