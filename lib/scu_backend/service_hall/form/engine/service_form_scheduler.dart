@@ -105,8 +105,8 @@ class ServiceFormScheduler {
         _invalidate(form.applyDataSourceValue(source, response['list']));
       }
     } catch (error, stack) {
-      onError(error, stack);
       if (_running[source] != request) return;
+      onError(error, stack);
       _failed.add(source);
     }
     // 回填可能触发隐藏并清空本次请求自己的输入，此时也要继续派发等待项。
