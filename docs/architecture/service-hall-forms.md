@@ -22,7 +22,7 @@
 
 [表单模型](../../lib/scu_backend/service_hall/form/models/) 保存权限、字段和预填信息。[规则](../../lib/scu_backend/service_hall/form/rules/) 负责组件约束、显隐动作和校验。[执行逻辑](../../lib/scu_backend/service_hall/form/engine/) 负责状态、取数和序列化。需要求值的 `ShowHide` 条件、`Validate.type=2` 和旧版日期顺序规则共用 [QuickJS](../../lib/scu_backend/service_hall/expression/service_js_engine.dart)。普通必填、字数、日期范围和预定义格式校验仍由 Dart 处理。
 
-1. [转换器](../../lib/scu_backend/service_hall/expression/service_expression_parser.dart) 扫描整条规则，含所有短路分支。允许字段占位符、字面量、括号、算术、比较、逻辑运算、`Number`、`.length`、选项首值、包含判断和已知日期函数。遇到未知标识符、任意属性访问或语句，整个事项仅预览。单条规则最多 4096 个 UTF-16 码元、256 个词元、32 层括号。
+1. [转换器](../../lib/scu_backend/service_hall/expression/service_expression_parser.dart) 跳过字符串字面量和注释，只转换字段占位符、`new Date(` 和已知服务端函数 `{f_dateDayMinus}(`。遇到未知 `{f_...}` 服务端函数、空规则或超长规则（超过 4096 个 UTF-16 码元），整个事项仅预览；其余 JS 语法与运行时错误交由 QuickJS 沙箱处理。
 2. 例如 `{p_SelectV2_186}[0].value==5` 会转换为 `first(v[0]) == 5`。规则中引用的字段按首次出现顺序去重，运行时单独传参。国家传名称，数字控件传解析后的数值，多选传字符串列表。表单内容不拼接进 JS 源码。
 3. 每张表在首次编译规则时创建独立的 QuickJS 运行时。控制器预编译发起节点的规则并复用函数，单表至多 256 个函数，退出或登出时释放。JS 同步执行，单次调用限时 10 毫秒，单个运行时的 JS 堆限制为 8 MiB。禁用 Web API，不注册网络、文件、认证和原生调用通道。
 4. 平台缺少引擎、编译或执行失败时，停止编辑并提供学校网页入口。提交阶段会再次检查规则状态，避免在校验失败时上传附件。没有表达式的表单无需加载原生库。Android、iOS、Linux、macOS、Windows 使用插件的原生实现。[鸿蒙](../../ohos/README.md#quickjs) 使用组织维护的插件分支，由插件完成 HAR 构建和动态库加载。Web 上需要求值的表单走只读预览。

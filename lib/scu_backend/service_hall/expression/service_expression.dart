@@ -1,8 +1,6 @@
-import 'dart:convert';
-
 part 'service_expression_parser.dart';
 
-/// 只允许由白名单转换器构造。JS 源码不包含字段名或表单值。
+/// 仅由占位符转换器构造。JS 源码不包含表单值，运行安全由 QuickJS 沙箱保障。
 final class ServiceExpression {
   final String source;
   final List<String> fields;

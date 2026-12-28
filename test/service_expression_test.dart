@@ -91,32 +91,38 @@ void main() {
     expect(engine.evaluate(expr, (k) => k == 'Start' ? start : null), isFalse);
   });
 
-  test('拒绝不允许的调用、属性、语句、坏语法和超限表达式', () {
+  test('拒绝空表达式、超长表达式和未知服务端函数', () {
     for (final source in [
       '',
       '  ',
-      'true || fetch("x")',
-      'false && globalThis',
-      '({p_A} = 1)',
-      '{p_A}.constructor',
-      '{p_A}["value"]',
-      '{p_A}()',
-      '1; true',
-      'true /* comment */',
-      'Number(1,2)',
-      '{f_dateDayMinus}({p_A})',
       '{f_undefined}({p_X})',
-      'true && (false',
-      '1 +',
-      'true || (1, 2)',
-      '() => true',
-      'new Date()',
       '1' * 4097,
-      "${'(' * 40}true${')' * 40}",
-      List.filled(160, 'true').join(' || '),
     ]) {
       expect(ServiceExpression.parse(source), isNull, reason: source);
     }
+  });
+
+  test('放行标准 JS 语法，并跳过字符串和注释中的占位符', () {
+    final expr = ServiceExpression.parse(
+      r"{p_A}.trim() === 'it\'s {p_B}' /* {p_C} */ ? Math.round({p_D}) > 1 : false",
+    )!;
+    expect(expr.fields, ['A', 'D']);
+    expect(expr.source, contains(r"'it\'s {p_B}'"));
+    expect(expr.source, contains('/* {p_C} */'));
+  });
+
+  testWithQuickJs('QuickJS 可执行三元、Math 等标准 JS 表达式', () {
+    final expr = ServiceExpression.parse(
+      r"{p_A}.trim() === 'it\'s ok' ? Math.round(Number({p_B})) >= 2 : false",
+    )!;
+    expect(
+      engine.evaluate(expr, (k) => k == 'A' ? " it's ok " : '1.6'),
+      isTrue,
+    );
+    expect(
+      engine.evaluate(expr, (k) => k == 'A' ? " it's ok " : '1.4'),
+      isFalse,
+    );
   });
 
   testWithQuickJs('单表独立缓存，释放幂等且不影响第二张表', () {

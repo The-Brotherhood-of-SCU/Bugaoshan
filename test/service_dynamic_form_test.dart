@@ -335,7 +335,7 @@ void main() {
         ...plugins,
         'Validate_4': _plugin('dValidate', {
           'type': 2,
-          'rule': 'unsupported()',
+          'rule': '{f_unsupported}({p_Input_1})',
         }),
       }).schema.supportsNativeForm,
       isFalse,
@@ -357,12 +357,12 @@ void main() {
     expect(c.validate(), isNull);
   });
 
-  test('未知表达式即使处于短路分支也只能预览', () {
+  test('未知服务端函数即使处于短路分支也只能预览', () {
     for (final expression in [
-      'true || unsupported()',
-      'false && unsupported()',
-      '{p_Input_1}==unsupported()',
-      "false || {p_Input_1}.includes('x') && unsupported()",
+      'true || {f_unsupported}()',
+      'false && {f_unsupported}()',
+      '{p_Input_1}=={f_unsupported}()',
+      "false || {p_Input_1}.includes('x') && {f_unsupported}()",
     ]) {
       final c = _controller({
         'Input_1': _plugin('dInput'),
