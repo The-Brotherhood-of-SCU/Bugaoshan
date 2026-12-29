@@ -68,7 +68,7 @@ feature/fix/docs/*  --PR-->  preview（预览版/RC）  --PR-->  main（正式�
 - F-Droid `metadata/*.yml` 与 changelogs 必须在 `preview → main` PR 前更新；正式版发布前的一致性检查会拦截缺失或版本不匹配。
 - pre-flight 不是 required check，红/绿都不阻塞合并；真正的闸门是 review。要硬拦截需在仓库设置中把检查设为 required。
 - `release.yml` 不监听 tag push；手动推任何 tag 都不会触发发布。tag 由发布流程在构建前自动创建。
-- macOS DMG 由个人仓库 `wjlfish/Bugaoshan-macos` 独立构建发布；主仓库只发布 Android / Windows / Linux。
+- GitHub Releases 只打包 Android、Windows 和 Linux。macOS 通过 [Mac App Store](macos-distribution.md) 独立发布。
 - Android 正式发布（`channel == 'formal'`）通过 `FLUTTER_INAPPWEBVIEW_ANDROID_FROM_SOURCE=1` 从源码编译 `flutter_inappwebview_android`，与 F-Droid 可复现构建对齐；`preview` 发布与 PR 验证默认保持 `0`（使用预编译 AAR 以加快构建）。
 
 ## 6. 文件

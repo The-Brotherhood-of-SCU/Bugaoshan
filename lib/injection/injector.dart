@@ -491,7 +491,7 @@ void _configureAsyncDependencies() {
   getIt.registerSingletonAsync<CcfddlProvider>(() async {
     await getIt.isReady<CcfddlService>();
     return CcfddlProvider(getIt<CcfddlService>());
-  });
+  }, dispose: (provider) => provider.dispose());
   getIt.registerSingletonAsync<WidgetUpdateService>(
     () async {
       await getIt.isReady<CourseProvider>();

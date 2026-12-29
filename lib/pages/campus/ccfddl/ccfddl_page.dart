@@ -8,6 +8,7 @@ import 'package:bugaoshan/pages/campus/ccfddl/ccfddl_filter_sheet.dart';
 import 'package:bugaoshan/pages/campus/ccfddl/ccfddl_widgets.dart';
 import 'package:bugaoshan/providers/ccfddl_provider.dart';
 import 'package:bugaoshan/theme_shape.dart';
+import 'package:bugaoshan/utils/beijing_time.dart';
 import 'package:bugaoshan/widgets/common/retryable_error_widget.dart';
 import 'package:bugaoshan/widgets/common/swipe_page_view.dart';
 import 'package:bugaoshan/widgets/navigation/home_dock_insets.dart';
@@ -116,6 +117,7 @@ class _CcfddlPageState extends State<CcfddlPage>
   }
 
   Future<void> _exportFavoritesCalendar() {
+    final AppLocalizations l10n = AppLocalizations.of(context)!;
     final DateTime nowUtc = widget.now().toUtc();
     // 收藏按系列保存，旧届仍可能有待处理的 rebuttal 或录用通知。
     final items = <({CcfddlConference conference, CcfddlEdition edition})>[
@@ -128,11 +130,12 @@ class _CcfddlPageState extends State<CcfddlPage>
       items: items,
       nowUtc: nowUtc,
       fileBaseName: 'CCFDDL_Favorites',
+      labels: ccfddlCalendarLabels(l10n),
     );
     return exportCcfddlCalendar(
       context,
       payload,
-      AppLocalizations.of(context)!.ccfddlExportFavoritesCalendar,
+      l10n.ccfddlExportFavoritesCalendar,
     );
   }
 
@@ -373,6 +376,7 @@ class _CcfddlPageState extends State<CcfddlPage>
         showReset: showReset,
       );
     }
+    final DateTime? updatedAt = _provider.lastUpdated;
     return RefreshIndicator(
       onRefresh: _handleRefresh,
       child: ListView.builder(
@@ -382,8 +386,22 @@ class _CcfddlPageState extends State<CcfddlPage>
           16,
           HomeDockInsets.bottomOf(context) + 24,
         ),
-        itemCount: items.length,
+        itemCount: items.length + (updatedAt == null ? 0 : 1),
         itemBuilder: (context, index) {
+          if (index == items.length) {
+            return Padding(
+              padding: const EdgeInsets.only(top: 8, bottom: 4),
+              child: Text(
+                AppLocalizations.of(context)!.ccfddlLastUpdated(
+                  formatBeijing(updatedAt!, 'yyyy-MM-dd HH:mm'),
+                ),
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            );
+          }
           final item = items[index];
           final key = item.conference.conferenceKey;
           final milestone =

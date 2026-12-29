@@ -32,6 +32,21 @@ class _FakeHttpClient extends http.BaseClient {
   }
 }
 
+class _FailingPersistenceService extends CcfddlService {
+  _FailingPersistenceService(SharedPreferences prefs, AppConfigProvider config)
+    : super(prefs, GithubResourceService(config));
+
+  @override
+  Future<void> saveFavoriteKeys(Set<String> keys) async {
+    throw Exception('disk full');
+  }
+
+  @override
+  Future<void> saveDisplayUtc8(bool value) async {
+    throw Exception('disk full');
+  }
+}
+
 void main() {
   late Directory tempCacheDir;
 
@@ -154,13 +169,102 @@ void main() {
       );
     });
 
+    test('支持常见 IANA 时区、夏令时切换与 Etc/GMT 反向偏移', () {
+      // America/New_York：冬令时 EST (UTC-5) / 夏令时 EDT (UTC-4)
+      expect(
+        CcfddlTimezoneParser.deadlineToUtc(
+          '2027-01-20 23:59:59',
+          'America/New_York',
+        ),
+        DateTime.utc(2027, 1, 21, 4, 59, 59),
+      );
+      expect(
+        CcfddlTimezoneParser.deadlineToUtc(
+          '2027-05-15 23:59:59',
+          'America/New_York',
+        ),
+        DateTime.utc(2027, 5, 16, 3, 59, 59),
+      );
+      // 2027-03-14 春季 02:00 -> 03:00：02:30 不存在
+      expect(
+        CcfddlTimezoneParser.deadlineToUtc(
+          '2027-03-14 02:30:00',
+          'America/New_York',
+        ),
+        isNull,
+      );
+      expect(
+        CcfddlTimezoneParser.deadlineToUtc(
+          '2027-03-14 01:59:59',
+          'America/New_York',
+        ),
+        DateTime.utc(2027, 3, 14, 6, 59, 59),
+      );
+      // 2027-11-07 秋季 02:00 -> 01:00：01:30 歧义
+      expect(
+        CcfddlTimezoneParser.deadlineToUtc(
+          '2027-11-07 01:30:00',
+          'America/New_York',
+        ),
+        isNull,
+      );
+      expect(
+        CcfddlTimezoneParser.deadlineToUtc(
+          '2027-11-07 02:00:00',
+          'America/New_York',
+        ),
+        DateTime.utc(2027, 11, 7, 7, 0, 0),
+      );
+
+      // CET：冬季 UTC+1 / 夏季 UTC+2，最后周日切换
+      expect(
+        CcfddlTimezoneParser.deadlineToUtc('2027-01-15 12:00:00', 'CET'),
+        DateTime.utc(2027, 1, 15, 11, 0, 0),
+      );
+      expect(
+        CcfddlTimezoneParser.deadlineToUtc('2027-07-15 12:00:00', 'CET'),
+        DateTime.utc(2027, 7, 15, 10, 0, 0),
+      );
+      expect(
+        CcfddlTimezoneParser.deadlineToUtc('2027-03-28 02:30:00', 'CET'),
+        isNull,
+      );
+      expect(
+        CcfddlTimezoneParser.deadlineToUtc('2027-10-31 02:30:00', 'CET'),
+        isNull,
+      );
+
+      // 固定偏移 IANA 时区与 GMT±X
+      expect(
+        CcfddlTimezoneParser.deadlineToUtc('2027-05-15 12:00:00', 'Asia/Tokyo'),
+        DateTime.utc(2027, 5, 15, 3, 0, 0),
+      );
+      expect(
+        CcfddlTimezoneParser.deadlineToUtc('2027-05-15 12:00:00', 'GMT+8'),
+        DateTime.utc(2027, 5, 15, 4, 0, 0),
+      );
+      // IANA Etc/GMT+5 实为 UTC-5
+      expect(
+        CcfddlTimezoneParser.deadlineToUtc('2027-05-15 12:00:00', 'Etc/GMT+5'),
+        DateTime.utc(2027, 5, 15, 17, 0, 0),
+      );
+      // 澳新南半球夏令时：2027-01 为 AEDT (UTC+11)
+      expect(
+        CcfddlTimezoneParser.deadlineToUtc(
+          '2027-01-15 12:00:00',
+          'Australia/Sydney',
+        ),
+        DateTime.utc(2027, 1, 15, 1, 0, 0),
+      );
+    });
+
     test('未知时区区分为 unresolved 而非伪装成 TBD', () {
       final CcfddlEdition edition = CcfddlEdition.fromJson(<String, dynamic>{
         'year': 2027,
         'id': 'euro27',
         'link': 'https://example.org/',
-        'timezone': 'America/New_York',
-        'place': 'New York',
+        'timezone': 'Mars/Olympus',
+        'place': 'Olympus Mons',
         'date': 'May 2027',
         'timeline': <Map<String, dynamic>>[
           <String, dynamic>{'deadline': '2027-05-15 23:59:59'},
@@ -584,8 +688,12 @@ void main() {
         contains('UID:ccfddl-ai-neurips-2027-deadline-r1@bugaoshan'),
       );
       expect(payload.icsContent, contains(r'LOCATION:中国·北京\, 国家会议中心'));
+      expect(payload.icsContent, contains('BEGIN:VALARM'));
+      expect(payload.icsContent, contains('TRIGGER:PT0S'));
+      expect(payload.icsContent, contains('END:VALARM'));
       expect(payload.events.last['start'], containsPair('second', 59));
       expect(payload.events.last['end'], containsPair('second', 59));
+      expect(payload.events.last['alarmMinutesBefore'], 0);
     });
 
     test('多轮投稿按字段顺序保留轮次、备注与日历事件标识', () async {
@@ -876,7 +984,7 @@ void main() {
       expect(cachedProvider.error, isNull);
     });
 
-    test('损坏或缺失的文件缓存均返回 null', () async {
+    test('损坏的缓存返回 null 并清理文件，缺失时同样返回 null', () async {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       final AppConfigProvider appConfig = await createAppConfig(prefs);
       final _FakeHttpClient dummyClient = _FakeHttpClient(
@@ -888,14 +996,68 @@ void main() {
         cacheDirectoryProvider: () async => tempCacheDir,
       );
 
-      // 损坏的 allconf.json -> loadCachedConferences 安全返回 null
+      // 损坏的 allconf.json -> loadCachedConferences 安全返回 null 并删除坏文件
       final File confFile = File('${tempCacheDir.path}/ccfddl/allconf.json');
       await confFile.parent.create(recursive: true);
       await confFile.writeAsString('{broken json');
       expect(await service.loadCachedConferences(), isNull);
+      expect(await confFile.exists(), isFalse);
 
-      await confFile.delete();
       expect(await service.loadCachedConferences(), isNull);
+    });
+
+    test('偏好持久化失败时回滚收藏与时区状态并记录日志', () async {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final AppConfigProvider appConfig = await createAppConfig(prefs);
+      final service = _FailingPersistenceService(prefs, appConfig);
+      final provider = CcfddlProvider(service);
+      addTearDown(provider.dispose);
+
+      await provider.toggleFavorite('AI/neurips');
+      expect(provider.isFavorite('AI/neurips'), isFalse);
+      expect(provider.hasFavorites, isFalse);
+
+      await provider.setDisplayUtc8(false);
+      expect(provider.displayUtc8, isTrue);
+    });
+
+    test('日历导出支持传入本地化文案并保持默认英文标签', () async {
+      final prefs = await SharedPreferences.getInstance();
+      final service = CcfddlService(
+        prefs,
+        GithubResourceService(await createAppConfig(prefs)),
+      );
+      final List<CcfddlConference> confs = CcfddlService.parseConferencesJson(
+        sampleAllConf,
+      );
+      final CcfddlConference neurips = confs.first;
+      final item = (conference: neurips, edition: neurips.editions.first);
+      final english = service.buildCalendarPayload(
+        items: [item],
+        nowUtc: DateTime.utc(2026, 12, 18),
+      );
+      expect(
+        english.icsContent,
+        contains('SUMMARY:[CCF-A] NeurIPS 2027 Abstract Deadline'),
+      );
+
+      final localized = service.buildCalendarPayload(
+        items: [item],
+        nowUtc: DateTime.utc(2026, 12, 18),
+        labels: CcfddlCalendarLabels(
+          abstractDeadline: '摘要截稿',
+          submissionDeadline: '全文截稿',
+          rebuttalDeadline: 'Rebuttal 截止',
+          notification: '录用通知',
+          originalDeadline: (value) => '原截止时间：$value',
+          note: (value) => '备注：$value',
+          conferenceDate: (value) => '会议日期：$value',
+          website: (value) => '官网：$value',
+        ),
+      );
+      expect(localized.icsContent, contains('摘要截稿'));
+      expect(localized.icsContent, contains('原截止时间：'));
+      expect(localized.icsContent, contains('官网：'));
     });
 
     test('CcfddlProvider 在刷新进行中被 dispose 后不抛异常', () async {

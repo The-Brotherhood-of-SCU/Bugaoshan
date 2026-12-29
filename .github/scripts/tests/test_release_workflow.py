@@ -6,23 +6,21 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 
 
 class ReleaseWorkflowTest(unittest.TestCase):
-    def test_macos_download_points_to_shared_app_store_listing(self):
+    def test_macos_download_only_points_to_shared_app_store_listing(self):
         release_body = (
             REPOSITORY_ROOT / ".github/scripts/release_body.py"
         ).read_text(encoding="utf-8")
-
         self.assertIn(
-            "https://apps.apple.com/app/id6813305962",
-            release_body,
+            "- macOS: [App Store](https://apps.apple.com/app/id6813305962)",
+            release_body.splitlines(),
         )
-        self.assertNotIn("macos_arm64.dmg", release_body)
+        self.assertNotIn("Bugaoshan-macos/releases", release_body)
+        self.assertNotIn(".dmg", release_body.lower())
 
     def test_release_has_no_macos_job_secrets_or_wait(self):
         workflow = (REPOSITORY_ROOT / ".github/workflows/release.yml").read_text()
         for removed in ["build-macos", "MACOS_SIGN", "macos-release", "macos-signing", "*.dmg"]:
             self.assertNotIn(removed, workflow)
-        body = (REPOSITORY_ROOT / ".github/scripts/release_body.py").read_text()
-        self.assertIn("https://github.com/wjlfish/Bugaoshan-macos/releases", body)
 
     def test_ios_download_points_to_app_store(self):
         release_body = (

@@ -29,9 +29,6 @@ class ReleasePrepareTest(unittest.TestCase):
                 (android_dir / name).write_bytes(content)
             (windows_dir / "Bugaoshan.exe").write_bytes(b"dummy content")
             (linux_dir / "linux-release.tar.gz").write_bytes(b"linux")
-            validation_dir = root / "macos-validation-unsigned"
-            validation_dir.mkdir()
-            (validation_dir / "Bugaoshan-unsigned.zip").write_bytes(b"not distributable")
 
             release_prepare.prepare_release_files("v2.2.0", root=root)
 
@@ -49,7 +46,6 @@ class ReleasePrepareTest(unittest.TestCase):
             linux_targz = root / "bugaoshan_2.2.0_linux_x64.tar.gz"
             self.assertTrue(linux_targz.exists(), "Linux tar.gz file was not created")
             self.assertEqual(linux_targz.read_bytes(), b"linux")
-            self.assertEqual(list(root.glob("bugaoshan_*_macos*")), [])
             
             with zipfile.ZipFile(windows_zip, 'r') as zf:
                 self.assertIn("Bugaoshan.exe", zf.namelist())

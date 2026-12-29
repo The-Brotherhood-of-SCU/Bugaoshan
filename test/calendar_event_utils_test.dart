@@ -116,7 +116,36 @@ void main() {
       ).toPlatformJson();
 
       expect(payload['uid'], 'exam-abc@bugaoshan');
+      expect(payload, isNot(contains('alarmMinutesBefore')));
       expect(payload, isNot(contains('sourceUri')));
+    });
+
+    test('writes VALARM for events with alarm offset', () {
+      final event = CalendarEventPayload(
+        start: DateTime(2026, 7, 4, 16, 30),
+        end: DateTime(2026, 7, 4, 18, 30),
+        title: '截稿提醒',
+        location: '线上',
+        description: '截止前提醒',
+        uid: 'alarm-test@bugaoshan',
+        alarmMinutesBefore: 30,
+      );
+      final ics = CalendarIcsSerializer.serialize(
+        productName: 'Test',
+        events: <CalendarEventPayload>[event],
+      );
+
+      expect(
+        ics,
+        contains(
+          'BEGIN:VALARM\r\n'
+          'ACTION:DISPLAY\r\n'
+          'DESCRIPTION:截稿提醒\r\n'
+          'TRIGGER:-PT30M\r\n'
+          'END:VALARM\r\n',
+        ),
+      );
+      expect(event.toPlatformJson()['alarmMinutesBefore'], 30);
     });
 
     test(

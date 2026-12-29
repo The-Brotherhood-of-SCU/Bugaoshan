@@ -1,10 +1,23 @@
 import 'package:bugaoshan/l10n/app_localizations.dart';
 import 'package:bugaoshan/third_party/ccfddl/ccfddl.dart';
+import 'package:bugaoshan/third_party/ccfddl/ccfddl_service.dart';
 import 'package:bugaoshan/theme_shape.dart';
 import 'package:bugaoshan/widgets/common/styled_card.dart';
 import 'package:bugaoshan/utils/calendar_export_utils.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+
+CcfddlCalendarLabels ccfddlCalendarLabels(AppLocalizations l10n) =>
+    CcfddlCalendarLabels(
+      abstractDeadline: l10n.ccfddlMilestoneAbstract,
+      submissionDeadline: l10n.ccfddlMilestoneSubmission,
+      rebuttalDeadline: l10n.ccfddlMilestoneRebuttal,
+      notification: l10n.ccfddlMilestoneDecision,
+      originalDeadline: l10n.ccfddlCalendarOriginalDeadline,
+      note: l10n.ccfddlCalendarNote,
+      conferenceDate: l10n.ccfddlCalendarConferenceDate,
+      website: l10n.ccfddlCalendarWebsite,
+    );
 
 Future<void> exportCcfddlCalendar(
   BuildContext context,

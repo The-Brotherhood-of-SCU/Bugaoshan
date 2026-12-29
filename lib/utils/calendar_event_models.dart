@@ -79,6 +79,10 @@ class CalendarEventPayload {
   final String timeZone;
   final CalendarStructuredLocation? structuredLocation;
 
+  /// 系统日历提醒提前量（分钟，从事件开始时间起算）；为 null 时不生成提醒。
+  /// `0` 表示事件开始时提醒。
+  final int? alarmMinutesBefore;
+
   const CalendarEventPayload({
     required this.start,
     required this.end,
@@ -88,6 +92,7 @@ class CalendarEventPayload {
     required this.uid,
     this.timeZone = 'Asia/Shanghai',
     this.structuredLocation,
+    this.alarmMinutesBefore,
   });
 
   Map<String, Object> toPlatformJson() {
@@ -100,6 +105,9 @@ class CalendarEventPayload {
       'start': _dateComponents(start),
       'end': _dateComponents(end),
     };
+    if (alarmMinutesBefore != null) {
+      payload['alarmMinutesBefore'] = alarmMinutesBefore!;
+    }
     final structuredLocation = this.structuredLocation;
     if (structuredLocation != null) {
       payload['structuredLocation'] = structuredLocation.toPlatformJson();
@@ -207,6 +215,19 @@ class CalendarIcsSerializer {
     }
 
     _writeLine(buffer, 'DESCRIPTION:${escapeIcsText(event.description)}');
+    final alarmMinutesBefore = event.alarmMinutesBefore;
+    if (alarmMinutesBefore != null) {
+      _writeLine(buffer, 'BEGIN:VALARM');
+      _writeLine(buffer, 'ACTION:DISPLAY');
+      _writeLine(buffer, 'DESCRIPTION:${escapeIcsText(event.title)}');
+      _writeLine(
+        buffer,
+        alarmMinutesBefore <= 0
+            ? 'TRIGGER:PT0S'
+            : 'TRIGGER:-PT${alarmMinutesBefore}M',
+      );
+      _writeLine(buffer, 'END:VALARM');
+    }
     _writeLine(buffer, 'UID:${event.uid}');
     _writeLine(buffer, 'END:VEVENT');
   }
