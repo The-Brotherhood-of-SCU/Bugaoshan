@@ -69,7 +69,7 @@
 
 <div align="left">
 
-<a href="https://github.com/The-Brotherhood-of-SCU/Bugaoshan/releases/latest"><img src="https://raw.githubusercontent.com/Kunzisoft/Github-badge/main/get-it-on-github.png" alt="Get it on GitHub" width="217" align="middle"></a> &nbsp;&nbsp;&nbsp; <a href="https://apps.apple.com/cn/app/%E4%B8%8D%E9%AB%98%E5%B1%B1%E4%B8%8A/id6813305962"><img src="https://tools.applemediaservices.com/api/badges/download-on-the-app-store/black/zh-cn?size=250x83" alt="Download on the App Store" width="153" align="middle"></a> &nbsp;&nbsp;&nbsp; <a href="https://f-droid.org/packages/io.github.the_brotherhood_of_scu.bugaoshan"><img src="https://f-droid.org/badge/get-it-on.png" alt="Get it on F-Droid" width="217" align="middle"></a>
+<a href="https://github.com/The-Brotherhood-of-SCU/Bugaoshan/releases/latest"><img src="https://raw.githubusercontent.com/Kunzisoft/Github-badge/main/get-it-on-github.png" alt="Get it on GitHub" width="217" align="middle"></a> &nbsp;&nbsp;&nbsp; <a href="https://apps.apple.com/cn/app/%E4%B8%8D%E9%AB%98%E5%B1%B1%E4%B8%8A/id6813305962"><img src="./screenshot/get-it-on-app-store.png" alt="Download on the App Store" width="217" align="middle"></a> &nbsp;&nbsp;&nbsp; <a href="https://f-droid.org/packages/io.github.the_brotherhood_of_scu.bugaoshan"><img src="https://f-droid.org/badge/get-it-on.png" alt="Get it on F-Droid" width="217" align="middle"></a>
 
 </div>
 
