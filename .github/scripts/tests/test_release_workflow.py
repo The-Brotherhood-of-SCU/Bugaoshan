@@ -14,6 +14,8 @@ class ReleaseWorkflowTest(unittest.TestCase):
             "- macOS: [App Store](https://apps.apple.com/app/id6813305962)",
             release_body.splitlines(),
         )
+        self.assertNotIn("Bugaoshan-macos/releases", release_body)
+        self.assertNotIn(".dmg", release_body.lower())
 
     def test_release_has_no_macos_job_secrets_or_wait(self):
         workflow = (REPOSITORY_ROOT / ".github/workflows/release.yml").read_text()
