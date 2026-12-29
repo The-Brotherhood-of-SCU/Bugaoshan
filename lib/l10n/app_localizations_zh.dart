@@ -4110,6 +4110,31 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get ccfddlNoUpcomingToExport => '暂无可导出的未来明确截稿日期';
+
+  @override
+  String ccfddlLastUpdated(String time) {
+    return '更新于 $time';
+  }
+
+  @override
+  String ccfddlCalendarOriginalDeadline(String value) {
+    return '原截止时间：$value';
+  }
+
+  @override
+  String ccfddlCalendarNote(String value) {
+    return '备注：$value';
+  }
+
+  @override
+  String ccfddlCalendarConferenceDate(String value) {
+    return '会议日期：$value';
+  }
+
+  @override
+  String ccfddlCalendarWebsite(String value) {
+    return '官网：$value';
+  }
 }
 
 /// The translations for Chinese, as used in China, using the Han script (`zh_Hans_CN`).

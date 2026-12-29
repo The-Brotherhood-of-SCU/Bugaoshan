@@ -2315,5 +2315,10 @@
   "ccfddlRoundLabel": "第 {round} 轮",
   "ccfddlAcceptanceDetail": "录用 {accepted} / 投稿 {submitted} 篇",
   "ccfddlRefreshFailed": "刷新会议数据失败，已保留本地缓存",
-  "ccfddlNoUpcomingToExport": "暂无可导出的未来明确截稿日期"
+  "ccfddlNoUpcomingToExport": "暂无可导出的未来明确截稿日期",
+  "ccfddlLastUpdated": "更新于 {time}",
+  "ccfddlCalendarOriginalDeadline": "原截止时间：{value}",
+  "ccfddlCalendarNote": "备注：{value}",
+  "ccfddlCalendarConferenceDate": "会议日期：{value}",
+  "ccfddlCalendarWebsite": "官网：{value}"
 }

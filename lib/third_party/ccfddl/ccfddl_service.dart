@@ -111,9 +111,15 @@ class CcfddlService {
     final rawAcc = await _readCache(dir, _accCacheFileName);
     try {
       final decoded = await _decodeCatalogAsync(rawConf, rawAcc);
-      return decoded.conferences.isEmpty ? null : decoded.conferences;
+      if (decoded.conferences.isEmpty) {
+        await _deleteCache(dir, _confCacheFileName);
+        return null;
+      }
+      return decoded.conferences;
     } catch (e, stackTrace) {
       AppLog.e(_tag, '读取本地 CCFDDL 缓存失败', error: e, stackTrace: stackTrace);
+      // 损坏缓存无法自愈，删除后下次刷新/启动可重新落盘干净数据。
+      await _deleteCache(dir, _confCacheFileName);
       return null;
     }
   }
@@ -243,6 +249,15 @@ class CcfddlService {
     await temp.rename(target);
   }
 
+  Future<void> _deleteCache(Directory dir, String name) async {
+    try {
+      final file = File(path.join(dir.path, name));
+      if (await file.exists()) await file.delete();
+    } catch (e, stackTrace) {
+      AppLog.w(_tag, '无法删除损坏的会议缓存 $name', error: e, stackTrace: stackTrace);
+    }
+  }
+
   Future<T> _fetchWithFallback<T>({
     required String githubUrl,
     required String officialUrl,
@@ -348,7 +363,9 @@ class CcfddlService {
     required List<({CcfddlConference conference, CcfddlEdition edition})> items,
     required DateTime nowUtc,
     String fileBaseName = 'CCFDDL_Deadlines',
+    CcfddlCalendarLabels? labels,
   }) {
+    final resolvedLabels = labels ?? CcfddlCalendarLabels.english;
     final events = <CalendarEventPayload>[];
 
     for (final entry in items) {
@@ -360,12 +377,7 @@ class CcfddlService {
         // 载荷按 Asia/Shanghai 读取年月日时分秒。用 UTC 容器保存北京墙钟时间，
         // 避免设备本地夏令时跳变改写时间分量或改变一小时的窗口。
         final cstEnd = utc.toUtc().add(kBeijingUtcOffset);
-        final kindLabel = switch (m.kind) {
-          CcfddlMilestoneKind.abstractDeadline => 'Abstract Deadline',
-          CcfddlMilestoneKind.submissionDeadline => 'Submission Deadline',
-          CcfddlMilestoneKind.rebuttalDeadline => 'Rebuttal Deadline',
-          CcfddlMilestoneKind.decisionDeadline => 'Notification',
-        };
+        final kindLabel = resolvedLabels.milestoneLabel(m.kind);
         final roundSuffix = edition.roundCount > 1 ? ' (R${m.round})' : '';
         final title =
             '[CCF-${conf.rank.ccf}] ${conf.title} ${edition.year} $kindLabel$roundSuffix';
@@ -374,10 +386,12 @@ class CcfddlService {
           'CCF: ${conf.rank.ccf}'
               '${conf.rank.core != null ? " | CORE: ${conf.rank.core}" : ""}'
               '${conf.rank.thcpl != null ? " | TH-CPL: ${conf.rank.thcpl}" : ""}',
-          'Original Deadline: ${m.rawLocalTime} (${m.timezone})',
-          if (m.comment != null && m.comment!.isNotEmpty) 'Note: ${m.comment}',
-          if (edition.date.isNotEmpty) 'Conference Date: ${edition.date}',
-          if (edition.link.isNotEmpty) 'Website: ${edition.link}',
+          resolvedLabels.originalDeadline('${m.rawLocalTime} (${m.timezone})'),
+          if (m.comment != null && m.comment!.isNotEmpty)
+            resolvedLabels.note(m.comment!),
+          if (edition.date.isNotEmpty)
+            resolvedLabels.conferenceDate(edition.date),
+          if (edition.link.isNotEmpty) resolvedLabels.website(edition.link),
         ];
 
         events.add(
@@ -408,4 +422,45 @@ class CcfddlService {
       events: events,
     );
   }
+}
+
+/// 日历导出事件文案；不传入时保持英文默认文案。
+class CcfddlCalendarLabels {
+  final String abstractDeadline;
+  final String submissionDeadline;
+  final String rebuttalDeadline;
+  final String notification;
+  final String Function(String value) originalDeadline;
+  final String Function(String value) note;
+  final String Function(String value) conferenceDate;
+  final String Function(String value) website;
+
+  const CcfddlCalendarLabels({
+    required this.abstractDeadline,
+    required this.submissionDeadline,
+    required this.rebuttalDeadline,
+    required this.notification,
+    required this.originalDeadline,
+    required this.note,
+    required this.conferenceDate,
+    required this.website,
+  });
+
+  static final CcfddlCalendarLabels english = CcfddlCalendarLabels(
+    abstractDeadline: 'Abstract Deadline',
+    submissionDeadline: 'Submission Deadline',
+    rebuttalDeadline: 'Rebuttal Deadline',
+    notification: 'Notification',
+    originalDeadline: (value) => 'Original Deadline: $value',
+    note: (value) => 'Note: $value',
+    conferenceDate: (value) => 'Conference Date: $value',
+    website: (value) => 'Website: $value',
+  );
+
+  String milestoneLabel(CcfddlMilestoneKind kind) => switch (kind) {
+    CcfddlMilestoneKind.abstractDeadline => abstractDeadline,
+    CcfddlMilestoneKind.submissionDeadline => submissionDeadline,
+    CcfddlMilestoneKind.rebuttalDeadline => rebuttalDeadline,
+    CcfddlMilestoneKind.decisionDeadline => notification,
+  };
 }

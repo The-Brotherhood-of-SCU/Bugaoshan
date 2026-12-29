@@ -376,7 +376,8 @@ class CcfddlConference {
       dblp.isEmpty ? null : 'https://dblp.org/db/conf/$dblp/';
 }
 
-/// 纯 Dart 时区解析与换算工具（对齐 ccfddl 官方 catalog.js：支持 AoE、UTC±X、PT 北美夏令时）。
+/// 纯 Dart 时区解析与换算工具（对齐 ccfddl 官方 catalog.js：支持 AoE、UTC/GMT±X、
+/// 常见 IANA 固定时区及北美/欧洲/澳新夏令时规则）。
 class CcfddlTimezoneParser {
   const CcfddlTimezoneParser._();
 
@@ -385,9 +386,157 @@ class CcfddlTimezoneParser {
   );
 
   static final RegExp _utcOffsetReg = RegExp(
-    r'^UTC([+-])(\d{1,2})(?::(\d{2}))?$',
+    r'^(?:UTC|GMT)([+-])(\d{1,2})(?::(\d{2}))?$',
     caseSensitive: false,
   );
+
+  static final RegExp _etcGmtReg = RegExp(
+    r'^ETC/GMT([+-])(\d{1,2})$',
+    caseSensitive: false,
+  );
+
+  /// 无夏令时的常见时区（分钟偏移，东为正）。
+  static const Map<String, int> _fixedZoneOffsets = <String, int>{
+    'UTC': 0,
+    'GMT': 0,
+    'ETC/UTC': 0,
+    'ETC/GMT': 0,
+    'Z': 0,
+    'CST': 8 * 60,
+    'PRC': 8 * 60,
+    'HKT': 8 * 60,
+    'SGT': 8 * 60,
+    'ASIA/SHANGHAI': 8 * 60,
+    'ASIA/CHONGQING': 8 * 60,
+    'ASIA/HARBIN': 8 * 60,
+    'ASIA/TAIPEI': 8 * 60,
+    'ASIA/HONG_KONG': 8 * 60,
+    'ASIA/SINGAPORE': 8 * 60,
+    'ASIA/MACAU': 8 * 60,
+    'ASIA/KUALA_LUMPUR': 8 * 60,
+    'ASIA/MANILA': 8 * 60,
+    'ASIA/TOKYO': 9 * 60,
+    'JST': 9 * 60,
+    'ASIA/SEOUL': 9 * 60,
+    'KST': 9 * 60,
+    'ASIA/BANGKOK': 7 * 60,
+    'ASIA/HO_CHI_MINH': 7 * 60,
+    'ASIA/SAIGON': 7 * 60,
+    'ASIA/JAKARTA': 7 * 60,
+    'ASIA/PHNOM_PENH': 7 * 60,
+    'ASIA/KOLKATA': 5 * 60 + 30,
+    'ASIA/CALCUTTA': 5 * 60 + 30,
+    'ASIA/KATHMANDU': 5 * 60 + 45,
+    'ASIA/DHAKA': 6 * 60,
+    'ASIA/DACCA': 6 * 60,
+    'ASIA/KARACHI': 5 * 60,
+    'ASIA/DUBAI': 4 * 60,
+    'ASIA/MUSCAT': 4 * 60,
+    'ASIA/TEHRAN': 3 * 60 + 30,
+    'EUROPE/MOSCOW': 3 * 60,
+    'EUROPE/ISTANBUL': 3 * 60,
+    'AFRICA/NAIROBI': 3 * 60,
+    'AFRICA/ADDIS_ABABA': 3 * 60,
+    'AFRICA/JOHANNESBURG': 2 * 60,
+    'AFRICA/HARARE': 2 * 60,
+    'AFRICA/LAGOS': 60,
+    'AFRICA/ACCRA': 60,
+    'AMERICA/SAO_PAULO': -3 * 60,
+    'AMERICA/ARGENTINA/BUENOS_AIRES': -3 * 60,
+    'AMERICA/MONTEVIDEO': -3 * 60,
+    'AMERICA/BOGOTA': -5 * 60,
+    'AMERICA/LIMA': -5 * 60,
+    'AMERICA/PANAMA': -5 * 60,
+    'AMERICA/JAMAICA': -5 * 60,
+    'AMERICA/CARACAS': -4 * 60,
+    'AMERICA/LA_PAZ': -4 * 60,
+    'AMERICA/PHOENIX': -7 * 60,
+    'US/ARIZONA': -7 * 60,
+    'AMERICA/MEXICO_CITY': -6 * 60,
+    'AMERICA/MONTERREY': -6 * 60,
+    'PACIFIC/HONOLULU': -10 * 60,
+    'US/HAWAII': -10 * 60,
+    'AUSTRALIA/PERTH': 8 * 60,
+    'AUSTRALIA/BRISBANE': 10 * 60,
+    'AUSTRALIA/DARWIN': 9 * 60 + 30,
+  };
+
+  /// 含夏令时的常见 IANA 时区及规则。
+  static const Map<String, _ZoneRule> _dstZoneRules = <String, _ZoneRule>{
+    'PT': _ZoneRule(-8 * 60, _DstRuleKind.us),
+    'PST8PDT': _ZoneRule(-8 * 60, _DstRuleKind.us),
+    'AMERICA/LOS_ANGELES': _ZoneRule(-8 * 60, _DstRuleKind.us),
+    'US/PACIFIC': _ZoneRule(-8 * 60, _DstRuleKind.us),
+    'AMERICA/VANCOUVER': _ZoneRule(-8 * 60, _DstRuleKind.us),
+    'AMERICA/TIJUANA': _ZoneRule(-8 * 60, _DstRuleKind.us),
+    'AMERICA/DENVER': _ZoneRule(-7 * 60, _DstRuleKind.us),
+    'US/MOUNTAIN': _ZoneRule(-7 * 60, _DstRuleKind.us),
+    'AMERICA/EDMONTON': _ZoneRule(-7 * 60, _DstRuleKind.us),
+    'AMERICA/CHICAGO': _ZoneRule(-6 * 60, _DstRuleKind.us),
+    'US/CENTRAL': _ZoneRule(-6 * 60, _DstRuleKind.us),
+    'AMERICA/WINNIPEG': _ZoneRule(-6 * 60, _DstRuleKind.us),
+    'AMERICA/NEW_YORK': _ZoneRule(-5 * 60, _DstRuleKind.us),
+    'US/EASTERN': _ZoneRule(-5 * 60, _DstRuleKind.us),
+    'AMERICA/TORONTO': _ZoneRule(-5 * 60, _DstRuleKind.us),
+    'AMERICA/DETROIT': _ZoneRule(-5 * 60, _DstRuleKind.us),
+    'AMERICA/INDIANA/INDIANAPOLIS': _ZoneRule(-5 * 60, _DstRuleKind.us),
+    'AMERICA/KENTUCKY/LOUISVILLE': _ZoneRule(-5 * 60, _DstRuleKind.us),
+    'AMERICA/ANCHORAGE': _ZoneRule(-9 * 60, _DstRuleKind.us),
+    'US/ALASKA': _ZoneRule(-9 * 60, _DstRuleKind.us),
+    'AMERICA/HALIFAX': _ZoneRule(-4 * 60, _DstRuleKind.us),
+    'CET': _ZoneRule(60, _DstRuleKind.eu),
+    'WET': _ZoneRule(0, _DstRuleKind.eu),
+    'EET': _ZoneRule(2 * 60, _DstRuleKind.eu),
+    'EUROPE/LONDON': _ZoneRule(0, _DstRuleKind.eu),
+    'EUROPE/DUBLIN': _ZoneRule(0, _DstRuleKind.eu),
+    'EUROPE/LISBON': _ZoneRule(0, _DstRuleKind.eu),
+    'EUROPE/BERLIN': _ZoneRule(60, _DstRuleKind.eu),
+    'EUROPE/PARIS': _ZoneRule(60, _DstRuleKind.eu),
+    'EUROPE/MADRID': _ZoneRule(60, _DstRuleKind.eu),
+    'EUROPE/ROME': _ZoneRule(60, _DstRuleKind.eu),
+    'EUROPE/AMSTERDAM': _ZoneRule(60, _DstRuleKind.eu),
+    'EUROPE/BRUSSELS': _ZoneRule(60, _DstRuleKind.eu),
+    'EUROPE/VIENNA': _ZoneRule(60, _DstRuleKind.eu),
+    'EUROPE/ZURICH': _ZoneRule(60, _DstRuleKind.eu),
+    'EUROPE/STOCKHOLM': _ZoneRule(60, _DstRuleKind.eu),
+    'EUROPE/OSLO': _ZoneRule(60, _DstRuleKind.eu),
+    'EUROPE/COPENHAGEN': _ZoneRule(60, _DstRuleKind.eu),
+    'EUROPE/PRAGUE': _ZoneRule(60, _DstRuleKind.eu),
+    'EUROPE/WARSAW': _ZoneRule(60, _DstRuleKind.eu),
+    'EUROPE/BUDAPEST': _ZoneRule(60, _DstRuleKind.eu),
+    'EUROPE/LUXEMBOURG': _ZoneRule(60, _DstRuleKind.eu),
+    'EUROPE/MONACO': _ZoneRule(60, _DstRuleKind.eu),
+    'EUROPE/MALTA': _ZoneRule(60, _DstRuleKind.eu),
+    'EUROPE/BRATISLAVA': _ZoneRule(60, _DstRuleKind.eu),
+    'EUROPE/LJUBLJANA': _ZoneRule(60, _DstRuleKind.eu),
+    'EUROPE/ZAGREB': _ZoneRule(60, _DstRuleKind.eu),
+    'EUROPE/BELGRADE': _ZoneRule(60, _DstRuleKind.eu),
+    'EUROPE/SARAJEVO': _ZoneRule(60, _DstRuleKind.eu),
+    'EUROPE/PODGORICA': _ZoneRule(60, _DstRuleKind.eu),
+    'EUROPE/SKOPJE': _ZoneRule(60, _DstRuleKind.eu),
+    'EUROPE/TIRANA': _ZoneRule(60, _DstRuleKind.eu),
+    'EUROPE/ATHENS': _ZoneRule(2 * 60, _DstRuleKind.eu),
+    'EUROPE/HELSINKI': _ZoneRule(2 * 60, _DstRuleKind.eu),
+    'EUROPE/KYIV': _ZoneRule(2 * 60, _DstRuleKind.eu),
+    'EUROPE/KIEV': _ZoneRule(2 * 60, _DstRuleKind.eu),
+    'EUROPE/BUCHAREST': _ZoneRule(2 * 60, _DstRuleKind.eu),
+    'EUROPE/SOFIA': _ZoneRule(2 * 60, _DstRuleKind.eu),
+    'EUROPE/RIGA': _ZoneRule(2 * 60, _DstRuleKind.eu),
+    'EUROPE/TALLINN': _ZoneRule(2 * 60, _DstRuleKind.eu),
+    'EUROPE/VILNIUS': _ZoneRule(2 * 60, _DstRuleKind.eu),
+    'EUROPE/CHISINAU': _ZoneRule(2 * 60, _DstRuleKind.eu),
+    'ASIA/NICOSIA': _ZoneRule(2 * 60, _DstRuleKind.eu),
+    'AUSTRALIA/SYDNEY': _ZoneRule(10 * 60, _DstRuleKind.au, southern: true),
+    'AUSTRALIA/MELBOURNE': _ZoneRule(10 * 60, _DstRuleKind.au, southern: true),
+    'AUSTRALIA/CANBERRA': _ZoneRule(10 * 60, _DstRuleKind.au, southern: true),
+    'AUSTRALIA/HOBART': _ZoneRule(10 * 60, _DstRuleKind.au, southern: true),
+    'AUSTRALIA/ADELAIDE': _ZoneRule(
+      9 * 60 + 30,
+      _DstRuleKind.au,
+      southern: true,
+    ),
+    'PACIFIC/AUCKLAND': _ZoneRule(12 * 60, _DstRuleKind.nz, southern: true),
+  };
 
   /// 将会议原始截止时间字符串与时区转换为精确 UTC 时间。
   /// 若为 `TBD`、非法日历日期（如 2 月 30 日）或夏令时跳变/重复小时，返回 `null`。
@@ -416,13 +565,7 @@ class CcfddlTimezoneParser {
     }
 
     final trimmedTz = timezone.trim();
-    final offsetMinutes = _resolveOffsetMinutes(
-      trimmedTz,
-      year: year,
-      month: month,
-      day: day,
-      hour: hour,
-    );
+    final offsetMinutes = _resolveOffsetMinutes(trimmedTz, wallUtc);
     if (offsetMinutes == null ||
         offsetMinutes < -12 * 60 ||
         offsetMinutes > 14 * 60) {
@@ -432,24 +575,20 @@ class CcfddlTimezoneParser {
     return wallUtc.subtract(Duration(minutes: offsetMinutes));
   }
 
-  static int? _resolveOffsetMinutes(
-    String tz, {
-    required int year,
-    required int month,
-    required int day,
-    required int hour,
-  }) {
+  static int? _resolveOffsetMinutes(String tz, DateTime wallUtc) {
     final upper = tz.toUpperCase();
     if (upper == 'AOE') return -12 * 60;
-    if (upper == 'UTC' ||
-        upper == 'GMT' ||
-        upper == 'UTC+0' ||
-        upper == 'UTC-0') {
-      return 0;
-    }
-    if (upper == 'CST') return 8 * 60;
-    if (upper == 'PT') {
-      return _pacificOffsetMinutes(year, month, day, hour);
+    final fixed = _fixedZoneOffsets[upper];
+    if (fixed != null) return fixed;
+    final rule = _dstZoneRules[upper];
+    if (rule != null) return _resolveRuleOffset(rule, wallUtc);
+    // IANA Etc/GMT±N 的 N 号与常见直觉相反：Etc/GMT+5 实为 UTC-5。
+    final etc = _etcGmtReg.firstMatch(tz);
+    if (etc != null) {
+      final hours = int.parse(etc.group(2)!);
+      if (hours > 14) return null;
+      final sign = etc.group(1) == '+' ? -1 : 1;
+      return sign * hours * 60;
     }
     final m = _utcOffsetReg.firstMatch(tz);
     if (m != null) {
@@ -462,29 +601,92 @@ class CcfddlTimezoneParser {
     return null;
   }
 
-  /// 北美太平洋时间（America/Los_Angeles）夏令时计算（2007 年起现行规则）：
-  /// - 3 月第 2 个周日 02:00 PST 跳至 03:00 PDT（02:00-02:59 不存在 -> null）
-  /// - 11 月第 1 个周日 02:00 PDT 回拨至 01:00 PST（01:00-01:59 重复歧义 -> null，对齐 catalog.js）
-  static int? _pacificOffsetMinutes(int year, int month, int day, int hour) {
-    if (month < 3 || month > 11) return -8 * 60;
-    if (month > 3 && month < 11) return -7 * 60;
+  /// 依据本地区时对应的标准/夏令时 UTC 候选时刻判断实际偏移；
+  /// 春季跳变缺口与秋季回拨歧义小时均返回 null。
+  static int? _resolveRuleOffset(_ZoneRule rule, DateTime wallUtc) {
+    final stdCandidate = wallUtc.subtract(
+      Duration(minutes: rule.standardOffsetMinutes),
+    );
+    final dstCandidate = wallUtc.subtract(
+      Duration(minutes: rule.daylightOffsetMinutes),
+    );
+    final stdValid =
+        _offsetAtUtc(rule, stdCandidate) == rule.standardOffsetMinutes;
+    final dstValid =
+        _offsetAtUtc(rule, dstCandidate) == rule.daylightOffsetMinutes;
+    if (stdValid == dstValid) return null;
+    return stdValid ? rule.standardOffsetMinutes : rule.daylightOffsetMinutes;
+  }
 
-    if (month == 3) {
-      final secondSunday = _nthSundayOfMonth(year, 3, 2);
-      if (day < secondSunday) return -8 * 60;
-      if (day > secondSunday) return -7 * 60;
-      if (hour < 2) return -8 * 60;
-      if (hour == 2) return null; // 春季跳变跳过的小时
-      return -7 * 60;
+  static int _offsetAtUtc(_ZoneRule rule, DateTime utc) {
+    final start = _dstStartUtc(rule, utc.year);
+    final end = _dstEndUtc(rule, utc.year);
+    final isDst = rule.southernHemisphere
+        ? utc.isBefore(end) || !utc.isBefore(start)
+        : !utc.isBefore(start) && utc.isBefore(end);
+    return isDst ? rule.daylightOffsetMinutes : rule.standardOffsetMinutes;
+  }
+
+  static DateTime _dstStartUtc(_ZoneRule rule, int year) {
+    switch (rule.dstRule) {
+      case _DstRuleKind.us:
+        final day = _nthSundayOfMonth(year, 3, 2);
+        return DateTime.utc(
+          year,
+          3,
+          day,
+          2,
+        ).subtract(Duration(minutes: rule.standardOffsetMinutes));
+      case _DstRuleKind.eu:
+        return DateTime.utc(year, 3, _lastSundayOfMonth(year, 3), 1);
+      case _DstRuleKind.au:
+        final day = _nthSundayOfMonth(year, 10, 1);
+        return DateTime.utc(
+          year,
+          10,
+          day,
+          2,
+        ).subtract(Duration(minutes: rule.standardOffsetMinutes));
+      case _DstRuleKind.nz:
+        final day = _lastSundayOfMonth(year, 9);
+        return DateTime.utc(
+          year,
+          9,
+          day,
+          2,
+        ).subtract(Duration(minutes: rule.standardOffsetMinutes));
     }
+  }
 
-    // month == 11
-    final firstSunday = _nthSundayOfMonth(year, 11, 1);
-    if (day < firstSunday) return -7 * 60;
-    if (day > firstSunday) return -8 * 60;
-    if (hour < 1) return -7 * 60;
-    if (hour == 1) return null; // 秋季回拨重复的歧义小时
-    return -8 * 60;
+  static DateTime _dstEndUtc(_ZoneRule rule, int year) {
+    switch (rule.dstRule) {
+      case _DstRuleKind.us:
+        final day = _nthSundayOfMonth(year, 11, 1);
+        return DateTime.utc(
+          year,
+          11,
+          day,
+          2,
+        ).subtract(Duration(minutes: rule.daylightOffsetMinutes));
+      case _DstRuleKind.eu:
+        return DateTime.utc(year, 10, _lastSundayOfMonth(year, 10), 1);
+      case _DstRuleKind.au:
+        final day = _nthSundayOfMonth(year, 4, 1);
+        return DateTime.utc(
+          year,
+          4,
+          day,
+          3,
+        ).subtract(Duration(minutes: rule.daylightOffsetMinutes));
+      case _DstRuleKind.nz:
+        final day = _nthSundayOfMonth(year, 4, 1);
+        return DateTime.utc(
+          year,
+          4,
+          day,
+          3,
+        ).subtract(Duration(minutes: rule.daylightOffsetMinutes));
+    }
   }
 
   static int _nthSundayOfMonth(int year, int month, int nth) {
@@ -498,6 +700,12 @@ class CcfddlTimezoneParser {
     return firstSunday + (nth - 1) * 7;
   }
 
+  static int _lastSundayOfMonth(int year, int month) {
+    final daysInMonth = DateTime.utc(year, month + 1, 0).day;
+    final lastDayWeekday = DateTime.utc(year, month, daysInMonth).weekday;
+    return daysInMonth - (lastDayWeekday % 7);
+  }
+
   /// 将 UTC 时间格式化为北京时间（UTC+8）展示字符串 `yyyy-MM-dd HH:mm:ss`
   /// （偏移量统一复用 [kBeijingUtcOffset]）。
   static String formatUtc8(DateTime utc) {
@@ -506,4 +714,20 @@ class CcfddlTimezoneParser {
     return '${cst.year}-${two(cst.month)}-${two(cst.day)} '
         '${two(cst.hour)}:${two(cst.minute)}:${two(cst.second)}';
   }
+}
+
+enum _DstRuleKind { us, eu, au, nz }
+
+class _ZoneRule {
+  const _ZoneRule(
+    this.standardOffsetMinutes,
+    this.dstRule, {
+    bool southern = false,
+  }) : southernHemisphere = southern;
+
+  final int standardOffsetMinutes;
+  final _DstRuleKind dstRule;
+  final bool southernHemisphere;
+
+  int get daylightOffsetMinutes => standardOffsetMinutes + 60;
 }

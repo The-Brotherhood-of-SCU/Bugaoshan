@@ -4276,4 +4276,29 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get ccfddlNoUpcomingToExport =>
       'No upcoming dated deadlines to export.';
+
+  @override
+  String ccfddlLastUpdated(String time) {
+    return 'Updated $time';
+  }
+
+  @override
+  String ccfddlCalendarOriginalDeadline(String value) {
+    return 'Original Deadline: $value';
+  }
+
+  @override
+  String ccfddlCalendarNote(String value) {
+    return 'Note: $value';
+  }
+
+  @override
+  String ccfddlCalendarConferenceDate(String value) {
+    return 'Conference Date: $value';
+  }
+
+  @override
+  String ccfddlCalendarWebsite(String value) {
+    return 'Website: $value';
+  }
 }

@@ -113,6 +113,7 @@ void main() {
     expect(find.text('已收藏'), findsOneWidget);
     expect(find.text('CVPR'), findsOneWidget);
     expect(find.text('CCF A'), findsOneWidget);
+    expect(find.textContaining('更新于'), findsWidgets);
   });
 
   testWidgets('搜索栏上下等距且与卡片对齐，清空关键词保留筛选条件', (tester) async {
@@ -209,7 +210,7 @@ void main() {
         [{
           "conference_key": "AI/example", "title": "Example",
           "confs": [{
-            "year": 2028, "timezone": "America/New_York",
+            "year": 2028, "timezone": "Mars/Olympus",
             "timeline": [{"deadline": "2028-05-15 23:59:59"}]
           }]
         }]
@@ -220,10 +221,7 @@ void main() {
       expect(find.byType(CcfddlConferenceCard), findsNothing);
       await tester.tap(find.text(tab));
       await tester.pumpAndSettle();
-      expect(
-        find.text('2028-05-15 23:59:59 (America/New_York)'),
-        findsOneWidget,
-      );
+      expect(find.text('2028-05-15 23:59:59 (Mars/Olympus)'), findsOneWidget);
       expect(find.text('已截止'), findsNothing);
       expect(find.text('TBD'), findsNothing);
     });

@@ -65,15 +65,17 @@ class _CcfddlDetailPageState extends State<CcfddlDetailPage> {
     CcfddlConference conference,
     CcfddlEdition edition,
   ) {
+    final AppLocalizations l10n = AppLocalizations.of(context)!;
     final payload = _provider.service.buildCalendarPayload(
       items: [(conference: conference, edition: edition)],
       nowUtc: widget.nowUtcListenable.value,
       fileBaseName: '${conference.title}_${edition.year}',
+      labels: ccfddlCalendarLabels(l10n),
     );
     return exportCcfddlCalendar(
       context,
       payload,
-      AppLocalizations.of(context)!.ccfddlExportCalendarTitle,
+      l10n.ccfddlExportCalendarTitle,
     );
   }
 
