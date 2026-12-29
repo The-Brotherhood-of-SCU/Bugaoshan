@@ -178,7 +178,7 @@ Follow [Conventional Commits](https://www.conventionalcommits.org/): `feat:`, `f
     │   ├── build-android.yml   # workflow_call → APK (split per ABI, obfuscated)
     │   ├── build-windows.yml   # workflow_call → Windows zip
     │   ├── build-linux.yml     # workflow_call → Linux x64 tar.gz (debian:13 container)
-    │   └── ...                 # build-macos, issue/markdown/PR checkers, security report
+    │   └── ...                 # issue/markdown/PR checkers, security report
     └── ISSUE_TEMPLATE/feature_request.yml
 ```
 
