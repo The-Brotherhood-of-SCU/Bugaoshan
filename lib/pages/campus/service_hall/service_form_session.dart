@@ -27,6 +27,22 @@ class ServiceInvalidField extends ServiceSubmission {
   ServiceInvalidField(this.issue, this.label);
 }
 
+class ServiceSubmitFailed extends ServiceSubmission {
+  final String message;
+  ServiceSubmitFailed(this.message);
+}
+
+class ServiceApproverRequired extends ServiceSubmission {
+  final List<ServiceApproverNode> nodes;
+  final Map<String, Map<String, dynamic>> formData;
+  final String? serverMessage;
+  ServiceApproverRequired(
+    this.nodes, {
+    required this.formData,
+    this.serverMessage,
+  });
+}
+
 /// 一个已打开的事项对应一个会话。多张表单共享部门和提交事务，字段与取数各自独立。
 class ServiceFormSession extends ChangeNotifier {
   static const _tag = 'ServiceFormSession';
@@ -125,43 +141,56 @@ class ServiceFormSession extends ChangeNotifier {
     }
   }
 
-  Future<ServiceSubmission> submit() async {
+  Future<ServiceSubmission> submit({
+    List<ServiceApproverSelection>? specialApprovers,
+    Map<String, Map<String, dynamic>>? preparedFormData,
+  }) async {
     if (!canSubmit) return ServiceSubmissionStatus.ignored;
-    for (final form in forms) {
-      final issue = form.validate();
-      if (!form.canEdit) return ServiceSubmissionStatus.ignored;
-      if (issue != null) {
-        return ServiceInvalidField(issue, form.labelOfKey(issue.fieldKey));
+    var formData = preparedFormData;
+    if (formData == null) {
+      for (final form in forms) {
+        final issue = form.validate();
+        if (!form.canEdit) return ServiceSubmissionStatus.ignored;
+        if (issue != null) {
+          return ServiceInvalidField(issue, form.labelOfKey(issue.fieldKey));
+        }
       }
     }
     _submitting = true;
     notifyListeners();
     try {
       final appId = forms.first.schema.appId;
-      final formData = <String, Map<String, dynamic>>{};
-      for (final form in forms) {
-        // 临时上传结果与本地选择隔离，上传失败后仍能继续编辑。
-        final uploads = <String, List<ServiceAttachment>>{};
-        for (final p in form.schema.editablePlugins) {
-          if (p.type != ServiceFieldType.file || !form.isFieldVisible(p)) {
-            continue;
+      if (formData == null) {
+        formData = <String, Map<String, dynamic>>{};
+        for (final form in forms) {
+          // 临时上传结果与本地选择隔离，上传失败后仍能继续编辑。
+          final uploads = <String, List<ServiceAttachment>>{};
+          for (final p in form.schema.editablePlugins) {
+            if (p.type != ServiceFieldType.file || !form.isFieldVisible(p)) {
+              continue;
+            }
+            final files = form.values[p.key];
+            if (files is! List) continue;
+            for (final file in files.whereType<File>()) {
+              final attachment = await api.uploadAttachment(
+                file,
+                appId: appId,
+                imageOnly: p.isImageUpload,
+              );
+              if (_disposed) return ServiceSubmissionStatus.ignored;
+              (uploads[p.key] ??= []).add(attachment);
+            }
           }
-          final files = form.values[p.key];
-          if (files is! List) continue;
-          for (final file in files.whereType<File>()) {
-            final attachment = await api.uploadAttachment(
-              file,
-              appId: appId,
-              imageOnly: p.isImageUpload,
-            );
-            if (_disposed) return ServiceSubmissionStatus.ignored;
-            (uploads[p.key] ??= []).add(attachment);
-          }
+          formData[form.schema.formId] = form.buildFormFields(uploads: uploads);
         }
-        formData[form.schema.formId] = form.buildFormFields(uploads: uploads);
       }
       AppLog.i(_tag, 'submit appId=$appId formCount=${formData.length}');
-      await api.submitMatter(appId, formData, starterDepartId: starterDepartId);
+      await api.submitMatter(
+        appId,
+        formData,
+        starterDepartId: starterDepartId,
+        specialApprovers: specialApprovers,
+      );
       if (_disposed) return ServiceSubmissionStatus.ignored;
       for (final form in forms) {
         form.resetToPrefill();
@@ -171,9 +200,20 @@ class ServiceFormSession extends ChangeNotifier {
       return ServiceSubmissionStatus.success;
     } catch (error, stack) {
       AppLog.e(_tag, '事项提交失败', error: error, stackTrace: stack);
-      return error is UnauthenticatedException
-          ? ServiceSubmissionStatus.loginRequired
-          : ServiceSubmissionStatus.failed;
+      if (error is UnauthenticatedException) {
+        return ServiceSubmissionStatus.loginRequired;
+      }
+      if (error is ServiceApproverRequiredException && formData != null) {
+        return ServiceApproverRequired(
+          error.nodes,
+          formData: formData,
+          serverMessage: error.serverMessage,
+        );
+      }
+      if (error is ServiceSubmitException && error.serverMessage != null) {
+        return ServiceSubmitFailed(error.serverMessage!);
+      }
+      return ServiceSubmissionStatus.failed;
     } finally {
       _submitting = false;
       if (!_disposed) notifyListeners();

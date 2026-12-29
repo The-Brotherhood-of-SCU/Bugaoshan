@@ -35,7 +35,18 @@ class _ServiceFormEditorState extends State<_ServiceFormEditor> {
   }
 
   Future<void> _submit() async {
-    final result = await _session.submit();
+    var result = await _session.submit();
+    // 最多处理一次服务端审批人选择回调，避免异常循环重放。
+    if (result is ServiceApproverRequired && mounted) {
+      final selections =
+          autoSelectServiceApprovers(result.nodes) ??
+          await showServiceApproverDialog(context, result.nodes);
+      if (!mounted || selections == null) return;
+      result = await _session.submit(
+        specialApprovers: selections,
+        preparedFormData: result.formData,
+      );
+    }
     if (!mounted) return;
     final l10n = AppLocalizations.of(context)!;
     switch (result) {
@@ -51,10 +62,17 @@ class _ServiceFormEditorState extends State<_ServiceFormEditor> {
         _showSnack(message, isError: true);
       case ServiceSubmissionStatus.ignored:
         return;
+      case ServiceApproverRequired(:final serverMessage):
+        // 已经让用户选过一次审批人仍被要求选择时，给出失败反馈而不是静默返回。
+        _showSnack(serverMessage ?? l10n.leaveSubmitFailed, isError: true);
+        return;
       case ServiceSubmissionStatus.success:
         _showSnack(l10n.leaveSubmitSuccess);
+        Navigator.of(context).maybePop(true);
       case ServiceSubmissionStatus.loginRequired:
         _showSnack(l10n.loginRequired, isError: true);
+      case ServiceSubmitFailed(:final message):
+        _showSnack(message, isError: true);
       case ServiceSubmissionStatus.failed:
         _showSnack(l10n.leaveSubmitFailed, isError: true);
     }

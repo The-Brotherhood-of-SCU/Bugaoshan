@@ -43,6 +43,7 @@ class _Api implements ServiceApiService {
     String appId,
     Map<String, dynamic> formData, {
     String starterDepartId = '',
+    List<ServiceApproverSelection>? specialApprovers,
   }) async {
     requests.add('mock submit $appId $starterDepartId');
     submitted = formData;

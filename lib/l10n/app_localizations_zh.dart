@@ -2867,6 +2867,33 @@ class AppLocalizationsZh extends AppLocalizations {
   String get serviceFormSelectHint => '请选择';
 
   @override
+  String get serviceApproverDialogTitle => '选择审批人';
+
+  @override
+  String serviceApproverNodeFallback(int index) {
+    return '节点 $index';
+  }
+
+  @override
+  String serviceApproverRequired(String name) {
+    return '请先选择「$name」的审批人';
+  }
+
+  @override
+  String serviceApproverMinSelection(String name, int count) {
+    return '「$name」至少需要选择 $count 名审批人';
+  }
+
+  @override
+  String get serviceApproverSms => '给办理人员发送短信';
+
+  @override
+  String get serviceApproverBackToEdit => '返回修改';
+
+  @override
+  String get serviceApproverConfirmSubmit => '确定提交';
+
+  @override
   String get leaveDesc => '办理校内事项，查看申请记录';
 
   @override

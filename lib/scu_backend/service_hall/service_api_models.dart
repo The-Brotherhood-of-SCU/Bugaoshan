@@ -76,6 +76,117 @@ String? _extractDepartId(dynamic d) {
   return null;
 }
 
+/// 服务端返回的候选审批人。
+class ServiceApproverUser {
+  final String uid;
+  final String name;
+  final String departName;
+
+  const ServiceApproverUser({
+    required this.uid,
+    required this.name,
+    this.departName = '',
+  });
+
+  static ServiceApproverUser? tryParse(Object? raw) {
+    if (raw is! Map) return null;
+    final uid = safeString(raw['uid']).trim();
+    if (uid.isEmpty) return null;
+    return ServiceApproverUser(
+      uid: uid,
+      name: safeString(raw['name']).trim(),
+      departName: safeString(raw['depart_name']).trim(),
+    );
+  }
+}
+
+/// 提交流程返回 `e=10100` 时需要指定审批人的节点。
+class ServiceApproverNode {
+  final String nodeKey;
+  final String? subprocessIndex;
+  final String nodeName;
+  final bool selectable;
+  final List<ServiceApproverUser> users;
+  final bool limitNumber;
+  final int minNumber;
+  final int maxNumber;
+  final int smsPermit;
+
+  const ServiceApproverNode({
+    required this.nodeKey,
+    this.subprocessIndex,
+    required this.nodeName,
+    required this.selectable,
+    required this.users,
+    this.limitNumber = false,
+    this.minNumber = 0,
+    this.maxNumber = 0,
+    this.smsPermit = 0,
+  });
+
+  /// 与网页端 `examAddSetKey` 一致：区分同 `node_key` 的不同子流程实例。
+  String get compositeKey => '$nodeKey\$@\$$subprocessIndex';
+
+  static List<ServiceApproverNode> parseList(Object? d) {
+    if (d is! Map) return const [];
+    final rawNodes = d['nodes'];
+    if (rawNodes is! List) return const [];
+    final result = <ServiceApproverNode>[];
+    for (final raw in rawNodes.whereType<Map>()) {
+      final nodeKey = safeString(raw['node_key']).trim();
+      if (nodeKey.isEmpty) continue;
+      final rawSub = raw['subprocessIndex'];
+      final subprocessIndex =
+          rawSub == null || rawSub.toString().isEmpty
+              ? null
+              : rawSub.toString();
+      final rawUsers = raw['users'];
+      final users = rawUsers is List
+          ? rawUsers
+              .map(ServiceApproverUser.tryParse)
+              .whereType<ServiceApproverUser>()
+              .toList()
+          : const <ServiceApproverUser>[];
+      result.add(
+        ServiceApproverNode(
+          nodeKey: nodeKey,
+          subprocessIndex: subprocessIndex,
+          nodeName: safeString(raw['node_name']).trim(),
+          selectable: safeBool(raw['special_approver']),
+          users: users,
+          limitNumber: safeBool(raw['limitNumber']),
+          minNumber: safeInt(raw['minNumber']),
+          maxNumber: safeInt(raw['maxNumber']),
+          smsPermit: safeInt(raw['sms_permit']),
+        ),
+      );
+    }
+    return result;
+  }
+}
+
+/// 用户选定的节点审批人，提交时序列化为 `data.special_approver`。
+class ServiceApproverSelection {
+  final String nodeKey;
+  final String? subprocessIndex;
+  final List<String> uids;
+  final int smsSend;
+
+  const ServiceApproverSelection({
+    required this.nodeKey,
+    this.subprocessIndex,
+    required this.uids,
+    this.smsSend = 0,
+  });
+
+  Map<String, dynamic> toJson() => {
+    'node_key': nodeKey,
+    if (subprocessIndex != null) 'subprocessIndex': subprocessIndex,
+    'uids': uids,
+    if (smsSend != 0) 'sms_send': smsSend,
+  };
+}
+
 /// 学校网页按 qs 的索引方式编码下拉框等结构化依赖项。
 void _encodeParameter(Map<String, String> fields, String name, Object? value) {
   if (value is List) {

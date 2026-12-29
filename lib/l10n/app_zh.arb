@@ -1670,6 +1670,59 @@
     "description": "办事大厅表单下拉字段的提示文案。",
     "type": "text"
   },
+  "serviceApproverDialogTitle": "选择审批人",
+  "@serviceApproverDialogTitle": {
+    "description": "办事大厅审批人选择弹窗的标题。",
+    "type": "text"
+  },
+  "serviceApproverNodeFallback": "节点 {index}",
+  "@serviceApproverNodeFallback": {
+    "description": "审批节点没有名称时的回退标签。",
+    "type": "text",
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "serviceApproverRequired": "请先选择「{name}」的审批人",
+  "@serviceApproverRequired": {
+    "description": "某个审批节点尚未选择审批人时的校验提示。",
+    "type": "text",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceApproverMinSelection": "「{name}」至少需要选择 {count} 名审批人",
+  "@serviceApproverMinSelection": {
+    "description": "某个审批节点选择的审批人少于服务端要求的最少人数时的校验提示。",
+    "type": "text",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "serviceApproverSms": "给办理人员发送短信",
+  "@serviceApproverSms": {
+    "description": "选择办事大厅审批人时是否发送短信的选项。",
+    "type": "text"
+  },
+  "serviceApproverBackToEdit": "返回修改",
+  "@serviceApproverBackToEdit": {
+    "description": "关闭审批人弹窗并返回修改表单的按钮。",
+    "type": "text"
+  },
+  "serviceApproverConfirmSubmit": "确定提交",
+  "@serviceApproverConfirmSubmit": {
+    "description": "确认所选审批人并提交办事大厅表单的按钮。",
+    "type": "text"
+  },
   "leaveDesc": "办理校内事项，查看申请记录",
   "@leaveDesc": {
     "description": "校园入口卡片上显示的办事大厅功能描述。",
