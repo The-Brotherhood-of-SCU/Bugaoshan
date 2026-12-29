@@ -2973,6 +2973,33 @@ class AppLocalizationsEn extends AppLocalizations {
   String get serviceFormSelectHint => 'Please select';
 
   @override
+  String get serviceApproverDialogTitle => 'Select approvers';
+
+  @override
+  String serviceApproverNodeFallback(int index) {
+    return 'Node $index';
+  }
+
+  @override
+  String serviceApproverRequired(String name) {
+    return 'Select an approver for $name first';
+  }
+
+  @override
+  String serviceApproverMinSelection(String name, int count) {
+    return 'Select at least $count approvers for $name';
+  }
+
+  @override
+  String get serviceApproverSms => 'Send an SMS to the handler';
+
+  @override
+  String get serviceApproverBackToEdit => 'Back to edit';
+
+  @override
+  String get serviceApproverConfirmSubmit => 'Confirm and submit';
+
+  @override
   String get leaveDesc => 'Complete campus forms and view your applications';
 
   @override

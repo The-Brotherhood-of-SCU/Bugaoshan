@@ -35,7 +35,12 @@ class ServiceSubmitFailed extends ServiceSubmission {
 class ServiceApproverRequired extends ServiceSubmission {
   final List<ServiceApproverNode> nodes;
   final Map<String, Map<String, dynamic>> formData;
-  ServiceApproverRequired(this.nodes, {required this.formData});
+  final String? serverMessage;
+  ServiceApproverRequired(
+    this.nodes, {
+    required this.formData,
+    this.serverMessage,
+  });
 }
 
 /// 一个已打开的事项对应一个会话。多张表单共享部门和提交事务，字段与取数各自独立。
@@ -199,7 +204,11 @@ class ServiceFormSession extends ChangeNotifier {
         return ServiceSubmissionStatus.loginRequired;
       }
       if (error is ServiceApproverRequiredException && formData != null) {
-        return ServiceApproverRequired(error.nodes, formData: formData);
+        return ServiceApproverRequired(
+          error.nodes,
+          formData: formData,
+          serverMessage: error.serverMessage,
+        );
       }
       if (error is ServiceSubmitException && error.serverMessage != null) {
         return ServiceSubmitFailed(error.serverMessage!);

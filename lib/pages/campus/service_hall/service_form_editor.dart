@@ -61,7 +61,10 @@ class _ServiceFormEditorState extends State<_ServiceFormEditor> {
         };
         _showSnack(message, isError: true);
       case ServiceSubmissionStatus.ignored:
-      case ServiceApproverRequired():
+        return;
+      case ServiceApproverRequired(:final serverMessage):
+        // 已经让用户选过一次审批人仍被要求选择时，给出失败反馈而不是静默返回。
+        _showSnack(serverMessage ?? l10n.leaveSubmitFailed, isError: true);
         return;
       case ServiceSubmissionStatus.success:
         _showSnack(l10n.leaveSubmitSuccess);

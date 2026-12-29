@@ -5521,6 +5521,48 @@ abstract class AppLocalizations {
   /// **'Please select'**
   String get serviceFormSelectHint;
 
+  /// Title of the dialog for choosing service-hall approvers.
+  ///
+  /// In en, this message translates to:
+  /// **'Select approvers'**
+  String get serviceApproverDialogTitle;
+
+  /// Fallback label for an unnamed approver node.
+  ///
+  /// In en, this message translates to:
+  /// **'Node {index}'**
+  String serviceApproverNodeFallback(int index);
+
+  /// Validation message shown when no approver is selected for a node.
+  ///
+  /// In en, this message translates to:
+  /// **'Select an approver for {name} first'**
+  String serviceApproverRequired(String name);
+
+  /// Validation message shown when fewer than the required minimum number of approvers are selected for a node.
+  ///
+  /// In en, this message translates to:
+  /// **'Select at least {count} approvers for {name}'**
+  String serviceApproverMinSelection(String name, int count);
+
+  /// Checkbox label for sending an SMS when selecting service-hall approvers.
+  ///
+  /// In en, this message translates to:
+  /// **'Send an SMS to the handler'**
+  String get serviceApproverSms;
+
+  /// Button that dismisses the approver dialog to edit the form again.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to edit'**
+  String get serviceApproverBackToEdit;
+
+  /// Button that confirms selected approvers and submits the service-hall form.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm and submit'**
+  String get serviceApproverConfirmSubmit;
+
   /// Description shown on the campus entry card for the service hall.
   ///
   /// In en, this message translates to:

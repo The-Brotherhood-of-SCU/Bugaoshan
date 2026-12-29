@@ -1739,6 +1739,59 @@
     "description": "Hint text for dropdown fields in service-hall forms.",
     "type": "text"
   },
+  "serviceApproverDialogTitle": "Select approvers",
+  "@serviceApproverDialogTitle": {
+    "description": "Title of the dialog for choosing service-hall approvers.",
+    "type": "text"
+  },
+  "serviceApproverNodeFallback": "Node {index}",
+  "@serviceApproverNodeFallback": {
+    "description": "Fallback label for an unnamed approver node.",
+    "type": "text",
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "serviceApproverRequired": "Select an approver for {name} first",
+  "@serviceApproverRequired": {
+    "description": "Validation message shown when no approver is selected for a node.",
+    "type": "text",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceApproverMinSelection": "Select at least {count} approvers for {name}",
+  "@serviceApproverMinSelection": {
+    "description": "Validation message shown when fewer than the required minimum number of approvers are selected for a node.",
+    "type": "text",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "serviceApproverSms": "Send an SMS to the handler",
+  "@serviceApproverSms": {
+    "description": "Checkbox label for sending an SMS when selecting service-hall approvers.",
+    "type": "text"
+  },
+  "serviceApproverBackToEdit": "Back to edit",
+  "@serviceApproverBackToEdit": {
+    "description": "Button that dismisses the approver dialog to edit the form again.",
+    "type": "text"
+  },
+  "serviceApproverConfirmSubmit": "Confirm and submit",
+  "@serviceApproverConfirmSubmit": {
+    "description": "Button that confirms selected approvers and submits the service-hall form.",
+    "type": "text"
+  },
   "leaveDesc": "Complete campus forms and view your applications",
   "@leaveDesc": {
     "description": "Description shown on the campus entry card for the service hall.",

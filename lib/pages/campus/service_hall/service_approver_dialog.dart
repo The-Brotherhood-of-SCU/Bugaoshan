@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:bugaoshan/l10n/app_localizations.dart';
 import 'package:bugaoshan/scu_backend/service_hall/service_api_service.dart';
 
 /// 当每个节点都无需用户选择（不可选或仅 1 名候选人）且均有候选人时，
@@ -9,6 +10,9 @@ List<ServiceApproverSelection>? autoSelectServiceApprovers(
   if (nodes.isEmpty) return null;
   for (final node in nodes) {
     if (node.users.isEmpty) return null;
+    if (node.users.length < (node.minNumber > 1 ? node.minNumber : 1)) {
+      return null;
+    }
     if (node.selectable && node.users.length > 1) return null;
   }
   return [
@@ -102,14 +106,25 @@ class _ServiceApproverDialogState extends State<_ServiceApproverDialog> {
   }
 
   void _confirm() {
+    final l10n = AppLocalizations.of(context)!;
     for (var i = 0; i < widget.nodes.length; i++) {
       final node = widget.nodes[i];
       final uids = _selected[node.compositeKey] ?? const [];
+      final name = node.nodeName.isEmpty
+          ? l10n.serviceApproverNodeFallback(i + 1)
+          : node.nodeName;
+      final minCount = node.minNumber > 1 ? node.minNumber : 1;
       if (uids.isEmpty) {
-        final name = node.nodeName.isEmpty ? '审批' : node.nodeName;
         setState(() {
           _index = i;
-          _errorText = '请先选择$name节点审批人';
+          _errorText = l10n.serviceApproverRequired(name);
+        });
+        return;
+      }
+      if (uids.length < minCount) {
+        setState(() {
+          _index = i;
+          _errorText = l10n.serviceApproverMinSelection(name, minCount);
         });
         return;
       }
@@ -128,6 +143,7 @@ class _ServiceApproverDialogState extends State<_ServiceApproverDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     final node = _current;
     final key = node.compositeKey;
     final selectedUids = _selected[key] ?? const [];
@@ -136,7 +152,7 @@ class _ServiceApproverDialogState extends State<_ServiceApproverDialog> {
     final canSelectAll = node.selectable && !node.limitNumber;
 
     return AlertDialog(
-      title: const Text('选择审批人'),
+      title: Text(l10n.serviceApproverDialogTitle),
       content: SizedBox(
         width: 420,
         child: Column(
@@ -152,7 +168,7 @@ class _ServiceApproverDialogState extends State<_ServiceApproverDialog> {
                     ChoiceChip(
                       label: Text(
                         widget.nodes[i].nodeName.isEmpty
-                            ? '节点 ${i + 1}'
+                            ? l10n.serviceApproverNodeFallback(i + 1)
                             : widget.nodes[i].nodeName,
                       ),
                       selected: i == _index,
@@ -175,7 +191,7 @@ class _ServiceApproverDialogState extends State<_ServiceApproverDialog> {
               CheckboxListTile(
                 dense: true,
                 contentPadding: EdgeInsets.zero,
-                title: const Text('全选'),
+                title: Text(l10n.selectAll),
                 value: allSelected,
                 onChanged: (v) => _toggleAll(node, v ?? false),
               ),
@@ -208,7 +224,7 @@ class _ServiceApproverDialogState extends State<_ServiceApproverDialog> {
               CheckboxListTile(
                 dense: true,
                 contentPadding: EdgeInsets.zero,
-                title: const Text('给办理人员发送短信'),
+                title: Text(l10n.serviceApproverSms),
                 value: _smsSend[key] ?? false,
                 onChanged: (v) => setState(() => _smsSend[key] = v ?? false),
               ),
@@ -229,9 +245,12 @@ class _ServiceApproverDialogState extends State<_ServiceApproverDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('返回修改'),
+          child: Text(l10n.serviceApproverBackToEdit),
         ),
-        FilledButton(onPressed: _confirm, child: const Text('确定提交')),
+        FilledButton(
+          onPressed: _confirm,
+          child: Text(l10n.serviceApproverConfirmSubmit),
+        ),
       ],
     );
   }
