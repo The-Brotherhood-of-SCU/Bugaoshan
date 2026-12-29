@@ -372,6 +372,11 @@ class MainFlutterWindow: NSWindow {
     event.timeZone = timeZone
     event.calendar = targetCalendar
     event.structuredLocation = structuredLocation(from: payload)
+    if let alarmMinutes = payload["alarmMinutesBefore"] as? Int {
+      event.addAlarm(
+        EKAlarm(relativeOffset: -TimeInterval(alarmMinutes) * 60)
+      )
+    }
     return event
   }
 
@@ -506,6 +511,7 @@ class MainFlutterWindow: NSWindow {
     target.timeZone = source.timeZone
     target.calendar = source.calendar
     target.structuredLocation = source.structuredLocation
+    target.alarms = source.alarms
     target.url = nil
   }
 

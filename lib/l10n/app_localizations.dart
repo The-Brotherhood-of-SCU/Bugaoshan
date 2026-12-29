@@ -7830,6 +7830,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No upcoming dated deadlines to export.'**
   String get ccfddlNoUpcomingToExport;
+
+  /// No description provided for @ccfddlLastUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Updated {time}'**
+  String ccfddlLastUpdated(String time);
+
+  /// No description provided for @ccfddlCalendarOriginalDeadline.
+  ///
+  /// In en, this message translates to:
+  /// **'Original Deadline: {value}'**
+  String ccfddlCalendarOriginalDeadline(String value);
+
+  /// No description provided for @ccfddlCalendarNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Note: {value}'**
+  String ccfddlCalendarNote(String value);
+
+  /// No description provided for @ccfddlCalendarConferenceDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Conference Date: {value}'**
+  String ccfddlCalendarConferenceDate(String value);
+
+  /// No description provided for @ccfddlCalendarWebsite.
+  ///
+  /// In en, this message translates to:
+  /// **'Website: {value}'**
+  String ccfddlCalendarWebsite(String value);
+
+  /// No description provided for @ccfddlShowPastDeadlines.
+  ///
+  /// In en, this message translates to:
+  /// **'Show past deadlines ({count})'**
+  String ccfddlShowPastDeadlines(int count);
+
+  /// No description provided for @ccfddlHidePastDeadlines.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide past deadlines'**
+  String get ccfddlHidePastDeadlines;
 }
 
 class _AppLocalizationsDelegate

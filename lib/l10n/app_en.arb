@@ -2452,5 +2452,54 @@
     }
   },
   "ccfddlRefreshFailed": "Failed to refresh conference data. Showing cached snapshot.",
-  "ccfddlNoUpcomingToExport": "No upcoming dated deadlines to export."
+  "ccfddlNoUpcomingToExport": "No upcoming dated deadlines to export.",
+  "ccfddlLastUpdated": "Updated {time}",
+  "@ccfddlLastUpdated": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "ccfddlCalendarOriginalDeadline": "Original Deadline: {value}",
+  "@ccfddlCalendarOriginalDeadline": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "ccfddlCalendarNote": "Note: {value}",
+  "@ccfddlCalendarNote": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "ccfddlCalendarConferenceDate": "Conference Date: {value}",
+  "@ccfddlCalendarConferenceDate": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "ccfddlCalendarWebsite": "Website: {value}",
+  "@ccfddlCalendarWebsite": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "ccfddlShowPastDeadlines": "Show past deadlines ({count})",
+  "@ccfddlShowPastDeadlines": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ccfddlHidePastDeadlines": "Hide past deadlines"
 }

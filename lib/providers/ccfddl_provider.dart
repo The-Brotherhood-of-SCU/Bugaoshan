@@ -117,6 +117,7 @@ class CcfddlProvider extends ChangeNotifier {
   bool get isLoading => isRefreshing && _conferences.isEmpty;
   bool get isRefreshing => _inFlightRefresh != null;
   LoadErrorType? get error => _error;
+  DateTime? get lastUpdated => _service.lastUpdated;
 
   bool isFavorite(String conferenceKey) =>
       _favoriteKeys.contains(conferenceKey);
@@ -178,20 +179,38 @@ class CcfddlProvider extends ChangeNotifier {
   }
 
   Future<void> toggleFavorite(String conferenceKey) async {
-    final next = Set<String>.from(_favoriteKeys);
+    final previous = _favoriteKeys;
+    final next = Set<String>.from(previous);
     if (!next.remove(conferenceKey)) {
       next.add(conferenceKey);
     }
     _favoriteKeys = next;
     _notify();
-    await _service.saveFavoriteKeys(next);
+    try {
+      await _service.saveFavoriteKeys(next);
+    } catch (e, stackTrace) {
+      AppLog.e(_tag, '保存 CCFDDL 收藏失败', error: e, stackTrace: stackTrace);
+      if (!_disposed && setEquals(_favoriteKeys, next)) {
+        _favoriteKeys = previous;
+        _notify();
+      }
+    }
   }
 
   Future<void> setDisplayUtc8(bool value) async {
     if (_displayUtc8 == value) return;
+    final previous = _displayUtc8;
     _displayUtc8 = value;
     _notify();
-    await _service.saveDisplayUtc8(value);
+    try {
+      await _service.saveDisplayUtc8(value);
+    } catch (e, stackTrace) {
+      AppLog.e(_tag, '保存 CCFDDL 时区偏好失败', error: e, stackTrace: stackTrace);
+      if (!_disposed && _displayUtc8 == value) {
+        _displayUtc8 = previous;
+        _notify();
+      }
+    }
   }
 
   void setSearchQuery(String query) {
@@ -258,7 +277,9 @@ class CcfddlProvider extends ChangeNotifier {
         (
           conference: conf,
           edition: conf.latestEdition,
-          nextMilestone: conf.latestEdition?.nextUpcomingSubmission(nowUtc),
+          nextMilestone:
+              conf.latestEdition?.nextUpcomingSubmission(nowUtc) ??
+              conf.latestEdition?.latestSubmission,
         ),
     ];
   }
