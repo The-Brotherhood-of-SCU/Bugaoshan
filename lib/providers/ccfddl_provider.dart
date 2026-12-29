@@ -277,7 +277,9 @@ class CcfddlProvider extends ChangeNotifier {
         (
           conference: conf,
           edition: conf.latestEdition,
-          nextMilestone: conf.latestEdition?.nextUpcomingSubmission(nowUtc),
+          nextMilestone:
+              conf.latestEdition?.nextUpcomingSubmission(nowUtc) ??
+              conf.latestEdition?.latestSubmission,
         ),
     ];
   }

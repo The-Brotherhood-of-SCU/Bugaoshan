@@ -7860,6 +7860,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Website: {value}'**
   String ccfddlCalendarWebsite(String value);
+
+  /// No description provided for @ccfddlShowPastDeadlines.
+  ///
+  /// In en, this message translates to:
+  /// **'Show past deadlines ({count})'**
+  String ccfddlShowPastDeadlines(int count);
+
+  /// No description provided for @ccfddlHidePastDeadlines.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide past deadlines'**
+  String get ccfddlHidePastDeadlines;
 }
 
 class _AppLocalizationsDelegate

@@ -33,6 +33,7 @@ class CcfddlDetailPage extends StatefulWidget {
 class _CcfddlDetailPageState extends State<CcfddlDetailPage> {
   final CcfddlProvider _provider = getIt<CcfddlProvider>();
   late int? _selectedYear = widget.initialYear;
+  bool _showPastMilestones = false;
 
   Future<void> _openExternalUrl(String rawUrl) async {
     final AppLocalizations l10n = AppLocalizations.of(context)!;
@@ -143,7 +144,14 @@ class _CcfddlDetailPageState extends State<CcfddlDetailPage> {
               if (edition != null) ...<Widget>[
                 _buildSectionHeader(l10n.ccfddlTimelineSection, theme),
                 const SizedBox(height: 8),
-                _buildTimelineSection(edition, utc8, l10n, theme, scheme),
+                _buildTimelineSection(
+                  edition,
+                  utc8,
+                  widget.nowUtcListenable.value,
+                  l10n,
+                  theme,
+                  scheme,
+                ),
                 const SizedBox(height: 16),
               ],
               _buildSectionHeader(l10n.ccfddlAcceptanceSection, theme),
@@ -193,8 +201,10 @@ class _CcfddlDetailPageState extends State<CcfddlDetailPage> {
                     child: ChoiceChip(
                       label: Text('${item.year}'),
                       selected: edition?.year == item.year,
-                      onSelected: (_) =>
-                          setState(() => _selectedYear = item.year),
+                      onSelected: (_) => setState(() {
+                        _selectedYear = item.year;
+                        _showPastMilestones = false;
+                      }),
                     ),
                   );
                 }).toList(),
@@ -252,6 +262,7 @@ class _CcfddlDetailPageState extends State<CcfddlDetailPage> {
   Widget _buildTimelineSection(
     CcfddlEdition edition,
     bool utc8,
+    DateTime nowUtc,
     AppLocalizations l10n,
     ThemeData theme,
     ColorScheme scheme,
@@ -264,67 +275,105 @@ class _CcfddlDetailPageState extends State<CcfddlDetailPage> {
       );
     }
     final bool multipleRounds = edition.roundCount > 1;
-    return Column(
-      children: milestones.map((CcfddlMilestone m) {
-        return StyledCard(
-          margin: const EdgeInsets.only(bottom: 10),
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: <Widget>[
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Row(
-                      children: <Widget>[
-                        Flexible(
-                          child: Text(
-                            ccfddlMilestoneLabel(m.kind, l10n),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
+    final active = <CcfddlMilestone>[];
+    final past = <CcfddlMilestone>[];
+    for (final m in milestones) {
+      final utc = m.utcTime;
+      if (utc != null && !utc.isAfter(nowUtc)) {
+        past.add(m);
+      } else {
+        active.add(m);
+      }
+    }
+
+    Widget buildMilestoneCard(CcfddlMilestone m) {
+      return StyledCard(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: <Widget>[
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      Flexible(
+                        child: Text(
+                          ccfddlMilestoneLabel(m.kind, l10n),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
-                        if (multipleRounds) ...<Widget>[
-                          const SizedBox(width: 8),
-                          CcfddlRankBadge(
-                            label: l10n.ccfddlRoundLabel(m.round),
-                            color: scheme.secondary,
-                          ),
-                        ],
+                      ),
+                      if (multipleRounds) ...<Widget>[
+                        const SizedBox(width: 8),
+                        CcfddlRankBadge(
+                          label: l10n.ccfddlRoundLabel(m.round),
+                          color: scheme.secondary,
+                        ),
                       ],
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    formatCcfddlMilestoneTime(m, utc8, l10n),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
                     ),
+                  ),
+                  if (m.comment != null && m.comment!.isNotEmpty) ...<Widget>[
                     const SizedBox(height: 4),
                     Text(
-                      formatCcfddlMilestoneTime(m, utc8, l10n),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
+                      m.comment!,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: scheme.tertiary,
                       ),
                     ),
-                    if (m.comment != null && m.comment!.isNotEmpty) ...<Widget>[
-                      const SizedBox(height: 4),
-                      Text(
-                        m.comment!,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: scheme.tertiary,
-                        ),
-                      ),
-                    ],
                   ],
-                ),
+                ],
               ),
-              const SizedBox(width: 8),
-              CcfddlCountdownBadge(
-                nowUtcListenable: widget.nowUtcListenable,
-                milestone: m,
-                isTbd: m.isTbd,
-              ),
-            ],
+            ),
+            const SizedBox(width: 8),
+            CcfddlCountdownBadge(
+              nowUtcListenable: widget.nowUtcListenable,
+              milestone: m,
+              isTbd: m.isTbd,
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (past.isEmpty) {
+      return Column(children: [for (final m in active) buildMilestoneCard(m)]);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        for (final m in active) buildMilestoneCard(m),
+        Center(
+          child: TextButton.icon(
+            onPressed: () =>
+                setState(() => _showPastMilestones = !_showPastMilestones),
+            icon: Icon(
+              _showPastMilestones
+                  ? Icons.expand_less_rounded
+                  : Icons.history_rounded,
+              size: 18,
+            ),
+            label: Text(
+              _showPastMilestones
+                  ? l10n.ccfddlHidePastDeadlines
+                  : l10n.ccfddlShowPastDeadlines(past.length),
+            ),
           ),
-        );
-      }).toList(),
+        ),
+        if (_showPastMilestones)
+          for (final m in past) buildMilestoneCard(m),
+      ],
     );
   }
 

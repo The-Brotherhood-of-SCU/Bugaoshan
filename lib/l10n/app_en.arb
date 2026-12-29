@@ -2492,5 +2492,14 @@
         "type": "String"
       }
     }
-  }
+  },
+  "ccfddlShowPastDeadlines": "Show past deadlines ({count})",
+  "@ccfddlShowPastDeadlines": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ccfddlHidePastDeadlines": "Hide past deadlines"
 }

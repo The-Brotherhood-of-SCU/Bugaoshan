@@ -4301,4 +4301,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String ccfddlCalendarWebsite(String value) {
     return 'Website: $value';
   }
+
+  @override
+  String ccfddlShowPastDeadlines(int count) {
+    return 'Show past deadlines ($count)';
+  }
+
+  @override
+  String get ccfddlHidePastDeadlines => 'Hide past deadlines';
 }

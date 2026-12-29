@@ -688,8 +688,12 @@ void main() {
         contains('UID:ccfddl-ai-neurips-2027-deadline-r1@bugaoshan'),
       );
       expect(payload.icsContent, contains(r'LOCATION:中国·北京\, 国家会议中心'));
+      expect(payload.icsContent, contains('BEGIN:VALARM'));
+      expect(payload.icsContent, contains('TRIGGER:PT0S'));
+      expect(payload.icsContent, contains('END:VALARM'));
       expect(payload.events.last['start'], containsPair('second', 59));
       expect(payload.events.last['end'], containsPair('second', 59));
+      expect(payload.events.last['alarmMinutesBefore'], 0);
     });
 
     test('多轮投稿按字段顺序保留轮次、备注与日历事件标识', () async {

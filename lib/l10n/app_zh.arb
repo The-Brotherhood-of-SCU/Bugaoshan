@@ -2320,5 +2320,7 @@
   "ccfddlCalendarOriginalDeadline": "原截止时间：{value}",
   "ccfddlCalendarNote": "备注：{value}",
   "ccfddlCalendarConferenceDate": "会议日期：{value}",
-  "ccfddlCalendarWebsite": "官网：{value}"
+  "ccfddlCalendarWebsite": "官网：{value}",
+  "ccfddlShowPastDeadlines": "查看已截止节点（{count}）",
+  "ccfddlHidePastDeadlines": "收起已截止节点"
 }

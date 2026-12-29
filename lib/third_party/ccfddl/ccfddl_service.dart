@@ -401,6 +401,8 @@ class CcfddlService {
             title: title,
             location: edition.place,
             description: descLines.join('\n'),
+            // 事件窗口本身覆盖截止前 1 小时；在事件开始时触发系统日历提醒。
+            alarmMinutesBefore: 0,
             uid: CalendarEventIdentity.ccfddlUid(
               conferenceKey: conf.conferenceKey,
               year: edition.year,

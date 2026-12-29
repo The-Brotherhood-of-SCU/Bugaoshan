@@ -4135,6 +4135,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String ccfddlCalendarWebsite(String value) {
     return '官网：$value';
   }
+
+  @override
+  String ccfddlShowPastDeadlines(int count) {
+    return '查看已截止节点（$count）';
+  }
+
+  @override
+  String get ccfddlHidePastDeadlines => '收起已截止节点';
 }
 
 /// The translations for Chinese, as used in China, using the Han script (`zh_Hans_CN`).

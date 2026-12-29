@@ -174,6 +174,18 @@ class CcfddlEdition {
   CcfddlMilestone? get unresolvedSubmission =>
       milestones.where((m) => m.isSubmission && m.isUnresolved).firstOrNull;
 
+  /// 最近一个带确定时间的投稿节点（可能已截止），用于已结束会议的列表展示。
+  CcfddlMilestone? get latestSubmission {
+    CcfddlMilestone? latest;
+    for (final m in milestones) {
+      if (!m.isSubmission) continue;
+      final utc = m.utcTime;
+      if (utc == null) continue;
+      if (latest == null || utc.isAfter(latest.utcTime!)) latest = m;
+    }
+    return latest;
+  }
+
   /// 获取距离 [nowUtc] 最近的未来投稿/摘要截止节点。
   CcfddlMilestone? nextUpcomingSubmission(DateTime nowUtc) {
     CcfddlMilestone? best;

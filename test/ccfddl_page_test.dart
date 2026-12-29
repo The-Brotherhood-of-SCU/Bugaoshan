@@ -253,6 +253,34 @@ void main() {
     expect(selectedYear(), '2029');
   });
 
+  testWidgets('详情优先展示未来节点并默认收起已截止节点', (tester) async {
+    service.catalog = '''
+    [
+      {
+        "conference_key": "AI/multi", "title": "MULTI", "sub": "AI",
+        "confs": [
+          {"year": 2028, "timezone": "UTC", "timeline": [
+            {"deadline": "2027-01-01 00:00:00"},
+            {"deadline": "2027-12-01 00:00:00"}
+          ]}
+        ]
+      }
+    ]
+    ''';
+    await showPage(tester);
+    await tester.tap(find.text('MULTI'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('2027-12-01 08:00:00 (UTC+8)'), findsOneWidget);
+    expect(find.text('2027-01-01 08:00:00 (UTC+8)'), findsNothing);
+    expect(find.text('查看已截止节点（1）'), findsOneWidget);
+
+    await tester.tap(find.text('查看已截止节点（1）'));
+    await tester.pumpAndSettle();
+    expect(find.text('收起已截止节点'), findsOneWidget);
+    expect(find.text('2027-01-01 08:00:00 (UTC+8)'), findsOneWidget);
+  });
+
   testWidgets('普通跳秒复用卡片，摘要到期立即切换全文，全文到期后移除', (tester) async {
     await showPage(tester);
     final card = find.byType(CcfddlConferenceCard);
