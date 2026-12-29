@@ -2902,37 +2902,63 @@ class AppLocalizationsEn extends AppLocalizations {
   String get serviceHallTitle => 'Service Hall';
 
   @override
-  String get serviceHallLeaveTitle => 'Leave Request';
+  String get serviceFormSourceFailed => 'Some form data could not be loaded.';
 
   @override
-  String get serviceHallLeaveDesc => 'Submit a leave request';
+  String serviceFormFileCount(int count) {
+    return 'Up to $count files';
+  }
+
+  @override
+  String serviceFormFileSize(int size) {
+    return 'Up to $size MB each';
+  }
+
+  @override
+  String serviceFormFileInvalid(String hint) {
+    return 'File does not meet the requirements. $hint';
+  }
+
+  @override
+  String get serviceFormAddFile => 'Add file';
+
+  @override
+  String serviceFormInvalid(String label) {
+    return 'Check $label';
+  }
+
+  @override
+  String serviceFormDateRange(String label) {
+    return 'Select a date within the allowed range for $label';
+  }
+
+  @override
+  String get serviceFormUnsupportedField =>
+      'This field or rule requires the university website';
+
+  @override
+  String get serviceHallPreviewHint =>
+      'This form is read-only in the app. Complete and submit it on the university website.';
+
+  @override
+  String get serviceHallOpenOfficial => 'Open university service hall';
+
+  @override
+  String get serviceHallNoForms =>
+      'No forms are currently available to this account.';
+
+  @override
+  String get serviceHallUnavailable => 'Temporarily unavailable';
+
+  @override
+  String get serviceFormDisabled =>
+      'This service is currently unavailable. Return to the service hall and refresh the list.';
 
   @override
   String get serviceHallMyAppsTitle => 'My Applications';
 
   @override
-  String get serviceHallMyAppsDesc => 'View leave and check-in requests';
-
-  @override
-  String get serviceHallReturnTitle => 'Return-to-School Report';
-
-  @override
-  String get serviceHallReturnDesc =>
-      'Report your return-to-school trip in advance';
-
-  @override
-  String get serviceHallSummerLeaveTitle => 'Summer Leave Report';
-
-  @override
-  String get serviceHallSummerLeaveDesc =>
-      'Report leaving school for the summer vacation';
-
-  @override
-  String get serviceHallStayRegisterTitle => 'Stay-on-Campus Registration';
-
-  @override
-  String get serviceHallStayRegisterDesc =>
-      'Register to stay on campus during the vacation';
+  String get serviceHallMyAppsDesc => 'View your submitted applications';
 
   @override
   String serviceFormRequired(String label) {
@@ -2947,8 +2973,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get serviceFormSelectHint => 'Please select';
 
   @override
-  String get leaveDesc =>
-      'Handle leave requests, check-ins and more in the service hall';
+  String get leaveDesc => 'Complete campus forms and view your applications';
 
   @override
   String get reservationTitle => 'Room Reservation';
@@ -3104,13 +3129,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get leaveEndAfterStart => 'End time must be after start time';
 
   @override
-  String get leaveSubmitSuccess => 'Leave request submitted';
+  String get leaveSubmitSuccess => 'Application submitted';
 
   @override
   String get leaveSubmitFailed => 'Failed to submit. Please try again.';
 
   @override
-  String get leaveInfo => 'Student Info';
+  String get leaveInfo => 'Prefilled information';
 
   @override
   String get leaveAttachmentHint => 'Optional: upload 1-3 images as proof';
@@ -3143,7 +3168,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get regionPickArea => 'Select District';
 
   @override
-  String get leaveNoApplications => 'No leave requests yet';
+  String get leaveNoApplications => 'No applications yet';
 
   @override
   String get leaveSubmitTime => 'Submitted';

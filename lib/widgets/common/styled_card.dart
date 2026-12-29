@@ -128,48 +128,70 @@ class CardWithTitle extends StatelessWidget {
       backgroundColor: backgroundColor,
       onTap: onTap,
       margin: margin,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.start,
+      padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+      child: CardSection(
+        title: title,
+        icon: icon,
+        requiredMark: requiredMark,
+        child: child,
+      ),
+    );
+  }
+}
+
+/// 带标题的卡片内容。多个区块可共用一个 [StyledCard] 外壳。
+class CardSection extends StatelessWidget {
+  const CardSection({
+    super.key,
+    required this.title,
+    this.icon,
+    this.requiredMark = false,
+    this.child,
+  });
+
+  final String title;
+  final Widget? icon;
+  final bool requiredMark;
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Expanded 让长标题（如 337 返校校区的完整说明）换行而非溢出
-                Expanded(
-                  child: requiredMark
-                      ? Padding(
-                          padding: const EdgeInsets.fromLTRB(0, 0, 0, 10),
-                          child: Text.rich(
+            // Expanded 让长标题（如 337 返校校区的完整说明）换行而非溢出
+            Expanded(
+              child: requiredMark
+                  ? Padding(
+                      padding: const EdgeInsets.fromLTRB(0, 0, 0, 10),
+                      child: Text.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(text: title),
                             TextSpan(
-                              children: [
-                                TextSpan(text: title),
-                                TextSpan(
-                                  text: ' *',
-                                  style: TextStyle(
-                                    color: Theme.of(context).colorScheme.error,
-                                  ),
-                                ),
-                              ],
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w800,
+                              text: ' *',
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.error,
                               ),
                             ),
-                            textScaler: const TextScaler.linear(1.3),
-                          ),
-                        )
-                      : titleText(title),
-                ),
-                icon ?? Container(),
-              ],
+                          ],
+                          style: const TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                        textScaler: const TextScaler.linear(1.3),
+                      ),
+                    )
+                  : titleText(title),
             ),
-            child ?? Container(),
+            icon ?? Container(),
           ],
         ),
-      ),
+        child ?? Container(),
+      ],
     );
   }
 }

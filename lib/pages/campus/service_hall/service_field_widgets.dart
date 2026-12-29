@@ -1,7 +1,6 @@
 /// 办事大厅通用表单的字段组件。
 ///
-/// 每个组件对应一种 [ServiceFieldType]，统一用 [CardWithTitle] 卡片外观
-/// （与办事大厅各页面一致），通过回调向页面汇报值变化。
+/// 每个字段使用独立的 [CardSection] 展示标题和内容，由表单页按类型分组。
 /// 必填字段标题带红色 `*`（由 `isRequired` 参数驱动，来自服务端 auth）。
 library;
 
@@ -10,10 +9,15 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
-import 'package:bugaoshan/scu_backend/service_hall/service_plugin_models.dart';
+import 'package:bugaoshan/scu_backend/service_hall/form/models/service_plugin_models.dart';
+import 'package:bugaoshan/l10n/app_localizations.dart';
+import 'package:bugaoshan/platform/platform_adapter.dart';
+import 'package:bugaoshan/utils/app_log.dart';
 import 'package:bugaoshan/theme_shape.dart';
 import 'package:bugaoshan/widgets/common/service_region_picker.dart';
 import 'package:bugaoshan/widgets/common/styled_card.dart';
+
+part 'service_file_field.dart';
 
 /// 字段类型的默认图标（服务端不下发图标，按类型给 Material 默认）。
 IconData iconForServiceFieldType(ServiceFieldType type) {
@@ -33,32 +37,6 @@ IconData iconForServiceFieldType(ServiceFieldType type) {
   };
 }
 
-/// 字段卡片外壳：标题 + 必填标记 + 内容。
-class ServiceFieldCard extends StatelessWidget {
-  final String label;
-  final bool isRequired;
-  final IconData icon;
-  final Widget child;
-
-  const ServiceFieldCard({
-    super.key,
-    required this.label,
-    required this.isRequired,
-    required this.icon,
-    required this.child,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return CardWithTitle(
-      title: label,
-      icon: Icon(icon),
-      requiredMark: isRequired,
-      child: child,
-    );
-  }
-}
-
 /// 单选字段（Radio）。
 class ServiceRadioField extends StatelessWidget {
   final ServiceFormPlugin plugin;
@@ -76,10 +54,10 @@ class ServiceRadioField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ServiceFieldCard(
-      label: plugin.label,
-      isRequired: isRequired,
-      icon: iconForServiceFieldType(plugin.type),
+    return CardSection(
+      title: plugin.label,
+      requiredMark: isRequired,
+      icon: Icon(iconForServiceFieldType(plugin.type)),
       child: RadioGroup<String>(
         groupValue: value,
         onChanged: (v) {
@@ -120,11 +98,12 @@ class ServiceSelectField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ServiceFieldCard(
-      label: plugin.label,
-      isRequired: isRequired,
-      icon: iconForServiceFieldType(plugin.type),
+    return CardSection(
+      title: plugin.label,
+      requiredMark: isRequired,
+      icon: Icon(iconForServiceFieldType(plugin.type)),
       child: DropdownButtonFormField<String>(
+        isExpanded: true,
         initialValue: plugin.options.any((o) => o.value == value)
             ? value
             : null,
@@ -162,10 +141,10 @@ class ServiceCheckboxField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ServiceFieldCard(
-      label: plugin.label,
-      isRequired: isRequired,
-      icon: iconForServiceFieldType(plugin.type),
+    return CardSection(
+      title: plugin.label,
+      requiredMark: isRequired,
+      icon: Icon(iconForServiceFieldType(plugin.type)),
       child: Column(
         children: [
           for (final opt in plugin.options)
@@ -211,14 +190,20 @@ class ServiceCalendarField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
-    return ServiceFieldCard(
-      label: plugin.label,
-      isRequired: isRequired,
-      icon: iconForServiceFieldType(plugin.type),
+    final first = plugin.firstDate ?? DateTime(1900);
+    final last = plugin.lastDate ?? DateTime(2100, 12, 31);
+    final initial = value ?? now;
+    return CardSection(
+      title: plugin.label,
+      requiredMark: isRequired,
+      icon: Icon(iconForServiceFieldType(plugin.type)),
       child: ListTile(
         leading: const Icon(Icons.event_outlined),
         title: Text(
-          value == null ? (plugin.hint ?? '') : format(value!),
+          value == null
+              ? (plugin.hint ??
+                    AppLocalizations.of(context)!.serviceFormSelectHint)
+              : format(value!),
           style: value == null
               ? Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -226,22 +211,45 @@ class ServiceCalendarField extends StatelessWidget {
               : null,
         ),
         trailing: const Icon(Icons.chevron_right),
-        contentPadding: EdgeInsets.zero,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12),
         onTap: () async {
           final picked = await showDatePicker(
             context: context,
-            initialDate: value ?? now,
-            firstDate: now.subtract(const Duration(days: 365 * 2)),
-            lastDate: now.add(const Duration(days: 365 * 2)),
+            initialDate: initial.isBefore(first)
+                ? first
+                : initial.isAfter(last)
+                ? last
+                : initial,
+            firstDate: first,
+            lastDate: last,
           );
-          if (picked != null) onChanged(picked);
+          if (picked == null || !context.mounted) return;
+          if (!plugin.withTime) {
+            onChanged(picked);
+            return;
+          }
+          final time = await showTimePicker(
+            context: context,
+            initialTime: TimeOfDay.fromDateTime(initial),
+          );
+          if (time != null && context.mounted) {
+            onChanged(
+              DateTime(
+                picked.year,
+                picked.month,
+                picked.day,
+                time.hour,
+                time.minute,
+              ),
+            );
+          }
         },
       ),
     );
   }
 }
 
-/// 单行文本字段（Input）。内部持有 controller，通过 [onChanged] 上报。
+/// 单行和多行文本共用输入状态。只在外部回填时更新控制器，保留输入法组合区和光标。
 class ServiceInputField extends StatefulWidget {
   final ServiceFormPlugin plugin;
   final String initialValue;
@@ -270,56 +278,15 @@ class _ServiceInputFieldState extends State<ServiceInputField> {
   }
 
   @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return ServiceFieldCard(
-      label: widget.plugin.label,
-      isRequired: widget.isRequired,
-      icon: iconForServiceFieldType(widget.plugin.type),
-      child: TextField(
-        controller: _controller,
-        decoration: InputDecoration(
-          hintText: widget.plugin.hint,
-          border: const OutlineInputBorder(),
-          isDense: true,
-        ),
-        onChanged: widget.onChanged,
-      ),
-    );
-  }
-}
-
-/// 多行文本字段（MultiInput）。
-class ServiceMultiInputField extends StatefulWidget {
-  final ServiceFormPlugin plugin;
-  final String initialValue;
-  final bool isRequired;
-  final ValueChanged<String> onChanged;
-
-  const ServiceMultiInputField({
-    super.key,
-    required this.plugin,
-    this.initialValue = '',
-    required this.isRequired,
-    required this.onChanged,
-  });
-
-  @override
-  State<ServiceMultiInputField> createState() => _ServiceMultiInputFieldState();
-}
-
-class _ServiceMultiInputFieldState extends State<ServiceMultiInputField> {
-  late final TextEditingController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = TextEditingController(text: widget.initialValue);
+  void didUpdateWidget(ServiceInputField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final value = widget.initialValue;
+    if (_controller.text != value) {
+      _controller.value = TextEditingValue(
+        text: value,
+        selection: TextSelection.collapsed(offset: value.length),
+      );
+    }
   }
 
   @override
@@ -330,17 +297,26 @@ class _ServiceMultiInputFieldState extends State<ServiceMultiInputField> {
 
   @override
   Widget build(BuildContext context) {
-    return ServiceFieldCard(
-      label: widget.plugin.label,
-      isRequired: widget.isRequired,
-      icon: iconForServiceFieldType(widget.plugin.type),
+    final multiline = widget.plugin.type == ServiceFieldType.multiInput;
+    return CardSection(
+      title: widget.plugin.label,
+      requiredMark: widget.isRequired,
+      icon: Icon(iconForServiceFieldType(widget.plugin.type)),
       child: TextField(
         controller: _controller,
-        maxLines: 3,
-        maxLength: 500,
+        maxLines: multiline ? 3 : 1,
+        maxLength: widget.plugin.maxLength > 0 ? widget.plugin.maxLength : null,
+        keyboardType: multiline
+            ? TextInputType.multiline
+            : switch (widget.plugin.component) {
+                'dIntegerInput' || 'dNumericInput' => TextInputType.number,
+                'dPhoneNumber' => TextInputType.phone,
+                _ => TextInputType.text,
+              },
         decoration: InputDecoration(
           hintText: widget.plugin.hint,
           border: const OutlineInputBorder(),
+          isDense: !multiline,
         ),
         onChanged: widget.onChanged,
       ),
@@ -369,141 +345,16 @@ class ServiceRegionField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ServiceFieldCard(
-      label: plugin.label,
-      isRequired: isRequired,
-      icon: iconForServiceFieldType(plugin.type),
+    return CardSection(
+      title: plugin.label,
+      requiredMark: isRequired,
+      icon: Icon(iconForServiceFieldType(plugin.type)),
       child: ServiceRegionPicker(
         provinces: provinces,
+        depth: plugin.regionDepth,
         initial: value,
         labels: labels,
         onChanged: onChanged,
-      ),
-    );
-  }
-}
-
-/// 附件字段（File，image_picker 选图，最多 [ServiceFormPlugin.maxCount] 张）。
-class ServiceFileField extends StatelessWidget {
-  final ServiceFormPlugin plugin;
-  final List<File> files;
-  final bool isRequired;
-  final String hint;
-  final String addLabel;
-  final ValueChanged<List<File>> onChanged;
-
-  const ServiceFileField({
-    super.key,
-    required this.plugin,
-    required this.files,
-    required this.isRequired,
-    required this.hint,
-    required this.addLabel,
-    required this.onChanged,
-  });
-
-  Future<void> _pick() async {
-    if (files.length >= plugin.maxCount) return;
-    final picked = await ImagePicker().pickImage(source: ImageSource.gallery);
-    if (picked == null) return;
-    final file = File(picked.path);
-    if (!await file.exists()) return;
-    onChanged([...files, file]);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return ServiceFieldCard(
-      label: plugin.label,
-      isRequired: isRequired,
-      icon: iconForServiceFieldType(plugin.type),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (files.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Text(
-                hint,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-            )
-          else
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (var i = 0; i < files.length; i++) _thumb(i, context),
-                if (files.length < plugin.maxCount) _addTile(context),
-              ],
-            ),
-          if (files.isEmpty)
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                onPressed: _pick,
-                icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
-                label: Text(addLabel),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _thumb(int index, BuildContext context) {
-    return Stack(
-      children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(AppShapes.small),
-          child: Image.file(
-            files[index],
-            width: 72,
-            height: 72,
-            fit: BoxFit.cover,
-          ),
-        ),
-        Positioned(
-          top: 0,
-          right: 0,
-          child: InkWell(
-            onTap: () {
-              final next = [...files]..removeAt(index);
-              onChanged(next);
-            },
-            child: Container(
-              decoration: const BoxDecoration(
-                color: Colors.black54,
-                shape: BoxShape.circle,
-              ),
-              padding: const EdgeInsets.all(2),
-              child: const Icon(Icons.close, size: 14, color: Colors.white),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _addTile(BuildContext context) {
-    return InkWell(
-      onTap: _pick,
-      borderRadius: BorderRadius.circular(AppShapes.small),
-      child: Container(
-        width: 72,
-        height: 72,
-        decoration: BoxDecoration(
-          border: Border.all(
-            color: Theme.of(context).colorScheme.outlineVariant,
-          ),
-          borderRadius: BorderRadius.circular(AppShapes.small),
-        ),
-        child: Icon(
-          Icons.add,
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
       ),
     );
   }

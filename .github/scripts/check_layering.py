@@ -88,12 +88,6 @@ ALLOWLIST: dict[str, dict[str, str]] = {
             "待剥离为纯数据后移除本条。"
         ),
     },
-    "lib/scu_backend/service_hall/service_form_fields.dart": {
-        "backend-no-material": (
-            "办事大厅表单字段元数据自带 Icons 常量与中文标签；"
-            "待把展示配置移回页面侧后移除本条。"
-        ),
-    },
 }
 
 # 只匹配行首的 import / export，避免把注释里的示例代码当成真实依赖。

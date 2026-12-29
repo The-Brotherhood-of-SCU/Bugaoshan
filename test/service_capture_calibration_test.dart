@@ -2,10 +2,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:bugaoshan/scu_backend/service_hall/service_form_models.dart';
-import 'package:bugaoshan/scu_backend/service_hall/service_plugin_models.dart';
-import 'package:bugaoshan/pages/campus/service_hall/service_form_controller.dart';
+import 'package:bugaoshan/scu_backend/service_hall/form/models/service_form_models.dart';
+import 'package:bugaoshan/scu_backend/service_hall/form/models/service_plugin_models.dart';
+import 'package:bugaoshan/scu_backend/service_hall/form/engine/service_form_controller.dart';
 import 'package:bugaoshan/widgets/common/service_region_picker.dart';
+
+import 'support/service_quickjs.dart';
 
 /// 用真实抓包（tool/capture_api.js + 被动捕获导出）端到端校准解析器：
 /// 真实 start-data + 真实 get-formv → schema → 模拟填写 → 组装提交体检查。
@@ -25,6 +27,11 @@ void main() {
   final file = File('test/fixtures/service_capture.json');
   if (!file.existsSync()) {
     test('capture fixture 不存在，跳过校准（见文件头注释）', () {}, skip: true);
+    return;
+  }
+
+  if (!quickJsEnabled) {
+    test('真实抓包端到端校准', () {}, skip: quickJsSkipReason);
     return;
   }
 
@@ -105,19 +112,20 @@ void main() {
       ]);
 
       final c = ServiceFormController(schema);
+      addTearDown(c.dispose);
       final detail = schema.pluginByKey('MultiInput_40')!;
-      c.values['Radio_67'] = '6';
+      c.setValue('Radio_67', '6');
       expect(c.isFieldVisible(detail), isFalse);
-      c.values['Radio_67'] = '7';
+      c.setValue('Radio_67', '7');
       expect(c.isFieldVisible(detail), isTrue);
       expect(c.isFieldRequired('MultiInput_40'), isTrue);
 
       // 模拟完整填写 → payload 结构（与 PR 已验证形态一致）
-      c.values['Radio_30'] = '3';
-      c.values['MultiInput_40'] = '参加婚礼';
-      c.values['Calendar_25'] = DateTime(2026, 8, 12);
-      c.values['Calendar_26'] = DateTime(2026, 8, 20);
-      c.values['Region_80'] = fakeRegion();
+      c.setValue('Radio_30', '3');
+      c.setValue('MultiInput_40', '参加婚礼');
+      c.setValue('Calendar_25', DateTime(2026, 8, 12));
+      c.setValue('Calendar_26', DateTime(2026, 8, 20));
+      c.setValue('Region_80', fakeRegion());
       c.applyDataSourceValue(schema.pluginByKey('DataSource_85')!, '马力');
       final fields = c.buildFormData()['1419']!;
       expect(fields['Radio_30'], {'value': '3', 'name': '江安校区'});
@@ -164,6 +172,7 @@ void main() {
       expect(schema.isRequired('SelectV2_184'), isTrue);
 
       final c = ServiceFormController(schema);
+      addTearDown(c.dispose);
       // 日历预填（'2026-08-10T17:10:21+'）播种为 DateTime
       expect(c.values['Calendar_86'], isA<DateTime>());
 
@@ -171,15 +180,15 @@ void main() {
       final svField = schema.pluginByKey('SelectV2_186')!;
       expect(c.isFieldVisible(svField), isFalse);
       // 若早到（<=2023-02-12）→ 显示且必填
-      c.values['Calendar_86'] = DateTime(2023, 2, 1);
+      c.setValue('Calendar_86', DateTime(2023, 2, 1));
       expect(c.isFieldVisible(svField), isTrue);
       expect(c.isFieldRequired('SelectV2_186'), isTrue);
       // ShowHide_189：事由=其他(5) → Input_188 显示且必填
-      c.values['SelectV2_186'] = '5';
+      c.setValue('SelectV2_186', '5');
       final i188 = schema.pluginByKey('Input_188')!;
       expect(c.isFieldVisible(i188), isTrue);
       expect(c.isFieldRequired('Input_188'), isTrue);
-      c.values['SelectV2_186'] = '1';
+      c.setValue('SelectV2_186', '1');
       expect(c.isFieldVisible(i188), isFalse);
 
       // setplugin 分发：grade→User_156（auth=require 的用户字段被填充）
@@ -190,10 +199,10 @@ void main() {
       expect(c.values['User_156'], '2023');
 
       // 模拟填写（正常时间到校：事由隐藏）→ payload
-      c.values['Calendar_86'] = DateTime(2026, 8, 25);
-      c.values['Radio_101'] = '1';
-      c.values['Radio_61'] = '3';
-      c.values['Region_105'] = fakeRegion();
+      c.setValue('Calendar_86', DateTime(2026, 8, 25));
+      c.setValue('Radio_101', '1');
+      c.setValue('Radio_61', '3');
+      c.setValue('Region_105', fakeRegion());
       c.applyDataSourceValue(schema.pluginByKey('DataSource_139')!, '马力');
       final fields = c.buildFormData()['1396']!;
       expect(fields['Radio_101'], {'value': '1', 'name': '男'});
@@ -226,15 +235,16 @@ void main() {
       expect(rule.secondKey, 'Calendar_61');
 
       final c = ServiceFormController(schema);
-      c.values['SelectV2_18'] = '4';
-      c.values['Calendar_34'] = DateTime(2026, 7, 10);
-      c.values['Calendar_61'] = DateTime(2026, 8, 30);
-      c.values['Region_50'] = fakeRegion();
+      addTearDown(c.dispose);
+      c.setValue('SelectV2_18', '4');
+      c.setValue('Calendar_34', DateTime(2026, 7, 10));
+      c.setValue('Calendar_61', DateTime(2026, 8, 30));
+      c.setValue('Region_50', fakeRegion());
       c.applyDataSourceValue(schema.pluginByKey('DataSource_60')!, '马力');
       expect(c.validate(), isNull);
 
       // 返校早于离校 → 服务端 alert 原文
-      c.values['Calendar_61'] = DateTime(2026, 7, 1);
+      c.setValue('Calendar_61', DateTime(2026, 7, 1));
       final issue = c.validate();
       expect(issue, isNotNull);
       expect(issue!.kind, ServiceValidationKind.custom);
@@ -262,6 +272,7 @@ void main() {
       expect(schema.pluginByKey('SelectV2_44')!.options.length, 6);
 
       final c = ServiceFormController(schema);
+      addTearDown(c.dispose);
       final sv43 = schema.pluginByKey('SelectV2_43')!;
       final sv44 = schema.pluginByKey('SelectV2_44')!;
       final c15 = schema.pluginByKey('Calendar_15')!;
@@ -271,35 +282,35 @@ void main() {
       expect(c.isFieldVisible(sv43), isFalse);
       expect(c.isFieldVisible(sv44), isFalse);
       // 全假期=是(1)：留校起止时间隐藏
-      c.values['Radio_18'] = '1';
+      c.setValue('Radio_18', '1');
       expect(c.isFieldVisible(c15), isFalse);
       expect(c.isFieldVisible(c16), isFalse);
       // 全假期=否(2)：显示且必填
-      c.values['Radio_18'] = '2';
+      c.setValue('Radio_18', '2');
       expect(c.isFieldVisible(c15), isTrue);
       expect(c.isFieldRequired('Calendar_15'), isTrue);
       // 身份=研究生(2)：43 显示必填，44 隐藏
-      c.values['SelectV2_42'] = '2';
+      c.setValue('SelectV2_42', '2');
       expect(c.isFieldVisible(sv43), isTrue);
       expect(c.isFieldRequired('SelectV2_43'), isTrue);
       expect(c.isFieldVisible(sv44), isFalse);
       // 身份=其他层次(3)：44 显示且必填（ShowHide_45 ctrl3 isRequired=1），43 隐藏
-      c.values['SelectV2_42'] = '3';
+      c.setValue('SelectV2_42', '3');
       expect(c.isFieldVisible(sv43), isFalse);
       expect(c.isFieldVisible(sv44), isTrue);
       expect(c.isFieldRequired('SelectV2_44'), isTrue);
       // 留校原因=其他(5) → Input_38 显示必填
-      c.values['Radio_39'] = '5';
+      c.setValue('Radio_39', '5');
       expect(c.isFieldVisible(schema.pluginByKey('Input_38')!), isTrue);
       expect(c.isFieldRequired('Input_38'), isTrue);
 
       // 模拟完整填写 → validate + payload（身份=其他层次 → 44 必填需填）
-      c.values['Radio_39'] = '1';
-      c.values['Radio_55'] = '1';
-      c.values['SelectV2_44'] = '4';
-      c.values['MultiInput_53'] = '江安校区西园';
-      c.values['Calendar_15'] = DateTime(2026, 7, 15);
-      c.values['Calendar_16'] = DateTime(2026, 8, 25);
+      c.setValue('Radio_39', '1');
+      c.setValue('Radio_55', '1');
+      c.setValue('SelectV2_44', '4');
+      c.setValue('MultiInput_53', '江安校区西园');
+      c.setValue('Calendar_15', DateTime(2026, 7, 15));
+      c.setValue('Calendar_16', DateTime(2026, 8, 25));
       c.applyDataSourceValue(schema.pluginByKey('DataSource_66')!, '马力');
       expect(c.validate(), isNull);
 

@@ -194,7 +194,7 @@ Two patterns coexist by design:
 - **多个 ValueNotifier 字段** — providers with many independent config/setting fields where widgets should only rebuild when specific fields change. UI consumes via `ListenableBuilder(listenable: Listenable.merge([field1, field2]))` or `ValueListenableBuilder`. Examples: `AppConfigProvider` (~25 fields: locale, themeColor, themeColorMode, colorOpacity, useGoogleFonts, …), `CourseProvider` (4 fields).
 - **手动 `addListener`** — only for imperative side-effects (animations, SnackBars, triggering data loads), never for pure rebuild triggers.
 
-**Directory convention:** All DI-registered providers live in `lib/providers/`. Page-specific non-DI utility classes may live in page directories (e.g. `lib/pages/campus/service_hall/service_form_controller.dart`).
+**Directory convention:** All DI-registered providers live in `lib/providers/`. Page-specific non-DI utility classes may live in page directories (e.g. `lib/pages/campus/service_hall/service_form_session.dart`).
 
 ### Dependency Injection
 
@@ -311,7 +311,8 @@ CI builds inject git metadata via `--dart-define` flags: `GIT_TAG`, `GIT_COMMIT`
   - `widget_update_service_test.dart` — debounce / in-flight coalescing / dispose semantics using `fake_async` and a mocked `bugaoshan/update` MethodChannel.
   - `add_widget_picker_test.dart` — widget test with `SharedPreferences.setMockInitialValues` and a `FakeWidgetUpdateService`; resets `getIt` between tests.
   - `test_page_test.dart` — integration-ish page test.
-- `service_capture_calibration_test.dart` — 办事大厅表单引擎的真实抓包端到端校准,依赖 `test/fixtures/service_capture.json`(含真实个人信息,**不入库**);fixture 缺失时整套显式 skip,测试输出中的 `~1` 跳过即此,属预期.
+- `service_capture_calibration_test.dart` — 办事大厅表单引擎的真实抓包端到端校准,依赖 `test/fixtures/service_capture.json`(含真实个人信息,**不入库**);fixture 缺失时整套显式 skip。
+- [办事大厅表单测试](docs/architecture/service-hall-forms.md#测试) — 本地没有 QuickJS 测试库时跳过需要执行 JS 的用例。可选运行 `dart tool/build_quickjs_test.dart` 或指定 `FLUTTER_QJS_NEXT_TEST_LIB`。
 - Integration driver: `test_driver/main.dart` (`flutter drive`).
 
 Always run `dart format` (the repo's pre-commit hook enforces this on staged `.dart` files — see `.githooks/pre-commit`). When adding new tests, use `SharedPreferences.setMockInitialValues({})` + `getIt.reset()` to keep them hermetic.

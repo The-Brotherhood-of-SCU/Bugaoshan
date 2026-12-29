@@ -62,3 +62,15 @@ node ohos/flutterw.cjs test
 文件选择、相册保存、分享、卡片、提醒和实况窗需真机验证。
 提醒额度由 Dart 根据设备运行时 API 选择：API 26 及以上 64 条，否则 30 条；
 读取失败保留已有排期并在后续重试。动态图标要求 API 26+。
+
+## QuickJS
+
+鸿蒙版使用 [组织维护的 flutter_qjs_next](https://github.com/The-Brotherhood-of-SCU/flutter_qjs_next/tree/feat/ohos)，[鸿蒙清单](pubspec.yaml) 按完整提交哈希锁定。标准 Flutter 平台继续使用根清单中的 Pub 版本。
+
+CPF 将插件识别为 FFI 插件。插件的 [OHOS HAR 模块](https://github.com/The-Brotherhood-of-SCU/flutter_qjs_next/tree/949bea7c1d23b7417e0e3506421c59b8a2332ae7/ohos) 根据 Flutter 目标编译 ARM64 或 x86_64 的 `libflutter_qjs_next.so`，Dart 绑定直接打开随包动态库。应用直接调用 `createJsRuntime()`。升级时先在插件分支验证新版本，再更新鸿蒙清单的 `ref`，通过 `node ohos/flutterw.cjs pub get --no-example` 刷新鸿蒙锁。
+
+可在独立的 x86_64 模拟器上运行[表单冒烟测试](test/quickjs_smoke.dart)。测试 HAP 与正式应用共用包名，入口仅使用本地模拟数据，连续两次创建表单、触发动态必填、校验字符串长度并释放引擎。成功时屏幕显示 `QuickJS PASS`。在仓库根目录执行以下命令生成测试包，再按常规流程安装并启动。完成后重新构建默认入口的 HAP。
+
+```sh
+node ohos/flutterw.cjs build hap --release --target-platform=ohos-x64 --no-codesign --target="$PWD/ohos/test/quickjs_smoke.dart"
+```

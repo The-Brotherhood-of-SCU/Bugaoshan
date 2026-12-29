@@ -5413,17 +5413,83 @@ abstract class AppLocalizations {
   /// **'Service Hall'**
   String get serviceHallTitle;
 
-  /// Name of the leave matter in the service hall.
+  /// No description provided for @serviceFormSourceFailed.
   ///
   /// In en, this message translates to:
-  /// **'Leave Request'**
-  String get serviceHallLeaveTitle;
+  /// **'Some form data could not be loaded.'**
+  String get serviceFormSourceFailed;
 
-  /// Description of the leave matter in the service hall.
+  /// No description provided for @serviceFormFileCount.
   ///
   /// In en, this message translates to:
-  /// **'Submit a leave request'**
-  String get serviceHallLeaveDesc;
+  /// **'Up to {count} files'**
+  String serviceFormFileCount(int count);
+
+  /// No description provided for @serviceFormFileSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to {size} MB each'**
+  String serviceFormFileSize(int size);
+
+  /// No description provided for @serviceFormFileInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'File does not meet the requirements. {hint}'**
+  String serviceFormFileInvalid(String hint);
+
+  /// No description provided for @serviceFormAddFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Add file'**
+  String get serviceFormAddFile;
+
+  /// No description provided for @serviceFormInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Check {label}'**
+  String serviceFormInvalid(String label);
+
+  /// No description provided for @serviceFormDateRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a date within the allowed range for {label}'**
+  String serviceFormDateRange(String label);
+
+  /// No description provided for @serviceFormUnsupportedField.
+  ///
+  /// In en, this message translates to:
+  /// **'This field or rule requires the university website'**
+  String get serviceFormUnsupportedField;
+
+  /// Instructions for the read-only form preview.
+  ///
+  /// In en, this message translates to:
+  /// **'This form is read-only in the app. Complete and submit it on the university website.'**
+  String get serviceHallPreviewHint;
+
+  /// Opens the selected form in the university service hall.
+  ///
+  /// In en, this message translates to:
+  /// **'Open university service hall'**
+  String get serviceHallOpenOfficial;
+
+  /// Shown when the service list contains no relevant forms.
+  ///
+  /// In en, this message translates to:
+  /// **'No forms are currently available to this account.'**
+  String get serviceHallNoForms;
+
+  /// Heading for known services currently unavailable to this account.
+  ///
+  /// In en, this message translates to:
+  /// **'Temporarily unavailable'**
+  String get serviceHallUnavailable;
+
+  /// Shown when the university has disabled this service.
+  ///
+  /// In en, this message translates to:
+  /// **'This service is currently unavailable. Return to the service hall and refresh the list.'**
+  String get serviceFormDisabled;
 
   /// Name of the my-applications matter in the service hall.
   ///
@@ -5434,44 +5500,8 @@ abstract class AppLocalizations {
   /// Description of the my-applications matter in the service hall.
   ///
   /// In en, this message translates to:
-  /// **'View leave and check-in requests'**
+  /// **'View your submitted applications'**
   String get serviceHallMyAppsDesc;
-
-  /// Name of the return-to-school report matter in the service hall.
-  ///
-  /// In en, this message translates to:
-  /// **'Return-to-School Report'**
-  String get serviceHallReturnTitle;
-
-  /// Description of the return-to-school report matter in the service hall.
-  ///
-  /// In en, this message translates to:
-  /// **'Report your return-to-school trip in advance'**
-  String get serviceHallReturnDesc;
-
-  /// Name of the summer leave report matter in the service hall.
-  ///
-  /// In en, this message translates to:
-  /// **'Summer Leave Report'**
-  String get serviceHallSummerLeaveTitle;
-
-  /// Description of the summer leave report matter in the service hall.
-  ///
-  /// In en, this message translates to:
-  /// **'Report leaving school for the summer vacation'**
-  String get serviceHallSummerLeaveDesc;
-
-  /// Name of the stay-on-campus registration matter in the service hall.
-  ///
-  /// In en, this message translates to:
-  /// **'Stay-on-Campus Registration'**
-  String get serviceHallStayRegisterTitle;
-
-  /// Description of the stay-on-campus registration matter in the service hall.
-  ///
-  /// In en, this message translates to:
-  /// **'Register to stay on campus during the vacation'**
-  String get serviceHallStayRegisterDesc;
 
   /// Validation message when a required service-hall form field is empty.
   ///
@@ -5494,7 +5524,7 @@ abstract class AppLocalizations {
   /// Description shown on the campus entry card for the service hall.
   ///
   /// In en, this message translates to:
-  /// **'Handle leave requests, check-ins and more in the service hall'**
+  /// **'Complete campus forms and view your applications'**
   String get leaveDesc;
 
   /// Title of the Wangjiang activity room reservation page.
@@ -5782,7 +5812,7 @@ abstract class AppLocalizations {
   /// No description provided for @leaveSubmitSuccess.
   ///
   /// In en, this message translates to:
-  /// **'Leave request submitted'**
+  /// **'Application submitted'**
   String get leaveSubmitSuccess;
 
   /// No description provided for @leaveSubmitFailed.
@@ -5794,7 +5824,7 @@ abstract class AppLocalizations {
   /// No description provided for @leaveInfo.
   ///
   /// In en, this message translates to:
-  /// **'Student Info'**
+  /// **'Prefilled information'**
   String get leaveInfo;
 
   /// No description provided for @leaveAttachmentHint.
@@ -5860,7 +5890,7 @@ abstract class AppLocalizations {
   /// Empty state for the my-applications tab.
   ///
   /// In en, this message translates to:
-  /// **'No leave requests yet'**
+  /// **'No applications yet'**
   String get leaveNoApplications;
 
   /// No description provided for @leaveSubmitTime.

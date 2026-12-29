@@ -38,6 +38,7 @@ dependencies:
   screen_retriever: ^0.2.0
   system_theme: ^3.2.0
   google_fonts: ^8.1.0
+  flutter_qjs_next: 2.2.2
   share_plus: ^13.1.0
   gal: ^3.0.1
   open_filex: ^5.0.0
