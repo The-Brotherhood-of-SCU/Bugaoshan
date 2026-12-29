@@ -27,6 +27,23 @@ class ServiceMatterDisabledException extends ServiceException {
   const ServiceMatterDisabledException() : super('应用未启用');
 }
 
+/// 事项提交被服务端拒绝。仅在内存中保留 [serverMessage] 供界面提示，
+/// 不写入 [message] 以避免业务错误回显用户输入被持久化到日志。
+class ServiceSubmitException extends ServiceException {
+  final String? serverMessage;
+  const ServiceSubmitException(super.message, {this.serverMessage});
+}
+
+/// 事项提交返回 `e=10100`，要求先在界面为下一节点指定审批人。
+class ServiceApproverRequiredException extends ServiceSubmitException {
+  final List<ServiceApproverNode> nodes;
+  const ServiceApproverRequiredException(
+    super.message, {
+    required this.nodes,
+    super.serverMessage,
+  });
+}
+
 /// 网上办事大厅 API Service（第1层）
 ///
 /// service.scu.edu.cn 的动态表单事项 API。认证通过 [ServiceAuth]
@@ -503,16 +520,20 @@ class ServiceApiService {
   /// [appId] 事项 id（350/337/356/357…）。
   /// [formData] 是 `form_data` 的完整字段 Map（key 为表单 id，如 "1419"）。
   /// [starterDepartId] 发起人部门 id（默认 [kDefaultStarterDepartId]）。
+  /// [specialApprovers] 首次提交返回 `e=10100` 后，用户选定的审批人节点列表。
   Future<void> submitMatter(
     String appId,
     Map<String, dynamic> formData, {
     String starterDepartId = kDefaultStarterDepartId,
+    List<ServiceApproverSelection>? specialApprovers,
   }) async {
-    final data = {
+    final data = <String, dynamic>{
       'app_id': appId,
       'node_id': '',
       'form_data': formData,
       'userview': 1,
+      if (specialApprovers != null && specialApprovers.isNotEmpty)
+        'special_approver': [for (final s in specialApprovers) s.toJson()],
     };
     final body = Uri(
       queryParameters: {
@@ -533,8 +554,26 @@ class ServiceApiService {
       );
       if (resp.body.trim().isEmpty) throw const ServiceException('申请响应为空');
       final json = _decodeResponse(resp.body, resp.statusCode);
-      if (json['e']?.toString() != '0') {
-        throw ServiceException('提交失败，业务码 ${json['e']}');
+      final code = json['e']?.toString();
+      if (code != '0') {
+        final rawMessage = json['m']?.toString().trim();
+        final serverMessage = rawMessage != null && rawMessage.isNotEmpty
+            ? rawMessage
+            : null;
+        if (code == '10100') {
+          final nodes = ServiceApproverNode.parseList(json['d']);
+          if (nodes.isNotEmpty) {
+            throw ServiceApproverRequiredException(
+              '提交失败，业务码 $code',
+              nodes: nodes,
+              serverMessage: serverMessage,
+            );
+          }
+        }
+        throw ServiceSubmitException(
+          '提交失败，业务码 $code',
+          serverMessage: serverMessage,
+        );
       }
     });
   }

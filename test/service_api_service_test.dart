@@ -563,10 +563,94 @@ void main() {
       final (auth, service) = makeService([client]);
       await expectLater(
         service.submitMatter('350', {'1419': {}}),
-        throwsA(isA<ServiceException>()),
+        throwsA(
+          isA<ServiceSubmitException>()
+              .having((e) => e.serverMessage, 'serverMessage', '校验失败')
+              .having((e) => e.toString(), 'toString', isNot(contains('校验失败'))),
+        ),
       );
       expect(auth.getClientCalls, 1);
       expect(auth.invalidations, 0);
+    });
+
+    test('e=10100 含 nodes 抛 ServiceApproverRequiredException', () async {
+      final client = CookieClient(
+        inner: MockClient(
+          (request) async => jsonResponse({
+            'e': 10100,
+            'm': '流程需要指定审批人',
+            'd': {
+              'nodes': [
+                {
+                  'node_key': 'Activity_1',
+                  'subprocessIndex': '0',
+                  'node_name': '辅导员审核',
+                  'special_approver': true,
+                  'sms_permit': 2,
+                  'limitNumber': true,
+                  'minNumber': 1,
+                  'maxNumber': 1,
+                  'users': [
+                    {'uid': 'u1', 'name': '张老师', 'depart_name': '计算机学院'},
+                    {'uid': 'u2', 'name': '李老师', 'depart_name': '计算机学院'},
+                  ],
+                },
+              ],
+            },
+          }, request),
+        ),
+      );
+      final (auth, service) = makeService([client]);
+      await expectLater(
+        service.submitMatter('447', {'1514': {}}),
+        throwsA(
+          isA<ServiceApproverRequiredException>()
+              .having((e) => e.serverMessage, 'serverMessage', '流程需要指定审批人')
+              .having((e) => e.toString(), 'toString', isNot(contains('流程需要指定审批人')))
+              .having((e) => e.nodes.length, 'nodes.length', 1)
+              .having((e) => e.nodes.first.nodeKey, 'nodeKey', 'Activity_1')
+              .having((e) => e.nodes.first.subprocessIndex, 'subprocessIndex', '0')
+              .having((e) => e.nodes.first.selectable, 'selectable', isTrue)
+              .having((e) => e.nodes.first.smsPermit, 'smsPermit', 2)
+              .having((e) => e.nodes.first.users.length, 'users.length', 2),
+        ),
+      );
+      expect(auth.getClientCalls, 1);
+      expect(auth.invalidations, 0);
+    });
+
+    test('带 specialApprovers 提交时编码 data.special_approver', () async {
+      http.Request? captured;
+      final client = CookieClient(
+        inner: MockClient((request) async {
+          captured = request;
+          return jsonResponse({'e': 0, 'd': {}}, request);
+        }),
+      );
+      final (_, service) = makeService([client]);
+      await service.submitMatter(
+        '447',
+        {'1514': {'Input_1': 'ok'}},
+        starterDepartId: '395876',
+        specialApprovers: const [
+          ServiceApproverSelection(
+            nodeKey: 'Activity_1',
+            subprocessIndex: '0',
+            uids: ['u1'],
+            smsSend: 1,
+          ),
+        ],
+      );
+      final params = Uri.splitQueryString(captured!.body);
+      final data = jsonDecode(params['data']!) as Map<String, dynamic>;
+      expect(data['special_approver'], [
+        {
+          'node_key': 'Activity_1',
+          'subprocessIndex': '0',
+          'uids': ['u1'],
+          'sms_send': 1,
+        },
+      ]);
     });
   });
 
