@@ -12,7 +12,7 @@ def main():
 - Android: [arm64 apk]({repo}/releases/download/v{version}/bugaoshan_{version}_arm64-v8a.apk)
 - Windows: [x64 zip]({repo}/releases/download/v{version}/bugaoshan_{version}_windows_x64.zip)
 - Linux: [x64 tar.gz]({repo}/releases/download/v{version}/bugaoshan_{version}_linux_x64.tar.gz)
-- macOS: [App Store](https://apps.apple.com/app/id6813305962) · [DMG](https://github.com/wjlfish/Bugaoshan-macos/releases)
+- macOS: [App Store](https://apps.apple.com/app/id6813305962)
 - iOS: [App Store](https://apps.apple.com/app/id6813305962)
 - HarmonyOS: [App Test](https://appgallery.huawei.com/apptest/4R0ngHwSmNP)
 
