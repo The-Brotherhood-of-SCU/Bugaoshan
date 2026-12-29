@@ -58,7 +58,7 @@ class _SetDockPageState extends State<SetDockPage> {
     final inMode = _visibleIdsForMode(availableItems);
     if (oldIndex < 0 || oldIndex >= inMode.length) return;
     final id = inMode.removeAt(oldIndex);
-    if (newIndex > oldIndex) newIndex -= 1;
+    // onReorderItem 传入的 newIndex 已是移除 oldIndex 后的目标索引，无需再减 1。
     if (newIndex < 0) newIndex = 0;
     if (newIndex > inMode.length) newIndex = inMode.length;
     inMode.insert(newIndex, id);

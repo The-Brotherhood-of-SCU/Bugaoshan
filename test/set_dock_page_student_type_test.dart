@@ -90,6 +90,37 @@ void main() {
     );
   });
 
+  testWidgets('自定义 Dock：向下和向上拖动排序均生效', (tester) async {
+    final appConfig = await pumpDockPage(
+      tester,
+      dockIds: [dockIdCourse, dockIdCampus, dockIdProfile, dockIdNetworkDevice],
+    );
+    final reorderable = tester.widget<ReorderableListView>(
+      find.byType(ReorderableListView),
+    );
+    final onReorderItem = reorderable.onReorderItem!;
+
+    // 模拟 onReorderItem：将第 2 项（我的）向下移到第 3 项（校园网设备）之后。
+    onReorderItem(2, 3);
+    await tester.pumpAndSettle();
+    expect(appConfig.visibleDockIds.value, [
+      dockIdCourse,
+      dockIdCampus,
+      dockIdNetworkDevice,
+      dockIdProfile,
+    ]);
+
+    // 再将第 3 项（我的）向上移回第 1 项（校园）之前。
+    onReorderItem(3, 1);
+    await tester.pumpAndSettle();
+    expect(appConfig.visibleDockIds.value, [
+      dockIdCourse,
+      dockIdProfile,
+      dockIdCampus,
+      dockIdNetworkDevice,
+    ]);
+  });
+
   test('init 丢弃已移除的 passpoint dock id，保留其余合法 id', () async {
     SharedPreferences.setMockInitialValues({
       'visibleDockIds': [dockIdCourse, 'passpoint', dockIdProfile],
