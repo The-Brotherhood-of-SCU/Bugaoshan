@@ -16,6 +16,8 @@ import 'package:bugaoshan/widgets/common/retryable_error_widget.dart';
 import 'package:bugaoshan/widgets/common/styled_card.dart';
 import 'package:bugaoshan/widgets/common/expandable_search_bar.dart';
 import 'package:bugaoshan/widgets/navigation/duo_chrome.dart';
+import 'package:bugaoshan/widgets/navigation/home_dock_scope.dart';
+import 'package:bugaoshan/utils/constants.dart';
 import 'package:bugaoshan/utils/system_insets.dart';
 
 enum _ViewMode { campus, building, room }
@@ -282,30 +284,43 @@ class _ClassroomPageState extends State<ClassroomPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    // Duo 竖直栏全屏二级页统一用右侧圆球返回；页内层级由 PopScope 逐级回退。
-    final hideInternalBack =
-        _viewMode != _ViewMode.campus && duoHidesPageLeading(context);
+    // Duo 竖直栏下页内层级统一用右侧圆球返回；底栏隐藏页或被上层路由覆盖时
+    // 不注册，避免抢走当前页面的返回圆球。
+    final duo = DuoLayoutScope.maybeOf(context);
+    final selectedDockId = HomeDockPageScope.selectedIdOf(context);
+    final dockTabVisible =
+        selectedDockId == null || selectedDockId == dockIdClassroom;
+    final routeCurrent = ModalRoute.of(context)?.isCurrent ?? true;
+    final useRailBack =
+        _viewMode != _ViewMode.campus &&
+        duo.hasVerticalRail &&
+        dockTabVisible &&
+        routeCurrent;
 
-    return PopScope(
-      canPop: _viewMode == _ViewMode.campus,
-      onPopInvokedWithResult: (didPop, result) {
-        if (!didPop) {
-          _goBack();
-        }
-      },
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(l10n.classroomQuery),
-          leading: _viewMode != _ViewMode.campus && !hideInternalBack
-              ? IconButton(
-                  icon: const Icon(Icons.arrow_back),
-                  onPressed: _goBack,
-                )
-              : null,
-        ),
-        body: ListenableBuilder(
-          listenable: Listenable.merge([_provider, getIt<ScuAuthProvider>()]),
-          builder: (context, _) => _buildContent(l10n),
+    return DuoInternalBack(
+      enabled: useRailBack,
+      onBack: _goBack,
+      child: PopScope(
+        canPop: _viewMode == _ViewMode.campus,
+        onPopInvokedWithResult: (didPop, result) {
+          if (!didPop) {
+            _goBack();
+          }
+        },
+        child: Scaffold(
+          appBar: AppBar(
+            title: Text(l10n.classroomQuery),
+            leading: _viewMode != _ViewMode.campus && !useRailBack
+                ? IconButton(
+                    icon: const Icon(Icons.arrow_back),
+                    onPressed: _goBack,
+                  )
+                : null,
+          ),
+          body: ListenableBuilder(
+            listenable: Listenable.merge([_provider, getIt<ScuAuthProvider>()]),
+            builder: (context, _) => _buildContent(l10n),
+          ),
         ),
       ),
     );

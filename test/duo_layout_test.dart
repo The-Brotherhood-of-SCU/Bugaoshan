@@ -207,6 +207,22 @@ void main() {
     await _disposeHarness(tester, observer);
   });
 
+  testWidgets('Home keeps page leading until a secondary route is pushed', (
+    tester,
+  ) async {
+    final observer = await _pumpDuoApp(tester);
+    final homeContext = tester.element(find.text('Home'));
+    expect(duoHidesPageLeading(homeContext), isFalse);
+    expect(Theme.of(homeContext).appBarTheme.leadingWidth, 56);
+
+    await tester.tap(find.text('Open detail'));
+    await tester.pumpAndSettle();
+    final detailContext = tester.element(find.text('Detail'));
+    expect(duoHidesPageLeading(detailContext), isTrue);
+    expect(Theme.of(detailContext).appBarTheme.leadingWidth, 0);
+    await _disposeHarness(tester, observer);
+  });
+
   testWidgets('rail dock overlays only the active Home route', (tester) async {
     const dock = HomeDockOverlayState(
       destinations: _destinations,
@@ -233,6 +249,54 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(AdaptiveHomeDock), findsOneWidget);
     await _disposeHarness(tester, observer);
+  });
+
+  testWidgets('internal page back shows the orb on the home route', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(466, 678);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final backs = <int>[];
+    var enabled = true;
+    late StateSetter setEnabled;
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorKey: navigatorKey,
+        builder: (context, child) => DuoChrome(
+          info: _foldedInfo,
+          routeState: const DuoRouteState(
+            topIsPageRoute: true,
+            isHomeActive: true,
+          ),
+          dockState: null,
+          child: child ?? const SizedBox.shrink(),
+        ),
+        home: StatefulBuilder(
+          builder: (context, setState) {
+            setEnabled = setState;
+            return Scaffold(
+              appBar: AppBar(title: const Text('Home')),
+              body: DuoInternalBack(
+                enabled: enabled,
+                onBack: () => backs.add(1),
+                child: const SizedBox.expand(),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byType(DuoBackOrb), findsOneWidget);
+    await tester.tap(find.byType(DuoBackOrb));
+    expect(backs, [1]);
+
+    setEnabled(() => enabled = false);
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(DuoBackOrb), findsNothing);
   });
 }
 

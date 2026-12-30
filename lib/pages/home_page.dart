@@ -20,6 +20,7 @@ import 'package:bugaoshan/widgets/navigation/adaptive_home_dock.dart';
 import 'package:bugaoshan/widgets/navigation/duo_chrome.dart';
 import 'package:bugaoshan/widgets/navigation/home_dock_symbols.dart';
 import 'package:bugaoshan/widgets/navigation/home_dock_insets.dart';
+import 'package:bugaoshan/widgets/navigation/home_dock_scope.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key, this.duoDockOverlay});
@@ -158,16 +159,24 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                         appConfig.enableDockSwitchAnimation,
                       ]),
                       builder: (context, _) {
-                        return AuthScopedIndexedStack(
-                          authListenable: authProvider,
-                          isAuthenticated: () => authProvider.isLoggedIn,
-                          visibleIds: visibleIds,
-                          selectedIndex: _currentIndex,
-                          duration: appConfig.cardSizeAnimationDuration.value,
-                          enableAnimation:
-                              appConfig.enableDockSwitchAnimation.value,
-                          axis: showRail ? Axis.vertical : Axis.horizontal,
-                          pageBuilder: _buildDockPage,
+                        return HomeDockPageScope(
+                          selectedId: visibleIds.isEmpty
+                              ? null
+                              : visibleIds[_currentIndex.clamp(
+                                  0,
+                                  visibleIds.length - 1,
+                                )],
+                          child: AuthScopedIndexedStack(
+                            authListenable: authProvider,
+                            isAuthenticated: () => authProvider.isLoggedIn,
+                            visibleIds: visibleIds,
+                            selectedIndex: _currentIndex,
+                            duration: appConfig.cardSizeAnimationDuration.value,
+                            enableAnimation:
+                                appConfig.enableDockSwitchAnimation.value,
+                            axis: showRail ? Axis.vertical : Axis.horizontal,
+                            pageBuilder: _buildDockPage,
+                          ),
                         );
                       },
                     );
