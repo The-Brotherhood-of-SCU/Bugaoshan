@@ -27,54 +27,80 @@ enum DuoLayoutBridgeRegistration {
 private enum DuoLayoutMetricsProvider {
     static func snapshot() -> [String: Any] {
         var payload: [String: Any] = [
-            "verticalBarEdge": "none",
+            "railOnLeft": false,
+            "railWidth": 0.0,
+            "backOrb": [Double](),
             "widePhone": false,
-            "safeArea": [0.0, 0.0, 0.0, 0.0],
-            "bounds": [0.0, 0.0],
-            "barGuide": [Double](),
-            "occlusion": [[Double]](),
-            "division": [[Double]](),
         ]
         guard let window = keyWindow(), let rootView = window.rootViewController?.view else {
             return payload
         }
         rootView.layoutIfNeeded()
-        let insets = rootView.safeAreaInsets
         let bounds = rootView.bounds
-        payload["safeArea"] = [
-            Double(insets.left), Double(insets.top),
-            Double(insets.right), Double(insets.bottom),
-        ]
-        payload["bounds"] = [Double(bounds.width), Double(bounds.height)]
+        let insets = rootView.safeAreaInsets
         // Duo 内屏竖持时没有竖直栏，但它仍是“宽屏 iPhone”，不能套用
         // iPad 的左侧 NavigationRail；Home 需要回到系统底部标签栏。
-        let idiom = window.traitCollection.userInterfaceIdiom
         let shortSide = min(bounds.width, bounds.height)
-        payload["widePhone"] = idiom == .phone && shortSide >= 500
+        payload["widePhone"] =
+            window.traitCollection.userInterfaceIdiom == .phone && shortSide >= 500
 
         #if compiler(>=6.4)
         if #available(iOS 27.1, *) {
             let edge = rootView.traitCollection.verticalBarEdge
-            let edgeName: String
-            switch edge {
-            case .leading:
-                edgeName = "leading"
-            case .trailing:
-                edgeName = "trailing"
-            default:
-                edgeName = "none"
-            }
-            payload["verticalBarEdge"] = edgeName
-            payload["occlusion"] = rootView.reservedRegions(kind: .occlusion).map(regionArray)
-            payload["division"] = rootView.reservedRegions(kind: .division).map(regionArray)
-            if #available(iOS 27.2, *), edge == .leading || edge == .trailing {
+            guard edge == .leading || edge == .trailing else { return payload }
+
+            let leadingIsLeft =
+                rootView.effectiveUserInterfaceLayoutDirection == .leftToRight
+            let semanticOnLeft = (edge == .leading) == leadingIsLeft
+            let sideDelta = insets.left - insets.right
+            let railOnLeft = abs(sideDelta) > 0.5 ? sideDelta > 0 : semanticOnLeft
+            let sideInset = railOnLeft ? insets.left : insets.right
+            let railWidth: CGFloat = sideInset > 0 ? sideInset : 84.0
+            payload["railOnLeft"] = railOnLeft
+            payload["railWidth"] = Double(railWidth)
+
+            var orb: CGRect?
+            if #available(iOS 27.2, *) {
                 let region: UIView.LayoutRegion = edge == .trailing
                     ? .bar(onEdge: NSDirectionalRectEdge.trailing)
                     : .bar(onEdge: NSDirectionalRectEdge.leading)
                 let frame = rootView.layoutGuide(for: region).layoutFrame
-                payload["barGuide"] = [
-                    Double(frame.minX), Double(frame.minY),
-                    Double(frame.width), Double(frame.height),
+                if frame.width > 0 && frame.height > 0 &&
+                    frame.minX >= 0 && frame.minY >= 0 &&
+                    frame.maxX <= bounds.width + 0.5 &&
+                    frame.maxY <= bounds.height + 0.5 {
+                    let size = min(max(frame.width, 44.0), 48.0)
+                    orb = CGRect(
+                        x: frame.minX + (frame.width - size) / 2,
+                        y: frame.minY,
+                        width: size,
+                        height: size
+                    )
+                }
+            }
+
+            if orb == nil {
+                let size = 48.0
+                var top = insets.top
+                for region in rootView.reservedRegions(kind: .occlusion) where region.isActive {
+                    let frame = region.frame
+                    let inRail = railOnLeft
+                        ? frame.minX >= -0.5 && frame.maxX <= railWidth + 0.5
+                        : frame.minX >= bounds.width - railWidth - 0.5 &&
+                            frame.maxX <= bounds.width + 0.5
+                    if inRail && frame.maxY > top { top = frame.maxY }
+                }
+                if railWidth >= size && bounds.width >= railWidth {
+                    let x = railOnLeft
+                        ? (railWidth - size) / 2
+                        : bounds.width - railWidth + (railWidth - size) / 2
+                    orb = CGRect(x: x, y: top, width: size, height: size)
+                }
+            }
+            if let orb {
+                payload["backOrb"] = [
+                    Double(orb.minX), Double(orb.minY),
+                    Double(orb.width), Double(orb.height),
                 ]
             }
         }
@@ -90,16 +116,4 @@ private enum DuoLayoutMetricsProvider {
         let windows = scenes.flatMap(\.windows)
         return windows.first(where: \.isKeyWindow) ?? windows.first
     }
-
-    #if compiler(>=6.4)
-    @available(iOS 27.1, *)
-    private static func regionArray(_ region: UIView.ReservedRegion) -> [Double] {
-        let frame = region.frame
-        return [
-            Double(frame.minX), Double(frame.minY),
-            Double(frame.width), Double(frame.height),
-            region.isActive ? 1.0 : 0.0,
-        ]
-    }
-    #endif
 }

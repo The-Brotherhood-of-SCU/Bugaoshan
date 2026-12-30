@@ -18,7 +18,6 @@ import 'package:bugaoshan/widgets/common/login_required_widget.dart';
 import 'package:bugaoshan/widgets/common/retryable_error_widget.dart';
 import 'package:bugaoshan/widgets/common/styled_card.dart';
 import 'package:bugaoshan/widgets/dialog/dialog.dart';
-import 'package:bugaoshan/widgets/navigation/duo_chrome.dart';
 import 'package:bugaoshan/widgets/route/router_utils.dart';
 import 'package:flutter/material.dart';
 
@@ -380,22 +379,18 @@ class _ReservationPageState extends State<ReservationPage>
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final hideLeading = duoHidesPageLeading(context);
 
     return ListenableBuilder(
       listenable: Listenable.merge([_provider, getIt<ScuAuthProvider>()]),
       builder: (context, _) => Scaffold(
         appBar: AppBar(
-          automaticallyImplyLeading: !hideLeading,
           centerTitle: true,
           title: Text(l10n.reservationTitle),
-          leading: hideLeading
-              ? null
-              : IconButton(
-                  icon: const Icon(Icons.close),
-                  tooltip: l10n.close,
-                  onPressed: () => popDialog(),
-                ),
+          leading: IconButton(
+            icon: const Icon(Icons.close),
+            tooltip: l10n.close,
+            onPressed: () => popDialog(),
+          ),
           actions: [
             if (getIt<ScuAuthProvider>().isLoggedIn &&
                 _provider.state != ReservationLoadState.loading) ...[

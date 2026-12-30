@@ -27,30 +27,6 @@ class HomeDockDestination {
   final bool showBadge;
   final String badgeLabel;
 
-  @override
-  bool operator ==(Object other) =>
-      other is HomeDockDestination &&
-      other.id == id &&
-      other.label == label &&
-      other.icon == icon &&
-      other.selectedIcon == selectedIcon &&
-      other.symbol == symbol &&
-      other.selectedSymbol == selectedSymbol &&
-      other.showBadge == showBadge &&
-      other.badgeLabel == badgeLabel;
-
-  @override
-  int get hashCode => Object.hash(
-    id,
-    label,
-    icon,
-    selectedIcon,
-    symbol,
-    selectedSymbol,
-    showBadge,
-    badgeLabel,
-  );
-
   Map<String, Object> toNative() => {
     'id': id,
     'label': label,

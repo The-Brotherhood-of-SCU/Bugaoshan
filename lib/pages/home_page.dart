@@ -36,6 +36,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   int _currentIndex = 0;
   bool _nativeDock = false;
+  String? _duoDockSignature;
 
   @override
   void initState() {
@@ -104,7 +105,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final appConfig = getIt<AppConfigProvider>();
     final authProvider = getIt<ScuAuthProvider>();
     final l10n = AppLocalizations.of(context)!;
-    final duo = DuoLayoutScope.maybeOf(context);
+    final duo = DuoLayoutScope.of(context);
     final duoRailed = duo.hasVerticalRail;
 
     return ValueListenableBuilder<List<String>>(
@@ -280,6 +281,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }) {
     final notifier = widget.duoDockOverlay;
     if (notifier == null) return;
+    final signature = [
+      enabled,
+      visibleIds.join(','),
+      _currentIndex,
+      hasUpdate,
+      appConfig.enableDockSwitchAnimation.value,
+      l10n.localeName,
+    ].join('|');
+    if (_duoDockSignature == signature) return;
+    _duoDockSignature = signature;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       HomeDockOverlayState? next;
@@ -295,7 +306,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           cancelLabel: l10n.cancel,
         );
       }
-      if (notifier.value != next) notifier.value = next;
+      notifier.value = next;
     });
   }
 

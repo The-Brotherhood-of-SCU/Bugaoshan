@@ -209,7 +209,19 @@ class _WebViewNoticePageState extends State<WebViewNoticePage>
 
   Widget _buildWebViewPage(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final hideLeading = duoHidesPageLeading(context);
+    final hideLeading = duoShowsBackOrbFor(context);
+    final historyButtons = [
+      IconButton(
+        icon: const Icon(Icons.arrow_back),
+        tooltip: l10n.goBack,
+        onPressed: _canGoBack ? _goBack : null,
+      ),
+      IconButton(
+        icon: const Icon(Icons.arrow_forward),
+        tooltip: l10n.goForward,
+        onPressed: _canGoForward ? _goForward : null,
+      ),
+    ];
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
@@ -248,32 +260,12 @@ class _WebViewNoticePageState extends State<WebViewNoticePage>
                           }
                         },
                       ),
-                      IconButton(
-                        icon: const Icon(Icons.arrow_back),
-                        tooltip: l10n.goBack,
-                        onPressed: _canGoBack ? _goBack : null,
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.arrow_forward),
-                        tooltip: l10n.goForward,
-                        onPressed: _canGoForward ? _goForward : null,
-                      ),
+                      ...historyButtons,
                     ],
                   ),
                 ),
           actions: [
-            if (hideLeading) ...[
-              IconButton(
-                icon: const Icon(Icons.arrow_back),
-                tooltip: l10n.goBack,
-                onPressed: _canGoBack ? _goBack : null,
-              ),
-              IconButton(
-                icon: const Icon(Icons.arrow_forward),
-                tooltip: l10n.goForward,
-                onPressed: _canGoForward ? _goForward : null,
-              ),
-            ],
+            if (hideLeading) ...historyButtons,
             if (widget.downloadOptions != null)
               IconButton(
                 icon: const Icon(Icons.folder_open),

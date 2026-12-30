@@ -9,13 +9,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _foldedInfo = DuoLayoutInfo(
-  railEdge: DuoRailEdge.trailing,
-  safeArea: EdgeInsets.only(right: 84, bottom: 34),
-  barGuide: Rect.fromLTWH(394, 174, 48, 470),
-  occlusions: [
-    Rect.fromLTWH(399.666, 29.333, 37, 37),
-    Rect.fromLTWH(382, 0, 84, 174),
-  ],
+  railWidth: 84,
+  backOrb: Rect.fromLTWH(394, 174, 48, 48),
 );
 
 const _destinations = [
@@ -42,37 +37,25 @@ void _noop(int _) {}
 void main() {
   test('parses folded and unfolded native Duo metrics', () {
     final folded = DuoLayoutInfo.fromNative({
-      'verticalBarEdge': 'trailing',
-      'safeArea': [0.0, 0.0, 84.0, 34.0],
-      'barGuide': [394.0, 174.0, 48.0, 470.0],
-      'occlusion': [
-        [399.666, 29.333, 37.0, 37.0, 1.0],
-        [382.0, 0.0, 84.0, 174.0, 1.0],
-      ],
-      'division': [
-        [466.0, 100.0, 1.0, 10.0, 0.0],
-      ],
+      'railOnLeft': false,
+      'railWidth': 84.0,
+      'backOrb': [394.0, 174.0, 48.0, 48.0],
+      'widePhone': false,
     });
-    expect(folded.railEdge, DuoRailEdge.trailing);
     expect(folded.railOnLeft, isFalse);
     expect(folded.railWidth, 84);
-    expect(folded.occlusions, hasLength(2));
-    expect(folded.divisions, isEmpty);
     expect(
       folded.backOrbRect(viewport: const Size(466, 678)),
       const Rect.fromLTWH(394, 174, 48, 48),
     );
 
     final unfolded = DuoLayoutInfo.fromNative({
-      'verticalBarEdge': 'trailing',
+      'railOnLeft': true,
+      'railWidth': 84.0,
+      'backOrb': [879.0, 124.0, 48.0, 48.0],
       'widePhone': true,
-      'safeArea': [0.0, 0.0, 84.0, 34.0],
-      'barGuide': [879.0, 124.0, 48.0, 511.0],
-      'occlusion': [
-        [867.0, 0.0, 84.0, 124.0, 1.0],
-      ],
-      'division': <Object?>[],
     });
+    expect(unfolded.railOnLeft, isTrue);
     expect(unfolded.isWidePhone, isTrue);
     expect(folded.isWidePhone, isFalse);
     expect(
@@ -81,29 +64,17 @@ void main() {
     );
   });
 
-  test('derives leading rail and fallback orb geometry', () {
-    const leading = DuoLayoutInfo(
-      railEdge: DuoRailEdge.leading,
-      safeArea: EdgeInsets.only(left: 84, bottom: 34),
-      occlusions: [Rect.fromLTWH(0, 0, 84, 124)],
+  test('rejects a back orb outside the viewport', () {
+    const info = DuoLayoutInfo(
+      railOnLeft: true,
+      railWidth: 84,
+      backOrb: Rect.fromLTWH(18, 124, 48, 48),
     );
-    expect(leading.railOnLeft, isTrue);
-    expect(leading.railWidth, 84);
     expect(
-      leading.backOrbRect(viewport: const Size(466, 678)),
+      info.backOrbRect(viewport: const Size(466, 678)),
       const Rect.fromLTWH(18, 124, 48, 48),
     );
-
-    const trailing = DuoLayoutInfo(
-      railEdge: DuoRailEdge.trailing,
-      safeArea: EdgeInsets.only(right: 84, bottom: 34),
-      occlusions: [Rect.fromLTWH(382, 0, 84, 174)],
-    );
-    expect(trailing.railOnLeft, isFalse);
-    expect(
-      trailing.backOrbRect(viewport: const Size(466, 678)),
-      const Rect.fromLTWH(400, 174, 48, 48),
-    );
+    expect(info.backOrbRect(viewport: const Size(40, 100)), isNull);
   });
 
   testWidgets('rail padding reserves the side and consumes its safe area', (
@@ -165,8 +136,7 @@ void main() {
       );
 
       final detailContext = tester.element(find.text('Detail'));
-      expect(DuoLayoutScope.of(detailContext), _foldedInfo);
-      expect(duoHidesPageLeading(detailContext), isTrue);
+      expect(duoShowsBackOrbFor(detailContext), isTrue);
       expect(Theme.of(detailContext).appBarTheme.leadingWidth, 0);
       final actionIcons = ActionIconTheme.of(detailContext);
       expect(actionIcons?.backButtonIconBuilder, isNotNull);
@@ -202,7 +172,7 @@ void main() {
     expect(find.byType(DuoBackOrb), findsNothing);
 
     final dialogContext = tester.element(find.text('Test dialog'));
-    expect(duoHidesPageLeading(dialogContext), isFalse);
+    expect(duoShowsBackOrbFor(dialogContext), isFalse);
     expect(Theme.of(dialogContext).appBarTheme.leadingWidth, 56);
     await _disposeHarness(tester, observer);
   });
@@ -212,13 +182,13 @@ void main() {
   ) async {
     final observer = await _pumpDuoApp(tester);
     final homeContext = tester.element(find.text('Home'));
-    expect(duoHidesPageLeading(homeContext), isFalse);
+    expect(duoShowsBackOrbFor(homeContext), isFalse);
     expect(Theme.of(homeContext).appBarTheme.leadingWidth, 56);
 
     await tester.tap(find.text('Open detail'));
     await tester.pumpAndSettle();
     final detailContext = tester.element(find.text('Detail'));
-    expect(duoHidesPageLeading(detailContext), isTrue);
+    expect(duoShowsBackOrbFor(detailContext), isTrue);
     expect(Theme.of(detailContext).appBarTheme.leadingWidth, 0);
     await _disposeHarness(tester, observer);
   });
@@ -258,43 +228,27 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final backs = <int>[];
-    var enabled = true;
-    late StateSetter setEnabled;
+    addTearDown(() => duoInternalBack.value = null);
+    var backs = 0;
+    duoInternalBack.value = () => backs++;
     await tester.pumpWidget(
       MaterialApp(
         navigatorKey: navigatorKey,
         builder: (context, child) => DuoChrome(
           info: _foldedInfo,
-          routeState: const DuoRouteState(
-            topIsPageRoute: true,
-            isHomeActive: true,
-          ),
+          routeState: const DuoRouteState(isHomeActive: true),
           dockState: null,
           child: child ?? const SizedBox.shrink(),
         ),
-        home: StatefulBuilder(
-          builder: (context, setState) {
-            setEnabled = setState;
-            return Scaffold(
-              appBar: AppBar(title: const Text('Home')),
-              body: DuoInternalBack(
-                enabled: enabled,
-                onBack: () => backs.add(1),
-                child: const SizedBox.expand(),
-              ),
-            );
-          },
-        ),
+        home: const Scaffold(body: SizedBox.expand()),
       ),
     );
     await tester.pump();
     expect(find.byType(DuoBackOrb), findsOneWidget);
     await tester.tap(find.byType(DuoBackOrb));
-    expect(backs, [1]);
+    expect(backs, 1);
 
-    setEnabled(() => enabled = false);
-    await tester.pump();
+    duoInternalBack.value = null;
     await tester.pump();
     expect(find.byType(DuoBackOrb), findsNothing);
   });
@@ -304,6 +258,8 @@ Future<DuoRouteObserver> _pumpDuoApp(
   WidgetTester tester, {
   HomeDockOverlayState? dockState,
 }) async {
+  DuoLayout.instance.setForTesting(_foldedInfo);
+  addTearDown(() => DuoLayout.instance.setForTesting(DuoLayoutInfo.none));
   tester.view.physicalSize = const Size(466, 678);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
