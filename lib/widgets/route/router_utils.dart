@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:bugaoshan/theme_shape.dart';
@@ -96,9 +96,7 @@ Future<dynamic> popupOrNavigate(
   final popupContext = PopupContext.of(context);
   final bool isInPopup = popupContext?.isInPopup ?? false;
 
-  var mediaQuery = MediaQuery.of(context);
-  var width = mediaQuery.size.width;
-  final height = mediaQuery.size.height;
+  final mediaQuery = MediaQuery.of(context);
   final screenSizeType = getScreenSizeType(mediaQuery);
 
   // 如果已经在弹窗内，直接导航而不是再弹窗
@@ -116,31 +114,83 @@ Future<dynamic> popupOrNavigate(
     return;
   }
 
-  if (screenSizeType == ScreenSizeType.landscape) {
-    return await popupContent(
-      page,
-      width / 2,
-      useFragment: useFragment,
-      adaptiveHeight: adaptiveHeight,
-    );
-  } else if (screenSizeType == ScreenSizeType.bigPortrait) {
-    return await popupContent(
-      page,
-      width * 2 / 3,
-      height: height * 2 / 3,
-      useFragment: useFragment,
-      adaptiveHeight: adaptiveHeight,
-    );
-  } else {
-    return await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (builder) {
-          return page;
-        },
-      ),
-    );
+  if (screenSizeType == ScreenSizeType.landscape ||
+      screenSizeType == ScreenSizeType.bigPortrait) {
+    // 宽屏用悬浮弹层；折叠到直板屏大小时，弹层在同一路由内热切换为全屏页，
+    // 保留内部 Fragment 导航栈，避免折叠后仍残留异常悬浮的二级菜单。
+    return await _adaptivePopupContent(context, page, useFragment: useFragment);
   }
+  return await Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (builder) {
+        return page;
+      },
+    ),
+  );
+}
+
+/// 折叠屏热切换弹层：
+/// - 横屏 / 大屏竖屏：居中悬浮对话框（横屏 1/2 宽、竖屏 2/3 宽高）；
+/// - 折叠到小屏竖屏：当前弹层直接铺满为全屏页面。
+///
+/// 始终使用同一棵子树（Center → SizedBox → Material → 内容），只随
+/// [MediaQuery] 尺寸变化调整约束与外观，因此内部 Navigator 的二级页面状态
+/// 不会在折叠/展开时丢失。
+Future<dynamic> _adaptivePopupContent(
+  BuildContext context,
+  Widget child, {
+  bool useFragment = true,
+}) {
+  return showDialog(
+    context: context,
+    barrierDismissible: true,
+    useRootNavigator: false,
+    useSafeArea: false,
+    builder: (dialogContext) {
+      final mediaQuery = MediaQuery.of(dialogContext);
+      final screenSizeType = getScreenSizeType(mediaQuery);
+      final bool fullScreen = screenSizeType == ScreenSizeType.smallPortrait;
+      final double dialogWidth = screenSizeType == ScreenSizeType.landscape
+          ? mediaQuery.size.width / 2
+          : mediaQuery.size.width * 2 / 3;
+      final double dialogHeight = screenSizeType == ScreenSizeType.landscape
+          ? mediaQuery.size.height - 48
+          : mediaQuery.size.height * 2 / 3;
+      final Widget content = useFragment ? Fragment(child: child) : child;
+      final theme = Theme.of(dialogContext);
+      final backgroundColor = fullScreen
+          ? theme.scaffoldBackgroundColor
+          : DialogTheme.of(dialogContext).backgroundColor ??
+                theme.colorScheme.surface;
+
+      return PopupContext(
+        isInPopup: true,
+        isCurrent: ModalRoute.isCurrentOf(dialogContext) ?? true,
+        child: SafeArea(
+          top: !fullScreen,
+          bottom: !fullScreen,
+          left: !fullScreen,
+          right: !fullScreen,
+          child: Dialog(
+            backgroundColor: backgroundColor,
+            insetPadding: fullScreen ? EdgeInsets.zero : null,
+            shape: RoundedRectangleBorder(
+              borderRadius: fullScreen
+                  ? BorderRadius.zero
+                  : BorderRadius.circular(AppShapes.largeIncreased),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: SizedBox(
+              width: fullScreen ? mediaQuery.size.width : dialogWidth,
+              height: fullScreen ? mediaQuery.size.height : dialogHeight,
+              child: content,
+            ),
+          ),
+        ),
+      );
+    },
+  );
 }
 
 class Fragment extends StatelessWidget {

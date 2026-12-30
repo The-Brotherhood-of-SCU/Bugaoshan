@@ -93,6 +93,25 @@ class LiveActivityService {
     }
   }
 
+  /// 返回当前 Android 设备的实时通知平台标识，供探针页区分展示文案：
+  /// - `origin`：vivo / iQOO OriginOS（原子岛）；
+  /// - `magic`：荣耀 MagicOS 8+（灵动胶囊）；
+  /// - `android`：其他原生 Android（系统实时通知）；
+  /// - 非 Android 平台或原生通道不可用时返回 null。
+  Future<String?> platformFlavor() async {
+    if (!_isSupportedPlatform ||
+        defaultTargetPlatform != TargetPlatform.android) {
+      return null;
+    }
+    try {
+      return await _channel.invokeMethod<String>('platformFlavor');
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
   /// 在应用处于前台状态时启动课程的实时活动。
   ///
   /// - [courseName]：当前课程名称。
@@ -101,6 +120,7 @@ class LiveActivityService {
   /// - [startAt]：课程开始时间，为空时默认为当前时刻。
   /// - [nextCourseName]：后续关联课程名称（可选）。
   /// - [nextLocation]：后续关联课程地点（可选）。
+  /// - [nextStartAt]：下一节课程开始时刻（可选，用于卡片内展示下节预告）。
   ///
   /// 成功时返回原生层生成的 Activity 唯一标识。
   ///
@@ -116,6 +136,7 @@ class LiveActivityService {
     DateTime? startAt,
     String? nextCourseName,
     String? nextLocation,
+    DateTime? nextStartAt,
   }) async {
     if (!_isSupportedPlatform) {
       throw const LiveActivityUnsupportedException('当前平台不支持实时活动/状态栏胶囊');
@@ -129,6 +150,8 @@ class LiveActivityService {
         if (startAt != null) 'startAtMillis': startAt.millisecondsSinceEpoch,
         'nextCourseName': ?nextCourseName,
         'nextLocation': ?nextLocation,
+        if (nextStartAt != null)
+          'nextStartAtMillis': nextStartAt.millisecondsSinceEpoch,
       });
       return activityId;
     } on MissingPluginException {
@@ -167,15 +190,22 @@ class LiveActivityService {
     required String location,
     String? nextCourseName,
     Duration duration = const Duration(minutes: 60),
+    DateTime? nextStartAt,
   }) async {
     final now = DateTime.now();
     await end();
+    final computedNextStartAt =
+        nextStartAt ??
+        (nextCourseName != null
+            ? now.add(duration).add(const Duration(minutes: 10))
+            : null);
     return start(
       courseName: courseName,
       location: location,
       startAt: now,
       endAt: now.add(duration),
       nextCourseName: nextCourseName,
+      nextStartAt: computedNextStartAt,
     );
   }
 
@@ -192,6 +222,7 @@ class LiveActivityService {
     DateTime? startAt,
     String? nextCourseName,
     String? nextLocation,
+    DateTime? nextStartAt,
   }) async {
     if (!_isSupportedPlatform) {
       throw const LiveActivityUnsupportedException('当前平台不支持实时活动/状态栏胶囊');
@@ -205,6 +236,8 @@ class LiveActivityService {
         if (startAt != null) 'startAtMillis': startAt.millisecondsSinceEpoch,
         'nextCourseName': ?nextCourseName,
         'nextLocation': ?nextLocation,
+        if (nextStartAt != null)
+          'nextStartAtMillis': nextStartAt.millisecondsSinceEpoch,
       });
     } on MissingPluginException {
       throw const LiveActivityUnsupportedException('原生未提供 Live Activity 通道');

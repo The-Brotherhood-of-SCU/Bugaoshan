@@ -75,6 +75,10 @@ class LiveActivityChannel(private var activity: Activity?) : MethodChannel.Metho
             "end" -> {
                 handleEnd(currentActivity, result)
             }
+            "platformFlavor" -> {
+                // 仅用于探针页按平台展示原子岛 / 灵动胶囊 / 原生实时通知文案。
+                result.success(LiveUpdatePlatform.flavor())
+            }
             else -> {
                 result.notImplemented()
             }
@@ -101,6 +105,7 @@ class LiveActivityChannel(private var activity: Activity?) : MethodChannel.Metho
         val startAtMillis = (arguments["startAtMillis"] as? Number)?.toLong()
         val nextCourseName = arguments["nextCourseName"] as? String
         val nextLocation = arguments["nextLocation"] as? String
+        val nextStartAtMillis = (arguments["nextStartAtMillis"] as? Number)?.toLong()
 
         if (courseName.isNullOrEmpty() || endAtMillis == null) {
             result.error(
@@ -120,6 +125,7 @@ class LiveActivityChannel(private var activity: Activity?) : MethodChannel.Metho
                 endAtMillis = endAtMillis,
                 nextCourseName = nextCourseName,
                 nextLocation = nextLocation,
+                nextStartAtMillis = nextStartAtMillis,
             )
             result.success(sessionId)
         } catch (e: Exception) {
@@ -148,6 +154,7 @@ class LiveActivityChannel(private var activity: Activity?) : MethodChannel.Metho
         val startAtMillis = (arguments["startAtMillis"] as? Number)?.toLong()
         val nextCourseName = arguments["nextCourseName"] as? String
         val nextLocation = arguments["nextLocation"] as? String
+        val nextStartAtMillis = (arguments["nextStartAtMillis"] as? Number)?.toLong()
 
         try {
             AndroidLiveUpdatesManager.updateLiveUpdate(
@@ -158,6 +165,7 @@ class LiveActivityChannel(private var activity: Activity?) : MethodChannel.Metho
                 endAtMillis = endAtMillis,
                 nextCourseName = nextCourseName,
                 nextLocation = nextLocation,
+                nextStartAtMillis = nextStartAtMillis,
             )
             result.success(null)
         } catch (e: Exception) {

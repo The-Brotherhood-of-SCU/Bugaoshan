@@ -1,19 +1,29 @@
 package io.github.the_brotherhood_of_scu.bugaoshan.liveactivity
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.text.Annotation as SemanticAnnotation
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.StyleSpan
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import io.github.the_brotherhood_of_scu.bugaoshan.MainActivity
 import io.github.the_brotherhood_of_scu.bugaoshan.R
 import java.text.SimpleDateFormat
+import java.time.Instant
 import java.util.Date
 import java.util.Locale
 
@@ -21,14 +31,16 @@ import java.util.Locale
  * Android 平台实时活动 / 状态栏胶囊（Live Updates）统一管理器。
  *
  * 遵循多层级标准与多厂商双兼容架构：
- * 1. Google Android 16 (API 36) 原生 Live Updates 规范：
- *    - 注入 `android.requestPromotedOngoing` 请求提升为状态栏芯片（Status Bar Chip / Capsule）；
- *    - 注入 `android.shortCriticalText` 状态栏紧凑芯片文案（严格控制在 96dp 容纳范围内）；
+ * 1. Android 16 (API 36) 原生 Live Updates 规范：
+ *    - `Notification.ProgressStyle` 作为通知样式，让 OriginOS 7 选择
+ *      ProgressStyleHandler 并进入原厂原子岛「点击展开大卡」链路；
+ *    - `setRequestPromotedOngoing(true)` 请求提升为状态栏胶囊；
+ *    - `setShortCriticalText(...)` 状态栏紧凑胶囊文案（严格控制在 96dp 容纳范围内）；
  *    - 遵循官方 Dismissal 规范：绑定 `setDeleteIntent`，用户主动划掉后不再重新发送；
  *    - 探测 `canPostPromotedNotifications()` 胶囊开关状态；
  * 2. 荣耀 MagicOS 灵动胶囊 与 OPPO ColorOS 流体云 双兼容映射协议：
  *    - 注入 `notification.live.*` 胶囊与展开卡片配置 Bundle；
- * 3. 传统 Android 系统平滑降级：
+ * 3. 传统 Android 系统（API < 36）平滑降级：
  *    - 保持低优先级静默常驻卡片（`Ongoing` + `BigTextStyle`），下课自动销毁。
  */
 object AndroidLiveUpdatesManager {
@@ -51,9 +63,7 @@ object AndroidLiveUpdatesManager {
     private const val EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"
     private const val EXTRA_SHORT_CRITICAL_TEXT = "android.shortCriticalText"
 
-    // 国内主流系统（荣耀 MagicOS 8/9+ 灵动胶囊、OPPO ColorOS 15/16 流体云、vivo OriginOS 5）协议常量
-    // 经荣耀 MagicOS (Android 17) 实测验证：通过在 Notification Extras 中注入此 Bundle 结构，
-    // 系统守护进程将其自动提取并提升为顶部状态栏胶囊。
+    // 国内主流系统（荣耀 MagicOS 8/9+ 灵动胶囊、OPPO ColorOS 15/16 流体云）协议常量
     private const val EXTRA_LIVE_OPERATION = "notification.live.operation"
     private const val EXTRA_LIVE_EVENT = "notification.live.event"
     private const val EXTRA_LIVE_TYPE = "notification.live.type"
@@ -76,8 +86,36 @@ object AndroidLiveUpdatesManager {
     private const val CAPSULE_STATUS_SHOW = 1 // 胶囊显示态
     private const val CAPSULE_TYPE_NORMAL = 1 // 常规药丸胶囊
     private const val COLOR_SCU_RED = "#C62828" // 四川大学校色主题红
+    private const val COLOR_SCU_RED_INT = 0xFFC62828.toInt()
+    private const val PROGRESS_SEGMENT_MAX = 100
+    private const val COLOR_PROGRESS_REMAINING = 0x55888888
+    private const val SEMANTIC_STYLE_CAUTION = 3
+    private const val REFRESH_INTERVAL_MS = 30_000L
+    private const val METRIC_TIME_DIFFERENCE_CHRONOMETER = 2
+    private const val METRIC_SEMANTIC_CAUTION = 3
+
+    // 长文本安全上限（按 Unicode 码点计），避免胶囊、卡片与操作按钮被超长的
+    // 课程名、地点或下节预告撑破；正常长度的文案不受影响。
+    private const val MAX_TITLE_CHARS = 40
+    private const val MAX_LOCATION_CHARS = 16
+    private const val MAX_SUBTEXT_CHARS = 30
+    private const val MAX_NEXT_COURSE_CHARS = 14
+    private const val MAX_NEXT_LOCATION_CHARS = 12
+    private const val MAX_METRIC_LABEL_CHARS = 34
+    private const val MAX_NATIVE_HEADER_CHARS = 14
+    private const val MAX_END_TIME_LABEL_CHARS = 16
+    private const val MAX_SHORT_CRITICAL_NAME_CHARS = 7
+    private const val MAX_CAPSULE_TITLE_CHARS = 16
+    private const val MAX_CAPSULE_CONTENT_CHARS = 36
+    private const val MAX_VENDOR_LOCATION_CHARS = 24
+    private const val MAX_VENDOR_NEXT_LINE_CHARS = 60
+    private val WHITESPACE_REGEX = Regex("\\s+")
 
     private var activeSessionId: String? = null
+    private val refreshHandler = Handler(Looper.getMainLooper())
+    private var refreshRunnable: Runnable? = null
+    private var appContext: Context? = null
+    private var usesNativeMetricStyle = false
 
     /**
      * 记录当前会话是否已被用户在系统通知栏主动划掉。
@@ -97,6 +135,7 @@ object AndroidLiveUpdatesManager {
     private var lastEndAtMillis: Long? = null
     private var lastNextCourseName: String? = null
     private var lastNextLocation: String? = null
+    private var lastNextStartAtMillis: Long? = null
 
     /**
      * 检查当前设备是否支持并允许展示实时活动 / 胶囊。
@@ -188,6 +227,7 @@ object AndroidLiveUpdatesManager {
         endAtMillis: Long,
         nextCourseName: String?,
         nextLocation: String?,
+        nextStartAtMillis: Long? = null,
     ): String {
         ensureChannel(context)
 
@@ -202,6 +242,7 @@ object AndroidLiveUpdatesManager {
             endAtMillis = endAtMillis,
             nextCourseName = nextCourseName,
             nextLocation = nextLocation,
+            nextStartAtMillis = nextStartAtMillis,
         )
 
         postLiveNotification(
@@ -213,8 +254,10 @@ object AndroidLiveUpdatesManager {
             endAtMillis = endAtMillis,
             nextCourseName = nextCourseName,
             nextLocation = nextLocation,
+            nextStartAtMillis = nextStartAtMillis,
         )
         activeSessionId = sessionId
+        scheduleRefresh(context)
         Log.i(TAG, "Live update started: $sessionId ($courseName @ $location)")
         return sessionId
     }
@@ -233,6 +276,7 @@ object AndroidLiveUpdatesManager {
         endAtMillis: Long?,
         nextCourseName: String?,
         nextLocation: String?,
+        nextStartAtMillis: Long? = null,
     ) {
         if (dismissedByUser) {
             Log.d(TAG, "Live update was dismissed by user, skipping repost")
@@ -245,9 +289,11 @@ object AndroidLiveUpdatesManager {
             ?: context.getString(R.string.live_activity_current_course)
         val effectiveLocation = location ?: lastLocation ?: ""
         val effectiveStartAtMillis = startAtMillis ?: lastStartAtMillis
-        val effectiveEndAtMillis = endAtMillis ?: lastEndAtMillis
+        val effectiveEndAtMillis: Long =
+            endAtMillis ?: lastEndAtMillis ?: System.currentTimeMillis()
         val effectiveNextCourseName = nextCourseName ?: lastNextCourseName
         val effectiveNextLocation = nextLocation ?: lastNextLocation
+        val effectiveNextStartAtMillis = nextStartAtMillis ?: lastNextStartAtMillis
 
         cacheSessionState(
             courseName = effectiveCourseName,
@@ -256,6 +302,7 @@ object AndroidLiveUpdatesManager {
             endAtMillis = effectiveEndAtMillis,
             nextCourseName = effectiveNextCourseName,
             nextLocation = effectiveNextLocation,
+            nextStartAtMillis = effectiveNextStartAtMillis,
         )
 
         postLiveNotification(
@@ -267,7 +314,9 @@ object AndroidLiveUpdatesManager {
             endAtMillis = effectiveEndAtMillis,
             nextCourseName = effectiveNextCourseName,
             nextLocation = effectiveNextLocation,
+            nextStartAtMillis = effectiveNextStartAtMillis,
         )
+        scheduleRefresh(context)
         Log.d(TAG, "Live update updated ($effectiveCourseName)")
     }
 
@@ -285,6 +334,7 @@ object AndroidLiveUpdatesManager {
         notificationManager.cancel(LIVE_UPDATE_NOTIFICATION_ID)
         activeSessionId = null
         dismissedByUser = false
+        cancelRefresh()
         clearSessionState()
         Log.i(TAG, "Live update ended and cancelled")
     }
@@ -296,6 +346,7 @@ object AndroidLiveUpdatesManager {
         Log.i(TAG, "User dismissed live update notification, marking session as dismissed")
         activeSessionId = null
         dismissedByUser = true
+        cancelRefresh()
         clearSessionState()
     }
 
@@ -332,6 +383,7 @@ object AndroidLiveUpdatesManager {
         endAtMillis: Long?,
         nextCourseName: String?,
         nextLocation: String?,
+        nextStartAtMillis: Long?,
     ) {
         lastCourseName = courseName
         lastLocation = location
@@ -339,6 +391,7 @@ object AndroidLiveUpdatesManager {
         lastEndAtMillis = endAtMillis
         lastNextCourseName = nextCourseName
         lastNextLocation = nextLocation
+        lastNextStartAtMillis = nextStartAtMillis
     }
 
     private fun clearSessionState() {
@@ -348,6 +401,7 @@ object AndroidLiveUpdatesManager {
         lastEndAtMillis = null
         lastNextCourseName = null
         lastNextLocation = null
+        lastNextStartAtMillis = null
     }
 
     private fun postLiveNotification(
@@ -356,9 +410,10 @@ object AndroidLiveUpdatesManager {
         courseName: String,
         location: String,
         startAtMillis: Long?,
-        endAtMillis: Long?,
+        endAtMillis: Long,
         nextCourseName: String?,
         nextLocation: String?,
+        nextStartAtMillis: Long?,
     ) {
         val notificationManager =
             context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
@@ -385,42 +440,324 @@ object AndroidLiveUpdatesManager {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
+        val now = System.currentTimeMillis()
+        val effectiveStartAtMillis = startAtMillis ?: now
+        val isPreClass = effectiveStartAtMillis > now
+        // 原厂 getRightIslandContent()：showWhen=true 且 when - now >= 120s 时，
+        // 胶囊右翼自动使用系统倒计时；临近/超过目标时刻回退为 shortCriticalText。
+        val countdownTargetMillis = if (isPreClass) effectiveStartAtMillis else endAtMillis
+        // 系统级超时取消：避免设备休眠/进程挂起时 App 主线程清理延迟，
+        // 导致系统倒计时越过终点后继续显示负数。
+        val timeoutAfterMillis = (endAtMillis - now).coerceAtLeast(1L)
+
+        val safeCourseName = singleLine(courseName).ifEmpty {
+            context.getString(R.string.live_activity_current_course)
+        }
+        val safeLocation = singleLine(location)
+        val safeNextCourseName = singleLine(nextCourseName)
+        val safeNextLocation = singleLine(nextLocation)
+        val shortLocation = ellipsize(safeLocation, MAX_LOCATION_CHARS)
+
+        val startTimeText = formatTime(effectiveStartAtMillis)
         val endTimeText = formatTime(endAtMillis)
+        val startsAtText = if (startTimeText.isNotEmpty()) {
+            context.getString(R.string.live_activity_starts_at, startTimeText)
+        } else {
+            ""
+        }
         val endsAtText = if (endTimeText.isNotEmpty()) {
             context.getString(R.string.live_activity_ends_at, endTimeText)
         } else {
             ""
         }
-        val displayText = when {
-            location.isNotEmpty() -> location
+        val shortCriticalText = when {
+            isPreClass && startsAtText.isNotEmpty() -> startsAtText
             endsAtText.isNotEmpty() -> endsAtText
-            else -> context.getString(R.string.live_activity_in_progress)
+            // 极端情况下没有可用时间：退回短课程名，控制在胶囊可容纳的宽度内。
+            else -> ellipsize(safeCourseName, MAX_SHORT_CRITICAL_NAME_CHARS)
         }
 
-        // 状态栏芯片（Chip）文本：根据 Android 16 规范严格控制在 96dp 以内，
-        // 优先展示清晰紧凑的 "11:40 下课"，避免过长文案被系统截断
-        val shortCriticalText = endsAtText.ifEmpty { courseName }
-
-        val summaryText = buildString {
-            if (location.isNotEmpty()) {
-                append(location)
-            }
-            if (endsAtText.isNotEmpty()) {
-                if (isNotEmpty()) append("  |  ")
-                append(endsAtText)
-            }
-            if (!nextCourseName.isNullOrEmpty()) {
-                append("\n").append(context.getString(R.string.live_activity_next_course, nextCourseName))
-                if (!nextLocation.isNullOrEmpty()) {
-                    append(" · ").append(nextLocation)
+        val nextStartTimeText = formatTime(nextStartAtMillis)
+        val shortNextCourseName = ellipsize(safeNextCourseName, MAX_NEXT_COURSE_CHARS)
+        val nextLine = buildString {
+            if (shortNextCourseName.isNotEmpty()) {
+                append(
+                    context.getString(
+                        R.string.live_activity_next_course,
+                        shortNextCourseName,
+                    ),
+                )
+                if (nextStartTimeText.isNotEmpty()) {
+                    append(" ").append(nextStartTimeText)
                 }
+                if (safeNextLocation.isNotEmpty()) {
+                    append(" · ").append(
+                        ellipsize(safeNextLocation, MAX_NEXT_LOCATION_CHARS),
+                    )
+                }
+            }
+        }
+        val nextLineCompact = ellipsize(nextLine, MAX_SUBTEXT_CHARS)
+        val nextActionTitle = if (shortNextCourseName.isEmpty()) {
+            ""
+        } else {
+            buildString {
+                append(
+                    context.getString(
+                        R.string.live_activity_next_action,
+                        shortNextCourseName,
+                    ),
+                )
+                if (nextStartTimeText.isNotEmpty()) {
+                    append(" ").append(nextStartTimeText)
+                }
+            }
+        }
+        val metricNextActionTitle = if (shortNextCourseName.isEmpty()) {
+            ""
+        } else if (nextStartTimeText.isNotEmpty()) {
+            context.getString(
+                R.string.live_activity_next_action_time,
+                nextStartTimeText,
+                shortNextCourseName,
+            )
+        } else {
+            context.getString(R.string.live_activity_next_action, shortNextCourseName)
+        }
+
+        val totalMillis = (endAtMillis - effectiveStartAtMillis).coerceAtLeast(1L)
+        val elapsedMillis = (now - effectiveStartAtMillis).coerceIn(0L, totalMillis)
+        val progressPercent = ((elapsedMillis * PROGRESS_SEGMENT_MAX) / totalMillis)
+            .toInt()
+            .coerceIn(0, PROGRESS_SEGMENT_MAX)
+        val totalMinutes = ((totalMillis + 59_999L) / 60_000L).coerceAtLeast(1L)
+
+        // 原厂 ProgressStyle 大卡不渲染 subText，但正文区域是两行多行 TextView。
+        // ProgressStyle 降级路径的正文信息；MetricStyle 路径下正文不显示，
+        // 关键信息由独立指标承载。
+        val remainingMinutes = ((endAtMillis - now + 59_999L) / 60_000L).coerceAtLeast(0L)
+        val startsInMinutes = ((effectiveStartAtMillis - now + 59_999L) / 60_000L)
+            .coerceAtLeast(1L)
+        val countdownText = if (isPreClass) {
+            context.getString(R.string.live_activity_starts_in_compact, startsInMinutes)
+        } else {
+            context.getString(R.string.live_activity_remaining_compact, remainingMinutes)
+        }
+        val firstLine = if (isPreClass) {
+            buildString {
+                if (shortLocation.isNotEmpty()) append(shortLocation).append(" · ")
+                if (startsAtText.isNotEmpty()) {
+                    append(startsAtText)
+                } else {
+                    append(context.getString(R.string.live_activity_upcoming))
+                }
+            }
+        } else {
+            buildString {
+                if (shortLocation.isNotEmpty()) append(shortLocation).append(" · ")
+                if (endsAtText.isNotEmpty()) {
+                    append(endsAtText)
+                } else {
+                    append(context.getString(R.string.live_activity_in_progress))
+                }
+            }
+        }
+        val detailsLine = if (isPreClass) {
+            context.getString(R.string.live_activity_total_minutes, totalMinutes)
+        } else {
+            context.getString(
+                R.string.live_activity_progress_detail,
+                progressPercent,
+                totalMinutes,
+            )
+        }
+        val contentText = listOf(firstLine, detailsLine)
+            .filter { it.isNotEmpty() }
+            .joinToString("\n")
+
+        val liveExtras = buildVendorLiveExtras(
+            context = context,
+            operation = operation,
+            courseName = ellipsize(safeCourseName, MAX_TITLE_CHARS),
+            location = ellipsize(safeLocation, MAX_VENDOR_LOCATION_CHARS),
+            shortCriticalText = shortCriticalText,
+            contentText = ellipsize(contentText, MAX_CAPSULE_CONTENT_CHARS),
+            nextLine = ellipsize(nextLine, MAX_VENDOR_NEXT_LINE_CHARS),
+            isPreClass = isPreClass,
+            startAtMillis = effectiveStartAtMillis,
+            endAtMillis = endAtMillis,
+        )
+
+        usesNativeMetricStyle = false
+        // Android 17+：MetricStyle 提供系统驱动的 TimeDifference 倒计时。
+        // 单指标布局：课程名放在标题，标题下方小字为「时间 · 地点」，
+        // 右侧是原厂倒计时；下节信息作为底部操作行。
+        if (Build.VERSION.SDK_INT >= 37) {
+            val isVivo = LiveUpdatePlatform.isVivoOriginOs()
+            val metricStyle = buildMetricStyle(
+                context = context,
+                isPreClass = isPreClass,
+                courseName = safeCourseName,
+                location = safeLocation,
+                nextCourseName = shortNextCourseName,
+                nextStartTimeText = nextStartTimeText,
+                startTimeText = startTimeText,
+                endTimeText = endTimeText,
+                countdownTargetMillis = countdownTargetMillis,
+            )
+            if (metricStyle != null) {
+                val builder = Notification.Builder(context, CHANNEL_ID)
+                    .setSmallIcon(R.drawable.ic_notification)
+                    .setContentTitle(styledTitle(ellipsize(safeCourseName, MAX_TITLE_CHARS), ""))
+                    .setContentText(
+                        nextLineCompact.ifEmpty { ellipsize(contentText, MAX_SUBTEXT_CHARS) },
+                    )
+                    .setStyle(metricStyle)
+                    .setContentIntent(pendingIntent)
+                    .setDeleteIntent(deletePendingIntent)
+                    .setOngoing(true)
+                    .setAutoCancel(false)
+                    .setOnlyAlertOnce(true)
+                    .setPriority(Notification.PRIORITY_LOW)
+                    .setVisibility(Notification.VISIBILITY_PUBLIC)
+                    .setCategory(Notification.CATEGORY_EVENT)
+                    .setColor(COLOR_SCU_RED_INT)
+                    .setWhen(countdownTargetMillis)
+                    .setShowWhen(true)
+                    .setTimeoutAfter(timeoutAfterMillis)
+                if (isVivo) {
+                    builder.setShortCriticalText(shortCriticalText)
+                }
+                // 原生 Android 的 MetricStyle 展开卡用 subText 占据顶部标题位；
+                // vivo OriginOS 使用自己的模板（contentTitle 为标题），作为例外单独处理。
+                if (LiveUpdatePlatform.isVivoOriginOs()) {
+                    if (shortLocation.isNotEmpty()) builder.setSubText(shortLocation)
+                } else {
+                    val nativeHeader = if (shortNextCourseName.isNotEmpty()) {
+                        context.getString(R.string.live_activity_next_class)
+                    } else {
+                        safeCourseName
+                    }
+                    builder.setSubText(ellipsize(nativeHeader, MAX_NATIVE_HEADER_CHARS))
+                }
+                if (isVivo && metricNextActionTitle.isNotEmpty()) {
+                    builder.addAction(
+                        Notification.Action.Builder(
+                            Icon.createWithResource(context, R.drawable.ic_live_next),
+                            metricNextActionTitle,
+                            pendingIntent,
+                        ).build(),
+                    )
+                }
+                val metricExtras = Bundle(liveExtras)
+                if (!isVivo) {
+                    // 去掉短文本后，原生 Android 胶囊会优先使用 critical metric 的系统倒计时。
+                    metricExtras.remove(EXTRA_SHORT_CRITICAL_TEXT)
+                }
+                builder.addExtras(metricExtras)
+                notificationManager.notify(LIVE_UPDATE_NOTIFICATION_ID, builder.build())
+                usesNativeMetricStyle = true
+                cancelRefresh()
+                Log.d(
+                    TAG,
+                    "Live update posted (MetricStyle): pkg=${context.packageName} " +
+                        "preClass=$isPreClass target=$countdownTargetMillis " +
+                        "shortCritical=$shortCriticalText",
+                )
+                return
+            }
+        }
+
+        // Android 16+：使用平台 Notification.ProgressStyle，OriginOS 7 的
+        // ProgressStyleHandler 会把点击胶囊的行为交给原厂「展开大卡」链路。
+        val useSystemChronometer =
+            !LiveUpdatePlatform.isVivoOriginOs() && countdownTargetMillis > now
+        if (Build.VERSION.SDK_INT >= 36) {
+            val progressStyle = Notification.ProgressStyle()
+            val elapsedLength = progressPercent.coerceIn(0, PROGRESS_SEGMENT_MAX)
+            val remainingLength = PROGRESS_SEGMENT_MAX - elapsedLength
+            if (elapsedLength > 0) {
+                progressStyle.addProgressSegment(
+                    Notification.ProgressStyle.Segment(elapsedLength)
+                        .setColor(COLOR_SCU_RED_INT),
+                )
+            }
+            if (remainingLength > 0) {
+                progressStyle.addProgressSegment(
+                    Notification.ProgressStyle.Segment(remainingLength)
+                        .setColor(COLOR_PROGRESS_REMAINING),
+                )
+            }
+            progressStyle
+                .setProgress(progressPercent)
+                .setProgressIndeterminate(false)
+                .setStyledByProgress(true)
+
+            val builder = Notification.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(
+                    styledTitle(ellipsize(safeCourseName, MAX_TITLE_CHARS), countdownText),
+                )
+                .setContentText(styledContentText(contentText))
+                .setStyle(progressStyle)
+                .setContentIntent(pendingIntent)
+                .setDeleteIntent(deletePendingIntent)
+                .setOngoing(true)
+                .setAutoCancel(false)
+                .setOnlyAlertOnce(true)
+                .setPriority(Notification.PRIORITY_LOW)
+                .setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setCategory(Notification.CATEGORY_EVENT)
+                .setColor(COLOR_SCU_RED_INT)
+                .setWhen(countdownTargetMillis)
+                .setShowWhen(true)
+                .setShortCriticalText(shortCriticalText)
+                .setTimeoutAfter(timeoutAfterMillis)
+            // 非 OriginOS 设备叠加系统原生 chronometer 倒计时；OriginOS 保持原行为不变。
+            if (useSystemChronometer) {
+                builder.setUsesChronometer(true)
+                builder.setChronometerCountDown(true)
+            }
+            if (nextLineCompact.isNotEmpty()) {
+                builder.setSubText(nextLineCompact)
+            }
+            if (nextActionTitle.isNotEmpty()) {
+                builder.addAction(
+                    Notification.Action.Builder(
+                        Icon.createWithResource(context, R.drawable.ic_live_next),
+                        nextActionTitle,
+                        pendingIntent,
+                    ).build(),
+                )
+            }
+            builder.addExtras(liveExtras)
+            notificationManager.notify(LIVE_UPDATE_NOTIFICATION_ID, builder.build())
+            Log.d(
+                TAG,
+                "Live update posted (ProgressStyle): pkg=${context.packageName} " +
+                    "preClass=$isPreClass progress=$progressPercent target=$countdownTargetMillis " +
+                    "shortCritical=$shortCriticalText",
+            )
+            return
+        }
+
+        // API < 36 或非 Android 16 平台：保持原有低优先级常驻卡片降级。
+        val milestoneText = if (isPreClass) startsAtText else endsAtText
+        val summaryText = buildString {
+            if (shortLocation.isNotEmpty()) append(shortLocation)
+            if (milestoneText.isNotEmpty()) {
+                if (isNotEmpty()) append("  |  ")
+                append(milestoneText)
+            }
+            if (nextLine.isNotEmpty()) {
+                append("\n").append(nextLine)
             }
         }
 
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(courseName)
-            .setContentText(displayText)
+            .setContentTitle(ellipsize(safeCourseName, MAX_TITLE_CHARS))
+            .setContentText(contentText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(summaryText))
             .setContentIntent(pendingIntent)
             .setDeleteIntent(deletePendingIntent)
@@ -429,66 +766,150 @@ object AndroidLiveUpdatesManager {
             .setPriority(NotificationCompat.PRIORITY_LOW) // 静默无感常驻
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setCategory(NotificationCompat.CATEGORY_EVENT)
-            .setShowWhen(false) // 禁用 when 倒计时覆盖 shortCriticalText
-
-        if (startAtMillis != null) {
-            builder.setWhen(startAtMillis)
+            .setWhen(countdownTargetMillis)
+            .setShowWhen(false) // 旧平台不显示时间，避免与短文案冲突
+            .setTimeoutAfter(timeoutAfterMillis)
+            .addExtras(liveExtras)
+        if (useSystemChronometer) {
+            // 非 OriginOS 的旧系统：显示系统原生倒计时，而不是 30 秒刷新一次的静态分钟。
+            builder.setShowWhen(true)
+            builder.setUsesChronometer(true)
+            builder.setChronometerCountDown(true)
         }
+        if (nextLineCompact.isNotEmpty()) {
+            builder.setSubText(nextLineCompact)
+        }
+        notificationManager.notify(LIVE_UPDATE_NOTIFICATION_ID, builder.build())
+        // 系统 Chronometer 已接管非 OriginOS 的倒计时，不再需要 App 的 30 秒重发。
+        if (useSystemChronometer) {
+            usesNativeMetricStyle = true
+            cancelRefresh()
+        }
+    }
 
-        // 注入 Android 16 原生 Live Updates + 国内主流厂商胶囊参数
-        val liveExtras = Bundle().apply {
-            // 1. Google Android 16 (API 36) 原生 Live Updates 标准规范
-            //    - EXTRA_REQUEST_PROMOTED_ONGOING: 请求提升为状态栏芯片（Chip）
-            //    - EXTRA_SHORT_CRITICAL_TEXT: 状态栏芯片紧凑展示文本（≤96dp）
+    /**
+     * 原生侧刷新调度：
+     * - 课前：到上课时刻重发一次，把「距上课」切换为课中卡片；
+     * - 系统计时器接管倒计时后：不再 30 秒重发，由系统 timeoutAfter 自动取消，
+     *   Handler 仅作兜底的状态清理；
+     * - 其余情况（如 OriginOS、旧系统未启用系统计时）：每 30 秒刷新进度与剩余时间。
+     */
+    private fun scheduleRefresh(context: Context) {
+        appContext = context.applicationContext
+        cancelRefresh()
+        val now = System.currentTimeMillis()
+        val endAt = lastEndAtMillis ?: return
+        if (now >= endAt) {
+            if (activeSessionId != null) endLiveUpdate(context)
+            return
+        }
+        val startAt = lastStartAtMillis
+        val pendingClassStart = startAt != null && startAt > now
+        val delayMs = when {
+            pendingClassStart -> (startAt!! - now + 500L).coerceAtLeast(500L)
+            usesNativeMetricStyle -> (endAt - now).coerceAtLeast(500L)
+            else -> minOf(
+                REFRESH_INTERVAL_MS,
+                (endAt - now).coerceAtLeast(500L),
+            )
+        }
+        val runnable = object : Runnable {
+            override fun run() {
+                if (dismissedByUser || activeSessionId == null) return
+                val ctx = appContext ?: return
+                val endAt = lastEndAtMillis ?: return
+                if (System.currentTimeMillis() >= endAt) {
+                    endLiveUpdate(ctx)
+                    return
+                }
+                // 到上课时刻重发一次，或按周期刷新非系统计时路径的进度信息。
+                if (pendingClassStart || !usesNativeMetricStyle) {
+                    postLiveNotification(
+                        context = ctx,
+                        operation = OPERATION_UPDATE,
+                        courseName = lastCourseName
+                            ?: ctx.getString(R.string.live_activity_current_course),
+                        location = lastLocation ?: "",
+                        startAtMillis = lastStartAtMillis,
+                        endAtMillis = endAt,
+                        nextCourseName = lastNextCourseName,
+                        nextLocation = lastNextLocation,
+                        nextStartAtMillis = lastNextStartAtMillis,
+                    )
+                }
+                scheduleRefresh(ctx)
+            }
+        }
+        refreshRunnable = runnable
+        refreshHandler.postDelayed(runnable, delayMs)
+    }
+
+    private fun cancelRefresh() {
+        refreshRunnable?.let { refreshHandler.removeCallbacks(it) }
+        refreshRunnable = null
+    }
+
+    private fun buildVendorLiveExtras(
+        context: Context,
+        operation: Int,
+        courseName: String,
+        location: String,
+        shortCriticalText: String,
+        contentText: String,
+        nextLine: String,
+        isPreClass: Boolean,
+        startAtMillis: Long?,
+        endAtMillis: Long?,
+    ): Bundle {
+        val startTimeText = formatTime(startAtMillis)
+        val endTimeText = formatTime(endAtMillis)
+        val capsuleTitle = ellipsize(courseName, MAX_CAPSULE_TITLE_CHARS)
+        val capsuleContent = ellipsize(
+            if (location.isNotEmpty()) location else contentText,
+            MAX_CAPSULE_CONTENT_CHARS,
+        )
+        val feature = Bundle().apply {
+            putString("courseName", courseName)
+            putString("location", location)
+            putString("milestone", if (isPreClass) "start" else "end")
+            if (nextLine.isNotEmpty()) putString("nextLine", nextLine)
+            putString("endTime", endTimeText)
+            putString("startTime", startTimeText)
+        }
+        return Bundle().apply {
+            // Google Android 16 (API 36) 原生 Live Updates 标准规范
             putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true)
             putCharSequence(EXTRA_SHORT_CRITICAL_TEXT, shortCriticalText)
-
-            // 2. 荣耀 MagicOS 灵动胶囊 & OPPO ColorOS 流体云 双兼容协议字段
+            // 荣耀 MagicOS 11+ 经设备侧核实消费的是 Android 原生实时通知字段，
+            // 不再塞 notification.live.* 厂商协议；MagicOS 8~10 仍保留厂商字段兼容。
+            if (LiveUpdatePlatform.isHonorMagicOsNativeLive()) return@apply
+            // 荣耀 MagicOS 灵动胶囊 & OPPO ColorOS 流体云双兼容协议字段
             putInt(EXTRA_LIVE_OPERATION, operation)
             putString(EXTRA_LIVE_EVENT, EVENT_ORDER)
             putInt(EXTRA_LIVE_TYPE, TYPE_ORDER_PROGRESS)
-            putCharSequence(EXTRA_LIVE_TITLE_OVERLAY, courseName)
-
-            // 胶囊态配置（状态栏胶囊药丸）
-            val capsule = Bundle().apply {
-                putInt(EXTRA_CAPSULE_STATUS, CAPSULE_STATUS_SHOW)
-                putInt(EXTRA_CAPSULE_TYPE, CAPSULE_TYPE_NORMAL)
-                putString(EXTRA_CAPSULE_TITLE, courseName)
-                putString(EXTRA_CAPSULE_CONTENT, if (location.isNotEmpty()) location else endsAtText)
-                putString(EXTRA_CAPSULE_BG_COLOR, COLOR_SCU_RED)
-
-                // 兼容老版本/无前缀键名
-                putString("capsuleTitle", courseName)
-                putString("capsuleContent", displayText)
-                putString("capsuleBgColor", COLOR_SCU_RED)
-
-                try {
-                    putParcelable(
-                        EXTRA_CAPSULE_ICON,
-                        Icon.createWithResource(context, R.drawable.ic_notification),
-                    )
-                } catch (e: Throwable) {
-                    // 安全防护
-                }
-            }
-            putBundle(EXTRA_LIVE_CAPSULE, capsule)
-
-            // 展开卡片业务数据
-            val feature = Bundle().apply {
-                putString("courseName", courseName)
-                putString("location", location)
-                if (!nextCourseName.isNullOrEmpty()) {
-                    putString("nextCourse", nextCourseName)
-                }
-                if (!nextLocation.isNullOrEmpty()) {
-                    putString("nextLocation", nextLocation)
-                }
-            }
+            putCharSequence(EXTRA_LIVE_TITLE_OVERLAY, ellipsize(courseName, MAX_TITLE_CHARS))
+            putBundle(
+                EXTRA_LIVE_CAPSULE,
+                Bundle().apply {
+                    putInt(EXTRA_CAPSULE_STATUS, CAPSULE_STATUS_SHOW)
+                    putInt(EXTRA_CAPSULE_TYPE, CAPSULE_TYPE_NORMAL)
+                    putString(EXTRA_CAPSULE_TITLE, capsuleTitle)
+                    putString(EXTRA_CAPSULE_CONTENT, capsuleContent)
+                    putString(EXTRA_CAPSULE_BG_COLOR, COLOR_SCU_RED)
+                    putString("capsuleTitle", capsuleTitle)
+                    putString("capsuleContent", contentText)
+                    putString("capsuleBgColor", COLOR_SCU_RED)
+                    try {
+                        putParcelable(
+                            EXTRA_CAPSULE_ICON,
+                            Icon.createWithResource(context, R.drawable.ic_notification),
+                        )
+                    } catch (_: Throwable) {
+                    }
+                },
+            )
             putBundle(EXTRA_LIVE_FEATURE, feature)
         }
-
-        builder.addExtras(liveExtras)
-        notificationManager.notify(LIVE_UPDATE_NOTIFICATION_ID, builder.build())
     }
 
     private fun formatTime(millis: Long?): String {
@@ -499,5 +920,191 @@ object AndroidLiveUpdatesManager {
         } catch (e: Exception) {
             ""
         }
+    }
+
+    private fun styledTitle(text: String, countdownText: String): CharSequence {
+        val fullText = if (countdownText.isEmpty()) text else "$text  ·  $countdownText"
+        val span = SpannableString(fullText)
+        span.setSpan(
+            StyleSpan(Typeface.BOLD),
+            0,
+            span.length,
+            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+        )
+        if (countdownText.isNotEmpty()) {
+            val countdownStart = span.length - countdownText.length
+            // 平台会剥离 promoted ongoing 通知里的 ForegroundColorSpan，
+            // 但会保留 semantic style 注解并映射为系统语义色。
+            span.setSpan(
+                SemanticAnnotation(
+                    "android.app.notification.semanticStyle",
+                    SEMANTIC_STYLE_CAUTION.toString(),
+                ),
+                countdownStart,
+                span.length,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+            )
+        }
+        return span
+    }
+
+    private fun styledContentText(text: String): CharSequence {
+        val span = SpannableString(text)
+        val firstLine = text.substringBefore("\n")
+        if (firstLine.isNotEmpty()) {
+            span.setSpan(
+                StyleSpan(Typeface.BOLD),
+                0,
+                firstLine.length,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+            )
+        }
+        return span
+    }
+
+    /**
+     * 通过反射使用 Android 17 新增的 Notification.MetricStyle。
+     *
+     * 项目 compileSdk 36 还没有 MetricStyle 的编译期符号，因此这里仅在 API 37+
+     * 运行时按需构造；任何反射失败都会返回 null，由 ProgressStyle 降级路径接管。
+     */
+    private fun buildMetricStyle(
+        context: Context,
+        isPreClass: Boolean,
+        courseName: String,
+        location: String,
+        nextCourseName: String,
+        nextStartTimeText: String,
+        startTimeText: String,
+        endTimeText: String,
+        countdownTargetMillis: Long,
+    ): Notification.Style? {
+        return try {
+            val metricStyleClass = Class.forName("android.app.Notification\$MetricStyle")
+            val metricClass = Class.forName("android.app.Notification\$Metric")
+            val metricValueClass = Class.forName("android.app.Notification\$Metric\$MetricValue")
+            val timeDifferenceClass =
+                Class.forName("android.app.Notification\$Metric\$TimeDifference")
+
+            val style = metricStyleClass.getDeclaredConstructor().newInstance()
+            val metricConstructor = metricClass.getConstructor(
+                metricValueClass,
+                CharSequence::class.java,
+                Integer.TYPE,
+            )
+            val addMetric = metricStyleClass.getMethod("addMetric", metricClass)
+
+            val milestoneLabel = context.getString(
+                if (isPreClass) {
+                    R.string.live_activity_starts_at
+                } else {
+                    R.string.live_activity_ends_at
+                },
+                if (isPreClass) startTimeText else endTimeText,
+            )
+            val forTimer = timeDifferenceClass.getMethod(
+                "forTimer",
+                Instant::class.java,
+                Integer.TYPE,
+            )
+            val timerValue = forTimer.invoke(
+                null,
+                Instant.ofEpochMilli(countdownTargetMillis),
+                METRIC_TIME_DIFFERENCE_CHRONOMETER,
+            )
+            if (!LiveUpdatePlatform.isVivoOriginOs()) {
+                // 原生 Android：双指标，无操作行。有下节时：
+                // 顶部 = 「下一节课」；左列 = 下节开始时间 + 下节课程 / 当前课程；
+                // 右列 = 当前课程下课时间 + 地点 / 系统倒计时。无下节时不显示下节信息。
+                val fixedTextClass =
+                    Class.forName("android.app.Notification\$Metric\$FixedText")
+                val hasNextClass = nextCourseName.isNotEmpty()
+                val locationText = ellipsize(location, MAX_LOCATION_CHARS)
+                val leftLabel: String
+                val leftValue: String
+                val rightLabel: String
+                if (hasNextClass) {
+                    val nextClassLine = buildString {
+                        if (nextStartTimeText.isNotEmpty()) {
+                            append(nextStartTimeText).append(" ")
+                        }
+                        append(nextCourseName)
+                    }
+                    leftLabel = ellipsize(nextClassLine, MAX_NEXT_COURSE_CHARS)
+                    leftValue = ellipsize(courseName, MAX_NEXT_COURSE_CHARS)
+                        .ifEmpty { context.getString(R.string.live_activity_current_course) }
+                    rightLabel = if (locationText.isNotEmpty()) {
+                        ellipsize(
+                            "$milestoneLabel $locationText",
+                            MAX_END_TIME_LABEL_CHARS,
+                        )
+                    } else {
+                        milestoneLabel
+                    }
+                } else {
+                    leftLabel = context.getString(R.string.live_activity_class_location)
+                    leftValue = locationText.ifEmpty {
+                        context.getString(R.string.live_activity_no_location)
+                    }
+                    rightLabel = milestoneLabel
+                }
+                val fixedTextValue = fixedTextClass
+                    .getConstructor(CharSequence::class.java)
+                    .newInstance(leftValue)
+                addMetric.invoke(
+                    style,
+                    metricConstructor.newInstance(fixedTextValue, leftLabel, 0),
+                )
+                addMetric.invoke(
+                    style,
+                    metricConstructor.newInstance(timerValue, rightLabel, METRIC_SEMANTIC_CAUTION),
+                )
+                metricStyleClass.getMethod("setCriticalMetric", Integer.TYPE).invoke(style, 1)
+            } else {
+                // vivo OriginOS：保留原来的单指标 + 时间地点合并标签。
+                val metricLabel = buildString {
+                    if (milestoneLabel.isNotEmpty()) append(milestoneLabel)
+                    val loc = ellipsize(location, MAX_LOCATION_CHARS)
+                    if (loc.isNotEmpty()) {
+                        if (isNotEmpty()) append(" · ")
+                        append(loc)
+                    }
+                    if (isEmpty()) append(context.getString(R.string.live_activity_in_progress))
+                }
+                val safeMetricLabel = ellipsize(metricLabel, MAX_METRIC_LABEL_CHARS)
+                    .ifEmpty { context.getString(R.string.live_activity_in_progress) }
+                addMetric.invoke(
+                    style,
+                    metricConstructor.newInstance(
+                        timerValue,
+                        safeMetricLabel,
+                        METRIC_SEMANTIC_CAUTION,
+                    ),
+                )
+            }
+            style as Notification.Style
+        } catch (t: Throwable) {
+            Log.w(
+                TAG,
+                "MetricStyle unavailable, falling back to ProgressStyle: " +
+                    "${t.javaClass.simpleName}: ${t.message}",
+            )
+            null
+        }
+    }
+
+    /** 折叠所有换行与连续空白为单个空格；通知的单行槽位（标题、胶囊、指标标签）禁止换行。 */
+    private fun singleLine(text: String?): String =
+        text.orEmpty().replace(WHITESPACE_REGEX, " ").trim()
+
+    /** 按 Unicode 码点截断并追加省略号，避免代理对（emoji 等）被截成半个字符。 */
+    private fun ellipsize(text: String?, maxCodePoints: Int): String {
+        val normalized = singleLine(text)
+        if (normalized.isEmpty() || maxCodePoints <= 0) return ""
+        if (normalized.codePointCount(0, normalized.length) <= maxCodePoints) {
+            return normalized
+        }
+        val endIndex = normalized.offsetByCodePoints(0, maxCodePoints - 1)
+        return "${normalized.substring(0, endIndex).trimEnd()}…"
     }
 }

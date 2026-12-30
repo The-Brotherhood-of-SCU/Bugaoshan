@@ -32,5 +32,16 @@
     <string name="live_activity_current_course">Current class</string>
     <string name="live_activity_in_progress">In class</string>
     <string name="live_activity_ends_at">Ends at %1$s</string>
+    <string name="live_activity_starts_at">Starts at %1$s</string>
+    <string name="live_activity_upcoming">Upcoming class</string>
+    <string name="live_activity_class_location">Location</string>
+    <string name="live_activity_no_location">Location not set</string>
+    <string name="live_activity_next_class">Next class</string>
+    <string name="live_activity_remaining_compact">%1$d min left</string>
+    <string name="live_activity_starts_in_compact">in %1$d min</string>
+    <string name="live_activity_total_minutes">%1$d min total</string>
+    <string name="live_activity_progress_detail">%1$d%% elapsed · %2$d min total</string>
     <string name="live_activity_next_course">Next: %1$s</string>
+    <string name="live_activity_next_action">Next: %1$s</string>
+    <string name="live_activity_next_action_time">Next %1$s · %2$s</string>
 </resources>

@@ -17,10 +17,11 @@ void main() {
   late List<MethodCall> log;
 
   /// 安装通道桩。[isSupported] 决定 `isSupported` 的返回值，
-  /// [startError] 非空时 `start` 抛出该平台异常。
+  /// [startError] 非空时 `start` 抛出该平台异常，[flavor] 决定 Android 平台文案。
   void installChannel({
     bool isSupported = true,
     PlatformException? startError,
+    String? flavor,
   }) {
     log = <MethodCall>[];
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -31,6 +32,8 @@ void main() {
           switch (call.method) {
             case 'isSupported':
               return isSupported;
+            case 'platformFlavor':
+              return flavor;
             case 'start':
               if (startError != null) throw startError;
               return 'probe-activity-id';
@@ -48,6 +51,16 @@ void main() {
   /// 校验 foundation 调试变量，留到 tearDown 复位会直接判失败。
   Future<void> asIos(Future<void> Function() body) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    try {
+      await body();
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  }
+
+  /// 以 Android 平台标识运行 [body]，可选模拟原生返回的平台标识。
+  Future<void> asAndroid(Future<void> Function() body, {String? flavor}) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
     try {
       await body();
     } finally {
@@ -76,10 +89,13 @@ void main() {
 
   /// 取与断言相关的通道调用序列。
   ///
-  /// `isSupported` 会在启动/结束后各刷新一次（用于同步状态行），与调用顺序无关，
-  /// 从序列中剔除以免断言被这些刷新噪声干扰。
-  List<String> relevantCalls() =>
-      log.map((c) => c.method).where((m) => m != 'isSupported').toList();
+  /// `isSupported` 会在启动/结束后各刷新一次（用于同步状态行），`platformFlavor`
+  /// 只在 Android 上初始化时查询一次，二者都与启动/结束调用顺序无关，从序列中
+  /// 剔除以免断言被这些平台探测噪声干扰。
+  List<String> relevantCalls() => log
+      .map((c) => c.method)
+      .where((m) => m != 'isSupported' && m != 'platformFlavor')
+      .toList();
 
   tearDown(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -286,5 +302,53 @@ void main() {
       // 未支持时不应下发任何启动调用。
       expect(relevantCalls(), isEmpty);
     });
+  });
+
+  testWidgets('荣耀 MagicOS 显示灵动胶囊文案与独立按钮', (tester) async {
+    installChannel(flavor: 'magic');
+
+    await asAndroid(() async {
+      await pumpView(tester);
+
+      expect(find.text('灵动胶囊探针'), findsOneWidget);
+      expect(find.text('原子岛探针'), findsNothing);
+      expect(find.text('触发灵动胶囊示例'), findsOneWidget);
+      await tester.tap(find.text('触发灵动胶囊示例'));
+      await tester.pumpAndSettle();
+    });
+
+    expect(find.text('已启动。按 Home 键回主屏，桌面顶部灵动胶囊应当出现。'), findsOneWidget);
+    expect(relevantCalls(), ['end', 'start']);
+  });
+
+  testWidgets('vivo OriginOS 保留原子岛文案并使用独立按钮', (tester) async {
+    installChannel(flavor: 'origin');
+
+    await asAndroid(() async {
+      await pumpView(tester);
+
+      expect(find.text('原子岛探针'), findsOneWidget);
+      expect(find.text('触发原子岛示例'), findsOneWidget);
+      await tester.tap(find.text('触发原子岛示例'));
+      await tester.pumpAndSettle();
+    });
+
+    expect(find.text('已启动。按 Home 键回主屏，原子岛应当出现。'), findsOneWidget);
+  });
+
+  testWidgets('其他原生 Android 使用通用实时通知文案', (tester) async {
+    installChannel(flavor: 'android');
+
+    await asAndroid(() async {
+      await pumpView(tester);
+
+      expect(find.text('实时通知探针'), findsOneWidget);
+      expect(find.text('原子岛探针'), findsNothing);
+      expect(find.text('触发实时通知示例'), findsOneWidget);
+      await tester.tap(find.text('触发实时通知示例'));
+      await tester.pumpAndSettle();
+    });
+
+    expect(find.text('已启动。回到桌面，系统状态栏的实时通知应当出现。'), findsOneWidget);
   });
 }

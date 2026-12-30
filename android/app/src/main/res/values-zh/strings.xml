@@ -20,5 +20,16 @@
     <string name="live_activity_current_course">当前课程</string>
     <string name="live_activity_in_progress">进行中</string>
     <string name="live_activity_ends_at">%1$s 下课</string>
+    <string name="live_activity_starts_at">%1$s 上课</string>
+    <string name="live_activity_upcoming">即将上课</string>
+    <string name="live_activity_class_location">上课地点</string>
+    <string name="live_activity_no_location">地点未填写</string>
+    <string name="live_activity_next_class">下一节课</string>
+    <string name="live_activity_remaining_compact">剩 %1$d 分钟</string>
+    <string name="live_activity_starts_in_compact">%1$d 分钟后</string>
+    <string name="live_activity_total_minutes">共 %1$d 分钟</string>
+    <string name="live_activity_progress_detail">已上课 %1$d%% · 共 %2$d 分钟</string>
     <string name="live_activity_next_course">下节预告：%1$s</string>
+    <string name="live_activity_next_action">下节：%1$s</string>
+    <string name="live_activity_next_action_time">下节 %1$s · %2$s</string>
 </resources>

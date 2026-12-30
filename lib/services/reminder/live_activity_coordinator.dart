@@ -7,7 +7,7 @@ import 'package:bugaoshan/utils/platform_utils.dart';
 import 'package:bugaoshan/services/reminder/live_activity_service.dart';
 import 'package:bugaoshan/utils/app_log.dart';
 import 'package:bugaoshan/utils/semester_week.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 
 /// 当前进行中课程与后续课程解析结果快照。
 ///
@@ -27,6 +27,9 @@ class LiveCourseSnapshot {
   /// 下一节课程开始时刻。
   final DateTime? nextStartAt;
 
+  /// 下一节课程结束时刻（用于课前倒计时阶段的结束边界）。
+  final DateTime? nextEndAt;
+
   /// 当前课程会话的稳定标识，[current] 为 null 时为 null。
   ///
   /// 用于判断两次解析结果是否指向同一节课。课程名不足以承担这一判断：同一天
@@ -40,6 +43,7 @@ class LiveCourseSnapshot {
     this.endAt,
     this.next,
     this.nextStartAt,
+    this.nextEndAt,
     this.sessionKey,
   });
 
@@ -100,12 +104,14 @@ class LiveCourseResolver {
 
     Course? next;
     DateTime? nextStartAt;
+    DateTime? nextEndAt;
     for (final course in todayCourses) {
       final start = _startAt(config, course, today)!;
       if (!start.isAfter(now)) continue;
       if (nextStartAt == null || start.isBefore(nextStartAt)) {
         next = course;
         nextStartAt = start;
+        nextEndAt = _endAt(config, course, today);
       }
     }
 
@@ -117,6 +123,7 @@ class LiveCourseResolver {
         !nextStartAt.isAfter(endAt!)) {
       next = null;
       nextStartAt = null;
+      nextEndAt = null;
     }
 
     // 同一天内可能存在内容相同的多条记录（如按周段拆分录入）。以课程名与起止节次
@@ -131,6 +138,7 @@ class LiveCourseResolver {
       endAt: endAt,
       next: next,
       nextStartAt: nextStartAt,
+      nextEndAt: nextEndAt,
       sessionKey: sessionKey,
     );
   }
@@ -193,6 +201,12 @@ class LiveActivityCoordinator {
   final LiveActivityService _service;
   final Duration _pollInterval;
 
+  /// 课前实时活动的提前展示窗口（仅 Android，用于展示「上课倒计时」）。
+  static const Duration preClassLead = Duration(minutes: 15);
+
+  bool get _isAndroid =>
+      !isOhos && defaultTargetPlatform == TargetPlatform.android;
+
   Timer? _timer;
   bool _running = false;
   bool _disposed = false;
@@ -247,50 +261,65 @@ class LiveActivityCoordinator {
     if (isOhos && force) _available = await _service.isSupported();
     if (_disposed || !_available) return;
 
+    final now = DateTime.now();
     final snapshot = LiveCourseResolver.resolve(
       courses: _courseProvider.courses.value,
       config: _courseProvider.scheduleConfig.value,
-      now: DateTime.now(),
+      now: now,
     );
 
     try {
       final current = snapshot.current;
-      if (current == null) {
-        // 无进行中课程（课间或当日课程已结束）：结束当前会话。后续调度匹配到新课程时将重新启动。
+      final isPreClass =
+          current == null &&
+          _isAndroid &&
+          snapshot.next != null &&
+          snapshot.nextStartAt != null &&
+          snapshot.nextEndAt != null &&
+          !snapshot.nextStartAt!.isAfter(now.add(preClassLead));
+      if (current == null && !isPreClass) {
+        // 无进行中课程且不在课前倒计时窗口（课间/当日课程已结束）：结束当前会话。
         if (_activeSessionKey != null || (isOhos && force)) await _end();
         return;
       }
 
-      if (_activeSessionKey == snapshot.sessionKey && !force) return;
+      final sessionKey = current != null
+          ? snapshot.sessionKey
+          : 'pre|${snapshot.next!.name}|'
+                '${snapshot.next!.startSection}-${snapshot.next!.endSection}';
+      if (_activeSessionKey == sessionKey && !force) return;
 
-      final next = snapshot.next;
+      final activeCourse = isPreClass ? snapshot.next! : current!;
+      final next = isPreClass ? null : snapshot.next;
       final hideLocation = isOhos && _appConfig?.showLocation.value == false;
-      final location = hideLocation ? '' : current.location;
+      final location = hideLocation ? '' : activeCourse.location;
       final nextLocation = hideLocation || (next?.location.isEmpty ?? true)
-          ? (isOhos ? '' : null)
+          ? (isOhos || _isAndroid ? '' : null)
           : next!.location;
-      final nextCourseName = next?.name ?? (isOhos ? '' : null);
+      final nextCourseName = next?.name ?? (isOhos || _isAndroid ? '' : null);
       if (_activeSessionKey == null) {
         await _service.start(
-          courseName: current.name,
+          courseName: activeCourse.name,
           location: location,
-          startAt: snapshot.startAt,
-          endAt: snapshot.endAt!,
+          startAt: isPreClass ? snapshot.nextStartAt : snapshot.startAt,
+          endAt: isPreClass ? snapshot.nextEndAt! : snapshot.endAt!,
           nextCourseName: nextCourseName,
           nextLocation: nextLocation,
+          nextStartAt: isPreClass ? null : snapshot.nextStartAt,
         );
       } else {
         // 课程切换时复用既有会话下发更新，而非重建会话，避免锁屏与灵动岛界面出现闪烁。
         await _service.update(
-          courseName: current.name,
+          courseName: activeCourse.name,
           location: location,
-          startAt: snapshot.startAt,
-          endAt: snapshot.endAt,
+          startAt: isPreClass ? snapshot.nextStartAt : snapshot.startAt,
+          endAt: isPreClass ? snapshot.nextEndAt : snapshot.endAt,
           nextCourseName: nextCourseName,
           nextLocation: nextLocation,
+          nextStartAt: isPreClass ? null : snapshot.nextStartAt,
         );
       }
-      _activeSessionKey = snapshot.sessionKey;
+      _activeSessionKey = sessionKey;
     } on LiveActivityUnsupportedException catch (e) {
       AppLog.d('LiveActivity', '设备不支持，停止后续尝试：$e');
       _available = false;
@@ -303,8 +332,10 @@ class LiveActivityCoordinator {
       // 应用非前台活跃状态，跳过本轮调度。
       AppLog.d('LiveActivity', '非前台，跳过本轮：$e');
     } on LiveActivityNoActiveSessionException {
-      // 原生端活跃会话已不存在（如被用户手动划掉），重置本地状态以便下轮重新创建。
+      // 原生端活跃会话已不存在（如被用户手动划掉，或原生在下课时刻自动结束）。
+      // 立即重试一次，在同一轮询内用 start 重建当前会话；force 防止重试失败时递归。
       _activeSessionKey = null;
+      if (!force) unawaited(tick(force: true));
     } catch (e) {
       AppLog.w('LiveActivity', '同步实时活动失败：$e');
     }
