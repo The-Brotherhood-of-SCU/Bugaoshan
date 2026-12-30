@@ -140,18 +140,6 @@ private final class LiquidGlassDockContainer: UIView {
         controller?.view.frame = bounds
     }
 
-    /// A full-screen host must not swallow touches outside the system tab bar.
-    /// Returning nil lets Flutter's platform-view hit testing fall through to
-    /// the page behind the transparent container.
-    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        guard let hit = super.hitTest(point, with: event) else { return nil }
-        guard let tabBar = (controller as? LiquidGlassDockController)?.tabBar,
-              hit.isDescendant(of: tabBar) else {
-            return nil
-        }
-        return hit
-    }
-
     func dispose() {
         detachController()
         controller = nil

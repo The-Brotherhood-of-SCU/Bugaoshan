@@ -21,7 +21,7 @@ Home 页继续持有选中索引和页面状态，`AdaptiveHomeDock` 只把 Dock
 
 iOS 侧的 [`LiquidGlassDock.swift`](../../ios/Runner/LiquidGlassDock.swift) 注册一个平台视图工厂，由 `LiquidGlassDockController: UITabBarController` 承载系统 `UITabBarItem`。每个 destination 的子控制器都是透明占位视图，不承载业务内容；页面内容仍由 Flutter 管理。容器沿实际 responder chain 寻找父控制器，维护添加、移除和销毁时的 containment，不使用全局窗口 overlay。
 
-原生层保留系统背景、材质和 selection lens，不设置自定义 `UITabBarAppearance`、模糊层、背景或 `selectionIndicatorImage`；入口的选中图标仍通过 `UITabBarItem.selectedImage` 设置。普通 iPhone 的 Dock 平台视图横向铺满可用宽度，高度为 `88 + MediaQuery.viewPadding.bottom`，一直延伸到底边；iPhone Duo 的竖直 rail 模式下则由根层 `DuoChrome` 用全屏平台视图承载原生 `UITabBarController`，由系统决定底部/左侧/右侧标签栏的布局。Flutter 不再用外层 `SafeArea` 或圆角裁剪收紧原生视图。iPad 继续以 `compact` 水平尺寸类保持底部标签栏；iPhone 不覆盖水平尺寸类，保留系统竖直 rail 行为。
+原生层保留系统背景、材质和 selection lens，不设置自定义 `UITabBarAppearance`、模糊层、背景或 `selectionIndicatorImage`；入口的选中图标仍通过 `UITabBarItem.selectedImage` 设置。普通 iPhone 的 Dock 平台视图横向铺满可用宽度，高度为 `88 + MediaQuery.viewPadding.bottom`，一直延伸到底边；iPhone Duo 的竖直 rail 模式下则由根层 `DuoChrome` 仅在 rail 条（约 84pt 宽）内承载原生 `UITabBarController`，由系统决定底部/左侧/右侧标签栏的布局，不在内容区铺设平台视图，也不覆写原生 hit testing，避免吞掉内容区或标签栏的点击。Flutter 不再用外层 `SafeArea` 或圆角裁剪收紧原生视图。iPad 继续以 `compact` 水平尺寸类保持底部标签栏；iPhone 不覆盖水平尺寸类，保留系统竖直 rail 行为。
 
 最多五个入口直接显示。超过五个时，原生栏显示前三个入口、当前额外入口和“更多”；“更多”通过原生 action sheet 列出其余入口，避免系统内置 More 页面被限制在短平台视图中。入口排序仍由 Flutter 设置页管理。
 
