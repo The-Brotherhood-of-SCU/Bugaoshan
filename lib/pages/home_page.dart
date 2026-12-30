@@ -73,7 +73,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   @override
   void dispose() {
-    widget.duoDockOverlay?.value = null;
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }

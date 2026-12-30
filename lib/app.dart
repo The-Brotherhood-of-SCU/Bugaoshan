@@ -45,6 +45,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   final DuoRouteObserver _routeObserver = DuoRouteObserver();
   final ValueNotifier<HomeDockOverlayState?> _dockOverlay =
       ValueNotifier<HomeDockOverlayState?>(null);
+  Timer? _duoLayoutRefreshTimer;
 
   @override
   void initState() {
@@ -86,6 +87,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _duoLayoutRefreshTimer?.cancel();
     _appConfig.logPersistenceEnabled.removeListener(_logPersistenceListener);
     _bgCache.dispose();
     _dockOverlay.dispose();
@@ -98,6 +100,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     super.didChangeAppLifecycleState(state);
     // 应用恢复前台时重新触发排期：处理系统设置中的权限变更以及覆盖时间窗口滚动的更新场景。
     if (state != AppLifecycleState.resumed) return;
+    _duoLayoutRefreshTimer?.cancel();
+    unawaited(DuoLayout.instance.refresh());
     // 校验异步单例就绪状态（isReadySync）：避免在冷启动或注册未完成的异步间隙中直接调用
     // `getIt<ReminderService>()` 引发 StateError。
     if (getIt.isReadySync<ReminderService>()) {
@@ -122,7 +126,17 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   @override
   void didChangeMetrics() {
     super.didChangeMetrics();
-    unawaited(DuoLayout.instance.refresh());
+    _duoLayoutRefreshTimer?.cancel();
+    _duoLayoutRefreshTimer = Timer(const Duration(milliseconds: 100), () {
+      if (mounted) unawaited(DuoLayout.instance.refresh());
+    });
+  }
+
+  void _clearDockOverlay() {
+    if (_dockOverlay.value == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _dockOverlay.value = null;
+    });
   }
 
   @override
@@ -179,13 +193,18 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
           valueListenable: _appConfig.acceptedEulaVersion,
           builder: (_, eulaVersion, _) {
             if (eulaVersion < currentEulaVersion) {
+              _clearDockOverlay();
               return const EulaGatePage();
             }
             return ValueListenableBuilder<bool>(
               valueListenable: _appConfig.firstLaunchWizardCompleted,
-              builder: (_, completed, _) => completed
-                  ? HomePage(duoDockOverlay: _dockOverlay)
-                  : const WizardPage(),
+              builder: (_, completed, _) {
+                if (!completed) {
+                  _clearDockOverlay();
+                  return const WizardPage();
+                }
+                return HomePage(duoDockOverlay: _dockOverlay);
+              },
             );
           },
         ),

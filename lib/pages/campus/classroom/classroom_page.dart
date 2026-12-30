@@ -291,6 +291,7 @@ class _ClassroomPageState extends State<ClassroomPage> {
     // Duo 竖直栏下页内层级统一用右侧圆球返回；底栏隐藏页或被上层路由覆盖时
     // 不注册，避免抢走当前页面的返回圆球。
     final duo = DuoLayoutScope.of(context);
+    final orbReady = DuoBackOrbScope.readyOf(context);
     final selectedDockId = HomeDockPageScope.selectedIdOf(context);
     final dockTabVisible =
         selectedDockId == null || selectedDockId == dockIdClassroom;
@@ -298,6 +299,7 @@ class _ClassroomPageState extends State<ClassroomPage> {
     final useRailBack =
         _viewMode != _ViewMode.campus &&
         duo.hasVerticalRail &&
+        orbReady &&
         dockTabVisible &&
         routeCurrent;
     WidgetsBinding.instance.addPostFrameCallback((_) {

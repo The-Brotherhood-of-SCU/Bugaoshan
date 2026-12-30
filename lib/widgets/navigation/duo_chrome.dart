@@ -125,11 +125,29 @@ class DuoLayoutScope extends InheritedNotifier<DuoLayout> {
 /// 只认挂在根 Navigator 上的可返回 PageRoute；弹窗与嵌套 Navigator 内的
 /// 路由不会显示圆球，不能据此隐藏页面自己的返回控件。
 bool duoShowsBackOrbFor(BuildContext context) {
-  if (!DuoLayoutScope.of(context).hasVerticalRail) return false;
+  if (!DuoLayoutScope.of(context).hasVerticalRail ||
+      !DuoBackOrbScope.readyOf(context)) {
+    return false;
+  }
   final route = ModalRoute.of(context);
   return route is PageRoute &&
       !route.isFirst &&
       route.navigator == navigatorKey.currentState;
+}
+
+/// 告知页面根层圆球当前是否拥有可绘制槽位。
+class DuoBackOrbScope extends InheritedWidget {
+  const DuoBackOrbScope({super.key, required this.ready, required super.child});
+
+  final bool ready;
+
+  static bool readyOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<DuoBackOrbScope>()?.ready ??
+      false;
+
+  @override
+  bool updateShouldNotify(DuoBackOrbScope oldWidget) =>
+      oldWidget.ready != ready;
 }
 
 /// 页面内部层级的返回动作，由根层 DuoChrome 的右侧圆球消费。
@@ -191,10 +209,14 @@ class DuoChrome extends StatelessWidget {
     final routeState = this.routeState;
     final dockState = this.dockState;
     final theme = Theme.of(context);
+    final orbRect = info.hasVerticalRail
+        ? info.backOrbRect(viewport: MediaQuery.sizeOf(context))
+        : null;
+    final orbReady = orbRect != null;
     Widget content = child;
     if (info.hasVerticalRail) {
       content = DuoRailPadding(info: info, child: content);
-      if (routeState.canPopPage) {
+      if (routeState.canPopPage && orbReady) {
         // 自动生成的返回/关闭图标交给右侧圆球；弹窗仍保留自己的控件。
         content = ActionIconTheme(
           data: ActionIconThemeData(
@@ -210,14 +232,15 @@ class DuoChrome extends StatelessWidget {
         );
       }
     }
-    content = DuoLayoutScope(child: content);
+    content = DuoLayoutScope(
+      child: DuoBackOrbScope(ready: orbReady, child: content),
+    );
     if (!info.hasVerticalRail) return content;
 
     return ValueListenableBuilder<VoidCallback?>(
       valueListenable: duoInternalBack,
       builder: (context, internalBack, _) {
         final showOrb = routeState.canPopPage || internalBack != null;
-        final orbRect = info.backOrbRect(viewport: MediaQuery.sizeOf(context));
         return Stack(
           fit: StackFit.expand,
           children: [

@@ -75,6 +75,13 @@ void main() {
       const Rect.fromLTWH(18, 124, 48, 48),
     );
     expect(info.backOrbRect(viewport: const Size(40, 100)), isNull);
+    expect(
+      const DuoLayoutInfo(
+        railWidth: 84,
+        backOrb: Rect.fromLTWH(18, 124, 0, 0),
+      ).backOrbRect(viewport: const Size(466, 678)),
+      isNull,
+    );
   });
 
   testWidgets('rail padding reserves the side and consumes its safe area', (
@@ -193,6 +200,23 @@ void main() {
     await _disposeHarness(tester, observer);
   });
 
+  testWidgets('page leading stays visible when no orb slot is available', (
+    tester,
+  ) async {
+    final observer = await _pumpDuoApp(
+      tester,
+      info: const DuoLayoutInfo(railWidth: 84),
+    );
+    await tester.tap(find.text('Open detail'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(DuoBackOrb), findsNothing);
+    final detailContext = tester.element(find.text('Detail'));
+    expect(duoShowsBackOrbFor(detailContext), isFalse);
+    expect(Theme.of(detailContext).appBarTheme.leadingWidth, 56);
+    await _disposeHarness(tester, observer);
+  });
+
   testWidgets('rail dock overlays only the active Home route', (tester) async {
     const dock = HomeDockOverlayState(
       destinations: _destinations,
@@ -257,8 +281,9 @@ void main() {
 Future<DuoRouteObserver> _pumpDuoApp(
   WidgetTester tester, {
   HomeDockOverlayState? dockState,
+  DuoLayoutInfo info = _foldedInfo,
 }) async {
-  DuoLayout.instance.setForTesting(_foldedInfo);
+  DuoLayout.instance.setForTesting(info);
   addTearDown(() => DuoLayout.instance.setForTesting(DuoLayoutInfo.none));
   tester.view.physicalSize = const Size(466, 678);
   tester.view.devicePixelRatio = 1;
@@ -285,7 +310,7 @@ Future<DuoRouteObserver> _pumpDuoApp(
       builder: (context, child) => ValueListenableBuilder<DuoRouteState>(
         valueListenable: observer.state,
         builder: (context, routeState, _) => DuoChrome(
-          info: _foldedInfo,
+          info: info,
           routeState: routeState,
           dockState: dockState,
           child: child ?? const SizedBox.shrink(),

@@ -223,7 +223,8 @@ class _WebViewNoticePageState extends State<WebViewNoticePage>
       ),
     ];
     return PopScope(
-      canPop: false,
+      // Duo 竖直栏下圆球直接离开页面；历史前进/后退由 actions 处理。
+      canPop: hideLeading,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
         final ctrl = _controller;

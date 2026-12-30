@@ -29,7 +29,9 @@ class DuoLayoutInfo {
   Rect? backOrbRect({required Size viewport}) {
     final rect = backOrb;
     if (!hasVerticalRail || rect == null || viewport.isEmpty) return null;
-    if (rect.left < 0 ||
+    if (rect.width <= 0 ||
+        rect.height <= 0 ||
+        rect.left < 0 ||
         rect.top < 0 ||
         rect.right > viewport.width + 0.5 ||
         rect.bottom > viewport.height + 0.5) {

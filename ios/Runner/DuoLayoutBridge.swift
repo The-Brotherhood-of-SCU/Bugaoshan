@@ -55,7 +55,7 @@ private enum DuoLayoutMetricsProvider {
             let sideDelta = insets.left - insets.right
             let railOnLeft = abs(sideDelta) > 0.5 ? sideDelta > 0 : semanticOnLeft
             let sideInset = railOnLeft ? insets.left : insets.right
-            let railWidth: CGFloat = sideInset > 0 ? sideInset : 84.0
+            let railWidth: CGFloat = sideInset >= 48 ? sideInset : 84.0
             payload["railOnLeft"] = railOnLeft
             payload["railWidth"] = Double(railWidth)
 
