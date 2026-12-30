@@ -15,60 +15,6 @@ final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 BuildContext? get maybeLogicRootContext => navigatorKey.currentContext;
 
 BuildContext get logicRootContext => navigatorKey.currentContext!;
-const bool _showCloseButton = false;
-
-Future popupContent(
-  Widget child,
-  double width, {
-  double? height,
-  BuildContext? context,
-  bool useFragment = true,
-  bool adaptiveHeight = false,
-}) {
-  final widget = SizedBox(
-    width: width,
-    height: height,
-    child: useFragment ? Fragment(child: child) : child,
-  );
-  final context0 = context ?? logicRootContext;
-  return showDialog(
-    context: context0,
-    barrierDismissible: true,
-    useRootNavigator: false,
-    builder: (dialogContext) {
-      return PopupContext(
-        isInPopup: true,
-        isCurrent: ModalRoute.isCurrentOf(dialogContext) ?? true,
-        child: Dialog(
-          backgroundColor: Colors.transparent,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppShapes.largeIncreased),
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(AppShapes.largeIncreased),
-            child: Container(
-              color: DialogTheme.of(context0).backgroundColor,
-              child: Stack(
-                children: [
-                  widget,
-                  if (_showCloseButton)
-                    Positioned(
-                      top: 4,
-                      right: 4,
-                      child: IconButton(
-                        icon: Icon(Icons.close),
-                        onPressed: () => Navigator.of(context0).pop(),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-    },
-  );
-}
 
 enum ScreenSizeType { landscape, bigPortrait, smallPortrait }
 
@@ -89,7 +35,6 @@ ScreenSizeType getScreenSizeType(MediaQueryData mediaQuery) {
 Future<dynamic> popupOrNavigate(
   BuildContext context,
   Widget page, {
-  bool adaptiveHeight = false,
   bool useFragment = true,
 }) async {
   // 检查是否已经在弹窗内
@@ -134,8 +79,8 @@ Future<dynamic> popupOrNavigate(
 /// - 横屏 / 大屏竖屏：居中悬浮对话框（横屏 1/2 宽、竖屏 2/3 宽高）；
 /// - 折叠到小屏竖屏：当前弹层直接铺满为全屏页面。
 ///
-/// 始终使用同一棵子树（Center → SizedBox → Material → 内容），只随
-/// [MediaQuery] 尺寸变化调整约束与外观，因此内部 Navigator 的二级页面状态
+/// 始终使用同一棵子树（SafeArea → Dialog → SizedBox → 内容），只随
+/// [MediaQuery] 尺寸变化调整约束、安全区与外观，因此内部 Navigator 的二级页面状态
 /// 不会在折叠/展开时丢失。
 Future<dynamic> _adaptivePopupContent(
   BuildContext context,

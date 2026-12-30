@@ -192,14 +192,17 @@ class LiveActivityCoordinator {
     required this._courseProvider,
     LiveActivityService? service,
     Duration? pollInterval,
+    DateTime Function()? now,
     this._appConfig,
   }) : _service = service ?? LiveActivityService(),
-       _pollInterval = pollInterval ?? const Duration(seconds: 60);
+       _pollInterval = pollInterval ?? const Duration(seconds: 60),
+       _now = now ?? DateTime.now;
 
   final CourseProvider _courseProvider;
   final AppConfigProvider? _appConfig;
   final LiveActivityService _service;
   final Duration _pollInterval;
+  final DateTime Function() _now;
 
   /// 课前实时活动的提前展示窗口（仅 Android，用于展示「上课倒计时」）。
   static const Duration preClassLead = Duration(minutes: 15);
@@ -261,13 +264,14 @@ class LiveActivityCoordinator {
     if (isOhos && force) _available = await _service.isSupported();
     if (_disposed || !_available) return;
 
-    final now = DateTime.now();
+    final now = _now();
     final snapshot = LiveCourseResolver.resolve(
       courses: _courseProvider.courses.value,
       config: _courseProvider.scheduleConfig.value,
       now: now,
     );
 
+    String? attemptedSessionKey;
     try {
       final current = snapshot.current;
       final isPreClass =
@@ -287,6 +291,7 @@ class LiveActivityCoordinator {
           ? snapshot.sessionKey
           : 'pre|${snapshot.next!.name}|'
                 '${snapshot.next!.startSection}-${snapshot.next!.endSection}';
+      attemptedSessionKey = sessionKey;
       if (_activeSessionKey == sessionKey && !force) return;
 
       final activeCourse = isPreClass ? snapshot.next! : current!;
@@ -333,9 +338,21 @@ class LiveActivityCoordinator {
       AppLog.d('LiveActivity', '非前台，跳过本轮：$e');
     } on LiveActivityNoActiveSessionException {
       // 原生端活跃会话已不存在（如被用户手动划掉，或原生在下课时刻自动结束）。
-      // 立即重试一次，在同一轮询内用 start 重建当前会话；force 防止重试失败时递归。
+      final previousSessionKey = _activeSessionKey;
+      // Android 在同轮内用 start 重建，避免课前窗口延迟；iOS 等平台保持原有下一轮语义。
       _activeSessionKey = null;
-      if (!force) unawaited(tick(force: true));
+      final suppressPreClassToClass =
+          _isAndroid &&
+          previousSessionKey != null &&
+          previousSessionKey.startsWith('pre|') &&
+          attemptedSessionKey != null &&
+          !attemptedSessionKey.startsWith('pre|');
+      if (suppressPreClassToClass) {
+        // 课前通知被划掉后进入课中，不重建同一门课；下一门课再尝试重建。
+        _activeSessionKey = attemptedSessionKey;
+        return;
+      }
+      if (!force && _isAndroid) await tick(force: true);
     } catch (e) {
       AppLog.w('LiveActivity', '同步实时活动失败：$e');
     }

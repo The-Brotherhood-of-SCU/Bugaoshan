@@ -6,7 +6,6 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.Icon
 import android.os.Build
@@ -292,8 +291,16 @@ object AndroidLiveUpdatesManager {
         val effectiveEndAtMillis: Long =
             endAtMillis ?: lastEndAtMillis ?: System.currentTimeMillis()
         val effectiveNextCourseName = nextCourseName ?: lastNextCourseName
-        val effectiveNextLocation = nextLocation ?: lastNextLocation
-        val effectiveNextStartAtMillis = nextStartAtMillis ?: lastNextStartAtMillis
+        val effectiveNextLocation = if (effectiveNextCourseName.isNullOrEmpty()) {
+            ""
+        } else {
+            nextLocation ?: lastNextLocation
+        }
+        val effectiveNextStartAtMillis = if (effectiveNextCourseName.isNullOrEmpty()) {
+            null
+        } else {
+            nextStartAtMillis ?: lastNextStartAtMillis
+        }
 
         cacheSessionState(
             courseName = effectiveCourseName,
@@ -670,8 +677,6 @@ object AndroidLiveUpdatesManager {
 
         // Android 16+：使用平台 Notification.ProgressStyle，OriginOS 7 的
         // ProgressStyleHandler 会把点击胶囊的行为交给原厂「展开大卡」链路。
-        val useSystemChronometer =
-            !LiveUpdatePlatform.isVivoOriginOs() && countdownTargetMillis > now
         if (Build.VERSION.SDK_INT >= 36) {
             val progressStyle = Notification.ProgressStyle()
             val elapsedLength = progressPercent.coerceIn(0, PROGRESS_SEGMENT_MAX)
@@ -713,11 +718,6 @@ object AndroidLiveUpdatesManager {
                 .setShowWhen(true)
                 .setShortCriticalText(shortCriticalText)
                 .setTimeoutAfter(timeoutAfterMillis)
-            // 非 OriginOS 设备叠加系统原生 chronometer 倒计时；OriginOS 保持原行为不变。
-            if (useSystemChronometer) {
-                builder.setUsesChronometer(true)
-                builder.setChronometerCountDown(true)
-            }
             if (nextLineCompact.isNotEmpty()) {
                 builder.setSubText(nextLineCompact)
             }
@@ -742,6 +742,8 @@ object AndroidLiveUpdatesManager {
         }
 
         // API < 36 或非 Android 16 平台：保持原有低优先级常驻卡片降级。
+        val useSystemChronometer =
+            !LiveUpdatePlatform.isVivoOriginOs() && countdownTargetMillis > now
         val milestoneText = if (isPreClass) startsAtText else endsAtText
         val summaryText = buildString {
             if (shortLocation.isNotEmpty()) append(shortLocation)
@@ -771,7 +773,7 @@ object AndroidLiveUpdatesManager {
             .setTimeoutAfter(timeoutAfterMillis)
             .addExtras(liveExtras)
         if (useSystemChronometer) {
-            // 非 OriginOS 的旧系统：显示系统原生倒计时，而不是 30 秒刷新一次的静态分钟。
+            // 非 OriginOS 的旧系统：倒计时由系统 Chronometer 走秒，正文进度仍按 30 秒刷新。
             builder.setShowWhen(true)
             builder.setUsesChronometer(true)
             builder.setChronometerCountDown(true)
@@ -780,19 +782,16 @@ object AndroidLiveUpdatesManager {
             builder.setSubText(nextLineCompact)
         }
         notificationManager.notify(LIVE_UPDATE_NOTIFICATION_ID, builder.build())
-        // 系统 Chronometer 已接管非 OriginOS 的倒计时，不再需要 App 的 30 秒重发。
-        if (useSystemChronometer) {
-            usesNativeMetricStyle = true
-            cancelRefresh()
-        }
+        // 旧版回退仍由 30 秒刷新同步正文进度；非 OriginOS 的倒计时由系统 Chronometer 走秒。
     }
 
     /**
      * 原生侧刷新调度：
      * - 课前：到上课时刻重发一次，把「距上课」切换为课中卡片；
-     * - 系统计时器接管倒计时后：不再 30 秒重发，由系统 timeoutAfter 自动取消，
-     *   Handler 仅作兜底的状态清理；
-     * - 其余情况（如 OriginOS、旧系统未启用系统计时）：每 30 秒刷新进度与剩余时间。
+     * - MetricStyle 由系统计时：不再 30 秒重发，由系统 timeoutAfter 自动取消，
+     *   Handler 仅作课前/到点的单次调度与兜底清理；
+     * - ProgressStyle 与旧版回退：继续每 30 秒刷新标题/进度；旧版非 OriginOS 的倒计时
+     *   由系统 Chronometer 走秒，正文进度仍按周期更新。
      */
     private fun scheduleRefresh(context: Context) {
         appContext = context.applicationContext

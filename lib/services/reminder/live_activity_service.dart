@@ -120,7 +120,7 @@ class LiveActivityService {
   /// - [startAt]：课程开始时间，为空时默认为当前时刻。
   /// - [nextCourseName]：后续关联课程名称（可选）。
   /// - [nextLocation]：后续关联课程地点（可选）。
-  /// - [nextStartAt]：下一节课程开始时刻（可选，用于卡片内展示下节预告）。
+  /// - [nextStartAt]：下一节课程开始时刻（可选，仅 Android 用于卡片内展示下节预告）。
   ///
   /// 成功时返回原生层生成的 Activity 唯一标识。
   ///
@@ -150,7 +150,9 @@ class LiveActivityService {
         if (startAt != null) 'startAtMillis': startAt.millisecondsSinceEpoch,
         'nextCourseName': ?nextCourseName,
         'nextLocation': ?nextLocation,
-        if (nextStartAt != null)
+        if (!isOhos &&
+            nextStartAt != null &&
+            defaultTargetPlatform == TargetPlatform.android)
           'nextStartAtMillis': nextStartAt.millisecondsSinceEpoch,
       });
       return activityId;
@@ -236,7 +238,9 @@ class LiveActivityService {
         if (startAt != null) 'startAtMillis': startAt.millisecondsSinceEpoch,
         'nextCourseName': ?nextCourseName,
         'nextLocation': ?nextLocation,
-        if (nextStartAt != null)
+        if (!isOhos &&
+            nextStartAt != null &&
+            defaultTargetPlatform == TargetPlatform.android)
           'nextStartAtMillis': nextStartAt.millisecondsSinceEpoch,
       });
     } on MissingPluginException {
