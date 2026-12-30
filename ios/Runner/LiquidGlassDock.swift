@@ -140,6 +140,18 @@ private final class LiquidGlassDockContainer: UIView {
         controller?.view.frame = bounds
     }
 
+    /// A full-screen host must not swallow touches outside the system tab bar.
+    /// Returning nil lets Flutter's platform-view hit testing fall through to
+    /// the page behind the transparent container.
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        guard let hit = super.hitTest(point, with: event) else { return nil }
+        guard let tabBar = (controller as? LiquidGlassDockController)?.tabBar,
+              hit.isDescendant(of: tabBar) else {
+            return nil
+        }
+        return hit
+    }
+
     func dispose() {
         detachController()
         controller = nil
@@ -276,9 +288,10 @@ private final class LiquidGlassDockController: UITabBarController, UITabBarContr
         view.clipsToBounds = false
         delegate = self
         overflowController.tabBarItem = UITabBarItem(tabBarSystemItem: .more, tag: -1)
-        // Compact tabs stay at the bottom on iPad as well as iPhone; the
-        // surrounding Flutter app retains its own responsive layout traits.
-        if #available(iOS 17.0, *) {
+        // iPad keeps the compact bottom tab bar used by the existing layout.
+        // iPhone (including Duo) must inherit the system traits so iOS 27 can
+        // move the tab bar into the vertical rail when one is present.
+        if #available(iOS 17.0, *), UIDevice.current.userInterfaceIdiom == .pad {
             traitOverrides.horizontalSizeClass = .compact
         }
         #if compiler(>=6.2)

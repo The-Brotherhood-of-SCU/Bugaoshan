@@ -13,6 +13,7 @@ import 'package:bugaoshan/utils/app_log.dart';
 import 'package:bugaoshan/utils/constants.dart';
 import 'package:bugaoshan/scu_backend/gs/graduate_schedule_parser.dart';
 import 'package:bugaoshan/widgets/dialog/dialog.dart';
+import 'package:bugaoshan/widgets/navigation/duo_chrome.dart';
 import 'package:bugaoshan/widgets/route/router_utils.dart';
 import 'package:bugaoshan/widgets/webview/webview_unsupported_page.dart';
 import 'package:flutter/foundation.dart';
@@ -452,14 +453,18 @@ class _GraduateScheduleImportPageState
   }
 
   PreferredSizeWidget _buildAppBar(AppLocalizations l10n) {
+    final hideLeading = duoHidesPageLeading(context);
     return AppBar(
+      automaticallyImplyLeading: !hideLeading,
       centerTitle: true,
       title: Text(l10n.graduateScheduleImport),
-      leading: IconButton(
-        icon: const Icon(Icons.close),
-        tooltip: l10n.close,
-        onPressed: () => popDialog(context: context),
-      ),
+      leading: hideLeading
+          ? null
+          : IconButton(
+              icon: const Icon(Icons.close),
+              tooltip: l10n.close,
+              onPressed: () => popDialog(context: context),
+            ),
       actions: [
         IconButton(
           icon: const Icon(Icons.refresh),

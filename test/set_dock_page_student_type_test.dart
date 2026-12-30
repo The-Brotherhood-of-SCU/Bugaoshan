@@ -135,4 +135,77 @@ void main() {
     ], reason: '无感认证已并入校园网，旧 dock id 应被过滤而非显示成「我的」');
     expect(appConfig.visibleDockIds.value, isNot(contains('passpoint')));
   });
+
+  testWidgets('自定义 Dock：通过开关删除/添加图标并同步预览', (tester) async {
+    final appConfig = await pumpDockPage(tester);
+    final l10n = AppLocalizations.of(tester.element(find.byType(SetDockPage)))!;
+    String label(String id) => campusItemConfigById(id).dockLabel(l10n);
+    String fullLabel(String id) => campusItemConfigById(id).dockFullLabel(l10n);
+
+    List<String?> previewLabels() {
+      final previewColumn = find
+          .ancestor(
+            of: find.text(l10n.dockPreview),
+            matching: find.byType(Column),
+          )
+          .first;
+      return tester
+          .widgetList<Text>(
+            find.descendant(of: previewColumn, matching: find.byType(Text)),
+          )
+          .map((text) => text.data)
+          .toList();
+    }
+
+    expect(previewLabels(), [
+      l10n.dockPreview,
+      label(dockIdCourse),
+      label(dockIdCampus),
+      label(dockIdProfile),
+    ]);
+
+    // 关闭「校园」图标：从可见列表和预览中移除，但保留在隐藏区可再加回。
+    final campusTile = find.widgetWithText(ListTile, fullLabel(dockIdCampus));
+    expect(campusTile, findsOneWidget);
+    await tester.tap(
+      find.descendant(of: campusTile, matching: find.byType(Switch)),
+    );
+    await tester.pumpAndSettle();
+    expect(appConfig.visibleDockIds.value, [dockIdCourse, dockIdProfile]);
+    expect(previewLabels(), [
+      l10n.dockPreview,
+      label(dockIdCourse),
+      label(dockIdProfile),
+    ]);
+    expect(
+      find.widgetWithText(ListTile, fullLabel(dockIdCampus)),
+      findsOneWidget,
+      reason: '删除后的图标应出现在隐藏区，便于再次添加',
+    );
+
+    // 在隐藏区打开「校园网设备」：加入可见列表与预览。
+    final networkLabel = fullLabel(dockIdNetworkDevice);
+    final scrollable = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(
+      find.widgetWithText(ListTile, networkLabel),
+      200,
+      scrollable: scrollable,
+    );
+    final networkTile = find.widgetWithText(ListTile, networkLabel);
+    await tester.tap(
+      find.descendant(of: networkTile, matching: find.byType(Switch)),
+    );
+    await tester.pumpAndSettle();
+    expect(appConfig.visibleDockIds.value, [
+      dockIdCourse,
+      dockIdProfile,
+      dockIdNetworkDevice,
+    ]);
+    expect(previewLabels(), [
+      l10n.dockPreview,
+      label(dockIdCourse),
+      label(dockIdProfile),
+      label(dockIdNetworkDevice),
+    ]);
+  });
 }

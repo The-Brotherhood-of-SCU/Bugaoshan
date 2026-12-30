@@ -3,6 +3,7 @@ import 'package:bugaoshan/theme_shape.dart';
 import 'package:bugaoshan/utils/app_log.dart';
 import 'package:bugaoshan/utils/open_link.dart';
 import 'package:bugaoshan/widgets/common/third_center.dart';
+import 'package:bugaoshan/widgets/navigation/duo_chrome.dart';
 import 'package:bugaoshan/widgets/route/router_utils.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -38,7 +39,7 @@ class WebViewUnsupportedPage extends StatelessWidget {
   Widget _buildUnsupported(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return Scaffold(
-      appBar: _buildAppBar(l10n),
+      appBar: _buildAppBar(l10n, context),
       body: ThirdCenter(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -62,15 +63,22 @@ class WebViewUnsupportedPage extends StatelessWidget {
     );
   }
 
-  PreferredSizeWidget _buildAppBar(AppLocalizations l10n) {
+  PreferredSizeWidget _buildAppBar(
+    AppLocalizations l10n,
+    BuildContext context,
+  ) {
+    final hideLeading = duoHidesPageLeading(context);
     return AppBar(
+      automaticallyImplyLeading: !hideLeading,
       centerTitle: true,
       title: Text(title),
-      leading: IconButton(
-        icon: const Icon(Icons.close),
-        tooltip: l10n.close,
-        onPressed: _closePage,
-      ),
+      leading: hideLeading
+          ? null
+          : IconButton(
+              icon: const Icon(Icons.close),
+              tooltip: l10n.close,
+              onPressed: _closePage,
+            ),
     );
   }
 }
@@ -158,16 +166,20 @@ class _WebViewExternalBrowserPageState
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final hideLeading = duoHidesPageLeading(context);
 
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: !hideLeading,
         centerTitle: true,
         title: Text(widget.title),
-        leading: IconButton(
-          icon: const Icon(Icons.close),
-          tooltip: l10n.close,
-          onPressed: _closePage,
-        ),
+        leading: hideLeading
+            ? null
+            : IconButton(
+                icon: const Icon(Icons.close),
+                tooltip: l10n.close,
+                onPressed: _closePage,
+              ),
       ),
       body: LayoutBuilder(
         builder: (context, constraints) {

@@ -318,6 +318,46 @@ void main() {
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
   );
 
+  testWidgets('overlay native dock fills the whole Duo surface', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(466, 678);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    bridge.install();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(
+            size: Size(466, 678),
+            padding: EdgeInsets.only(right: 84, bottom: 34),
+            viewPadding: EdgeInsets.only(right: 84, bottom: 34),
+          ),
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: SizedBox.expand(
+              child: AdaptiveHomeDock(
+                overlay: true,
+                axis: Axis.vertical,
+                destinations: _destinations,
+                selectedIndex: 0,
+                onDestinationSelected: (_) {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(UiKitView), findsOneWidget);
+    expect(find.byType(NavigationRail), findsNothing);
+    final bounds = tester.getRect(find.byType(UiKitView));
+    expect(bounds, const Rect.fromLTWH(0, 0, 466, 678));
+    expect(bridge.creations.single['axis'], 'vertical');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
   testWidgets('updates selection, destinations and badge without recreating', (
     tester,
   ) async {
