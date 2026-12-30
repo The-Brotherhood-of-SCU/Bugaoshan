@@ -73,13 +73,13 @@ iOS 侧的 [`LiquidGlassDock.swift`](../../ios/Runner/LiquidGlassDock.swift) 注
 
 iPhone Duo 外屏（折叠态）和内屏横持时，iOS 27 会把状态栏、导航控件与标签栏放到屏幕边缘的竖直 rail 中；内屏竖持时恢复普通横向栏。Flutter 通过 `bugaoshan/duo_layout` 读取 `UITraitCollection.verticalBarEdge`、`UIView.safeAreaInsets`、`UIView.reservedRegions(kind:)` 与 iOS 27.2+ 的 `UIView.LayoutRegion.bar(onEdge:)` 布局区域，并在窗口尺寸变化时刷新。`lib/widgets/navigation/duo_chrome.dart` 的 `DuoRailPadding` 在 rail 侧预留 84pt、同步缩减 `MediaQuery.size` 与对应侧安全区，保证不重复缩进也不让内容落到状态区/标签栏下方。
 
-- **Home 导航**：Duo rail 模式下不再使用左侧 Material `NavigationRail`，改由根层全屏 `UiKitView` 承载系统 `UITabBarController`；原生容器只在命中 `tabBar` 及其子视图时接收触摸，其余区域交还 Flutter。内屏竖持（无竖直 rail 的宽屏 iPhone）回到系统底部标签栏。
+- **Home 导航**：Duo rail 模式下不再使用左侧 Material `NavigationRail`，改由根层仅覆盖 rail 区域（约 84pt 宽）的 `UiKitView` 承载系统 `UITabBarController`，内容区不铺设平台视图，触摸直接由 Flutter 处理。内屏竖持（无竖直 rail 的宽屏 iPhone）回到系统底部标签栏。
 - **二级页返回**：`DuoRouteObserver` 跟踪根 Navigator 的全屏页面；`DuoChrome` 在 rail 模式且存在可返回的全屏页面时，隐藏 AppBar 自动返回/关闭图标与 `leadingWidth`，并在系统 bar 布局区域的 `48×48` 槽位显示圆形玻璃返回球（调用 `Navigator.maybePop`）。弹窗/对话框仍保留自己的关闭控件。`popupOrNavigate` 在横向展开态使用对话框的路径不变。
 - **手动 leading**：部分页面自己画了 close/历史工具栏，使用 `duoHidesPageLeading(context)` 仅在 Duo rail 全屏二级页隐藏左上控件；WebView 通知页把历史前进/后退移到 `actions`，页面返回统一走右侧圆球。
 - **桥接边界**：旧 Runner、旧系统或测试环境没有 `bugaoshan/duo_layout` 时回落为 `DuoLayoutInfo.none`，不影响普通布局。自适应按钮与底部 Dock 仍完全在 Flutter 状态机中，原生只返回稳定 id。
 - **自定义底栏**：`设置 → 自定义底栏` 的预览、显隐开关与排序继续使用 `AppConfig.visibleDockIds`。Duo 上在自定义页增删图标后，Home 的底部/竖直原生 Dock 通过同一 `ValueListenable` 更新，并在返回 Home 后呈现新顺序与显隐。
 
-验证覆盖：`test/duo_layout_test.dart` 覆盖折叠/展开 rail 指标、返回圆球槽位与回退计算、MediaQuery 去重、全屏页面返回、弹窗不隐藏、Dock 只挂在 Home 上；`test/adaptive_home_dock_test.dart` 覆盖全屏平台视图占满 Duo 表面；`test/set_dock_page_student_type_test.dart` 覆盖自定义底栏的删除/添加与预览同步。已在 Xcode 27.3 / iOS 27.3 的 iPhone Duo 模拟器验证折叠态、展开态横屏/内屏竖持，以及通知列表、WebView 二级页和自定义底栏页面。
+验证覆盖：`test/duo_layout_test.dart` 覆盖折叠/展开 rail 指标、返回圆球槽位与回退计算、MediaQuery 去重、全屏页面返回、弹窗不隐藏、Dock 仅挂载在 Home 的 rail 区域；`test/adaptive_home_dock_test.dart` 覆盖 overlay 平台视图布局；`test/set_dock_page_student_type_test.dart` 覆盖自定义底栏的删除/添加与预览同步。已在 Xcode 27.3 / iOS 27.3 的 iPhone Duo 模拟器验证折叠态、展开态横屏/内屏竖持，以及通知列表、WebView 二级页和自定义底栏页面。
 
 ## 原生开关与滑块
 

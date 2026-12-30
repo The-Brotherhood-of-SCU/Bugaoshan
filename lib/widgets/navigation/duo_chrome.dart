@@ -253,7 +253,14 @@ class DuoChrome extends StatelessWidget {
         ),
         Positioned.fill(child: content),
         if (routeState.isHomeActive && dockState != null)
-          Positioned.fill(child: _DuoHomeDock(state: dockState!)),
+          Positioned(
+            top: 0,
+            bottom: 0,
+            left: info.railOnLeft ? 0 : null,
+            right: info.railOnLeft ? null : 0,
+            width: info.railWidth,
+            child: _DuoHomeDock(state: dockState!),
+          ),
         if (routeState.canPopPage && orbRect != null)
           Positioned(
             left: orbRect.left,

@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show PlatformViewHitTestBehavior;
 import 'package:flutter/services.dart';
 import 'package:bugaoshan/utils/app_log.dart';
 
@@ -88,7 +87,8 @@ class AdaptiveHomeDock extends StatefulWidget {
   final String? moreLabel;
   final String? cancelLabel;
 
-  /// 全屏平台视图模式：由系统 UITabBarController 自行在底部/右侧轨中布置标签栏。
+  /// 根层 overlay 模式：由 DuoChrome 将平台视图放入 rail 条，交给系统
+  /// UITabBarController 自行布置竖直标签栏，不覆盖内容区。
   final bool overlay;
 
   @override
@@ -317,7 +317,6 @@ class _AdaptiveHomeDockState extends State<AdaptiveHomeDock> {
         layoutDirection: Directionality.of(context),
         creationParams: _parameters(),
         creationParamsCodec: const StandardMessageCodec(),
-        hitTestBehavior: PlatformViewHitTestBehavior.translucent,
         onPlatformViewCreated: _onPlatformViewCreated,
       );
     }

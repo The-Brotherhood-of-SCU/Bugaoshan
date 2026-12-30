@@ -219,6 +219,10 @@ void main() {
     final observer = await _pumpDuoApp(tester, dockState: dock);
 
     expect(find.byType(AdaptiveHomeDock), findsOneWidget);
+    expect(
+      tester.getRect(find.byType(AdaptiveHomeDock)),
+      const Rect.fromLTWH(382, 0, 84, 678),
+    );
     expect(find.byType(DuoBackOrb), findsNothing);
     await tester.tap(find.text('Open detail'));
     await tester.pumpAndSettle();
