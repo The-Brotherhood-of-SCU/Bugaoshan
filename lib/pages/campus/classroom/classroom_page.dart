@@ -15,6 +15,7 @@ import 'package:bugaoshan/widgets/common/login_required_widget.dart';
 import 'package:bugaoshan/widgets/common/retryable_error_widget.dart';
 import 'package:bugaoshan/widgets/common/styled_card.dart';
 import 'package:bugaoshan/widgets/common/expandable_search_bar.dart';
+import 'package:bugaoshan/widgets/navigation/duo_chrome.dart';
 import 'package:bugaoshan/utils/system_insets.dart';
 
 enum _ViewMode { campus, building, room }
@@ -281,6 +282,9 @@ class _ClassroomPageState extends State<ClassroomPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    // Duo 竖直栏全屏二级页统一用右侧圆球返回；页内层级由 PopScope 逐级回退。
+    final hideInternalBack =
+        _viewMode != _ViewMode.campus && duoHidesPageLeading(context);
 
     return PopScope(
       canPop: _viewMode == _ViewMode.campus,
@@ -292,7 +296,7 @@ class _ClassroomPageState extends State<ClassroomPage> {
       child: Scaffold(
         appBar: AppBar(
           title: Text(l10n.classroomQuery),
-          leading: _viewMode != _ViewMode.campus
+          leading: _viewMode != _ViewMode.campus && !hideInternalBack
               ? IconButton(
                   icon: const Icon(Icons.arrow_back),
                   onPressed: _goBack,

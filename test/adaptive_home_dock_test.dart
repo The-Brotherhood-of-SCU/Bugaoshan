@@ -193,6 +193,26 @@ void main() {
     expect(selections, [1]);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
+  testWidgets(
+    'iOS vertical rail without overlay keeps Material navigation and skips bridge',
+    (tester) async {
+      bridge.install();
+      final selections = <int>[];
+      await tester.pumpWidget(
+        _host(axis: Axis.vertical, onSelected: selections.add),
+      );
+      await tester.pumpAndSettle();
+
+      expect(bridge.supportChecks, 0);
+      expect(bridge.viewIds, isEmpty);
+      expect(find.byType(NavigationRail), findsOneWidget);
+      expect(find.byType(UiKitView), findsNothing);
+      await tester.tap(find.text('Campus'));
+      expect(selections, [1]);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
   for (final missing in [false, true]) {
     testWidgets(
       'iOS keeps working with ${missing ? 'a missing bridge' : 'unsupported glass'}',

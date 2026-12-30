@@ -105,14 +105,21 @@ class _AdaptiveHomeDockState extends State<AdaptiveHomeDock> {
   bool _updateScheduled = false;
   MethodChannel? _viewChannel;
 
+  /// iOS 只有横向底栏和全屏增强视图使用原生 UITabBarController；
+  /// 竖直 Material 回退（iPad 宽屏等）不能进入原生分支。
+  static bool _isNativeEligible(AdaptiveHomeDock widget) {
+    if (kIsWeb) return false;
+    if (defaultTargetPlatform == TargetPlatform.macOS) return true;
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      return widget.overlay || widget.axis == Axis.horizontal;
+    }
+    return false;
+  }
+
   @override
   void initState() {
     super.initState();
-    if (!kIsWeb &&
-        (defaultTargetPlatform == TargetPlatform.macOS ||
-            defaultTargetPlatform == TargetPlatform.iOS)) {
-      unawaited(_checkSupport());
-    }
+    if (_isNativeEligible(widget)) unawaited(_checkSupport());
   }
 
   Future<void> _checkSupport() async {
@@ -120,7 +127,7 @@ class _AdaptiveHomeDockState extends State<AdaptiveHomeDock> {
       final supported = await _capabilities
           .invokeMethod<bool>('isSupported')
           .timeout(_channelTimeout);
-      if (!mounted) return;
+      if (!mounted || !_isNativeEligible(widget)) return;
       final native = supported == true;
       setState(() {
         _checked = true;
@@ -130,8 +137,10 @@ class _AdaptiveHomeDockState extends State<AdaptiveHomeDock> {
     } catch (e) {
       // 旧 Runner / 测试没有注册原生桥时仍可正常导航。
       AppLog.w('AdaptiveHomeDock', 'Native glass unavailable: $e');
-      if (mounted) setState(() => _checked = true);
-      if (mounted) widget.onNativeModeChanged?.call(false);
+      if (mounted && _isNativeEligible(widget)) {
+        setState(() => _checked = true);
+        widget.onNativeModeChanged?.call(false);
+      }
     }
   }
 
@@ -144,6 +153,15 @@ class _AdaptiveHomeDockState extends State<AdaptiveHomeDock> {
   @override
   void didUpdateWidget(covariant AdaptiveHomeDock oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final wasEligible = _isNativeEligible(oldWidget);
+    final isEligible = _isNativeEligible(widget);
+    if (wasEligible != isEligible) {
+      _viewChannel?.setMethodCallHandler(null);
+      _viewChannel = null;
+      _supported = false;
+      _checked = false;
+      if (isEligible) unawaited(_checkSupport());
+    }
     _scheduleUpdate();
   }
 
