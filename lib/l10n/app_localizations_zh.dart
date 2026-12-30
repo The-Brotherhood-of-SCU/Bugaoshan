@@ -3529,6 +3529,30 @@ class AppLocalizationsZh extends AppLocalizations {
   String get liveActivityProbeTitle => '灵动岛探针';
 
   @override
+  String get liveActivityProbeOriginTitle => '原子岛探针';
+
+  @override
+  String get liveActivityProbeOriginAction => '触发原子岛示例';
+
+  @override
+  String get liveActivityProbeMagicTitle => '灵动胶囊探针';
+
+  @override
+  String get liveActivityProbeMagicAction => '触发灵动胶囊示例';
+
+  @override
+  String get liveActivityProbeMagicStarted => '已启动。按 Home 键回主屏，桌面顶部灵动胶囊应当出现。';
+
+  @override
+  String get liveActivityProbeNativeTitle => '实时通知探针';
+
+  @override
+  String get liveActivityProbeNativeAction => '触发实时通知示例';
+
+  @override
+  String get liveActivityProbeNativeStarted => '已启动。回到桌面，系统状态栏的实时通知应当出现。';
+
+  @override
   String liveActivityProbeSubtitle(Object minutes) {
     return '为一条 $minutes 分钟后下课的示例课程启动实时活动。实时活动只能在应用处于前台时启动。';
   }
@@ -3552,6 +3576,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get liveActivityProbeStarted => '已启动。按 Home 键回主屏，灵动岛应当出现。';
 
   @override
+  String get liveActivityProbeOriginStarted => '已启动。按 Home 键回主屏，原子岛应当出现。';
+
+  @override
   String get liveActivityProbeEnded => '示例实时活动已结束';
 
   @override
@@ -3562,6 +3589,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get liveActivityProbeUnsupported => '当前设备或系统不支持实时活动（需 iOS 16.1+）。';
+
+  @override
+  String get liveActivityProbeUnsupportedAndroid =>
+      '当前设备或系统未开启实时通知（需要系统支持并允许通知）。';
 
   @override
   String get liveActivityProbeNotAuthorized => '系统设置中未开启实时活动。';

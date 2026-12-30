@@ -1,12 +1,20 @@
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'package:bugaoshan/l10n/app_localizations.dart';
 import 'package:bugaoshan/services/reminder/live_activity_service.dart';
 
-/// 课程实时活动（灵动岛）探针视图。
+/// 探针文案所属的实时通知平台。
 ///
-/// 用于在课表数据不可用、或当前不在上课时段时验证灵动岛与锁屏的渲染形态：
+/// 仅 vivo OriginOS 使用「原子岛」；荣耀 MagicOS 使用「灵动胶囊」；其他原生
+/// Android 使用通用的「实时通知」；iOS / macOS 保留「灵动岛」。
+enum _LiveUpdateProbeFlavor { ios, origin, magic, nativeAndroid }
+
+/// 课程实时活动探针视图。
+///
+/// 用于在课表数据不可用、或当前不在上课时段时验证原子岛 / 灵动胶囊 / 灵动岛与锁屏的渲染形态：
 /// 直接经原生通道启动一条示例会话，跳过「当前必须有课」这一业务前提。
 ///
 /// 与业务链路的分工：本探针不经过 [LiveActivityCoordinator]，验证范围是原生投递
@@ -37,7 +45,7 @@ class LiveActivityProbeView extends StatefulWidget {
 
 class _LiveActivityProbeViewState extends State<LiveActivityProbeView> {
   /// 默认示例时长。取值较短，便于快速走完「启动 → 倒计时 → 自动结束」全流程，
-  /// 同时留出切至主屏、长按灵动岛的操作时间。
+  /// 同时留出切至主屏、点击胶囊展开大卡的操作时间。
   static const int _defaultDurationMinutes = 30;
 
   /// 示例时长上限（10 小时）。正常课程不会这么长，这里主要用于避免
@@ -57,6 +65,7 @@ class _LiveActivityProbeViewState extends State<LiveActivityProbeView> {
   bool _sampleFieldsInitialized = false;
   bool _busy = false;
   bool? _supported;
+  String? _platformFlavor;
   String? _error;
 
   /// 当前输入的示例时长（分钟）；为空或非正整数时返回 null。
@@ -72,6 +81,7 @@ class _LiveActivityProbeViewState extends State<LiveActivityProbeView> {
   void initState() {
     super.initState();
     _refreshSupport();
+    _refreshPlatformFlavor();
   }
 
   @override
@@ -99,13 +109,31 @@ class _LiveActivityProbeViewState extends State<LiveActivityProbeView> {
     if (mounted) setState(() => _supported = supported);
   }
 
+  Future<void> _refreshPlatformFlavor() async {
+    final flavor = await _service.platformFlavor();
+    if (mounted) setState(() => _platformFlavor = flavor);
+  }
+
+  _LiveUpdateProbeFlavor get _flavor {
+    if (defaultTargetPlatform != TargetPlatform.android) {
+      return _LiveUpdateProbeFlavor.ios;
+    }
+    return switch (_platformFlavor) {
+      'origin' => _LiveUpdateProbeFlavor.origin,
+      'magic' => _LiveUpdateProbeFlavor.magic,
+      _ => _LiveUpdateProbeFlavor.nativeAndroid,
+    };
+  }
+
   /// 将平台异常映射为可操作的提示文案。
   ///
   /// 三种前置条件不满足时（不支持、未授权、非前台）在系统层面均表现为「无任何反应」，
   /// 若直接把 PlatformException 原文交给使用者则无法定位原因，故逐一给出对应处置方式。
   String _describe(Object error, AppLocalizations l10n) {
     if (error is LiveActivityUnsupportedException) {
-      return l10n.liveActivityProbeUnsupported;
+      return _flavor == _LiveUpdateProbeFlavor.ios
+          ? l10n.liveActivityProbeUnsupported
+          : l10n.liveActivityProbeUnsupportedAndroid;
     }
     if (error is LiveActivityNotAuthorizedException) {
       return l10n.liveActivityProbeNotAuthorized;
@@ -136,7 +164,7 @@ class _LiveActivityProbeViewState extends State<LiveActivityProbeView> {
         duration: Duration(minutes: minutes),
       );
       messenger.showSnackBar(
-        SnackBar(content: Text(l10n.liveActivityProbeStarted)),
+        SnackBar(content: Text(_probeStartedMessage(l10n))),
       );
     } catch (e) {
       setState(() => _error = _describe(e, l10n));
@@ -161,6 +189,27 @@ class _LiveActivityProbeViewState extends State<LiveActivityProbeView> {
       if (mounted) setState(() => _busy = false);
     }
   }
+
+  String _probeTitle(AppLocalizations l10n) => switch (_flavor) {
+    _LiveUpdateProbeFlavor.ios => l10n.liveActivityProbeTitle,
+    _LiveUpdateProbeFlavor.origin => l10n.liveActivityProbeOriginTitle,
+    _LiveUpdateProbeFlavor.magic => l10n.liveActivityProbeMagicTitle,
+    _LiveUpdateProbeFlavor.nativeAndroid => l10n.liveActivityProbeNativeTitle,
+  };
+
+  String _probeActionLabel(AppLocalizations l10n) => switch (_flavor) {
+    _LiveUpdateProbeFlavor.ios => l10n.liveActivityProbeAction,
+    _LiveUpdateProbeFlavor.origin => l10n.liveActivityProbeOriginAction,
+    _LiveUpdateProbeFlavor.magic => l10n.liveActivityProbeMagicAction,
+    _LiveUpdateProbeFlavor.nativeAndroid => l10n.liveActivityProbeNativeAction,
+  };
+
+  String _probeStartedMessage(AppLocalizations l10n) => switch (_flavor) {
+    _LiveUpdateProbeFlavor.ios => l10n.liveActivityProbeStarted,
+    _LiveUpdateProbeFlavor.origin => l10n.liveActivityProbeOriginStarted,
+    _LiveUpdateProbeFlavor.magic => l10n.liveActivityProbeMagicStarted,
+    _LiveUpdateProbeFlavor.nativeAndroid => l10n.liveActivityProbeNativeStarted,
+  };
 
   /// 构建系统实时活动可用性状态行。
   ///
@@ -272,30 +321,37 @@ class _LiveActivityProbeViewState extends State<LiveActivityProbeView> {
         ),
         ListTile(
           leading: const Icon(Icons.punch_clock_outlined),
-          title: Text(l10n.liveActivityProbeTitle),
-          subtitle: minutes == null
-              ? null
-              : Text(
+          title: Text(_probeTitle(l10n)),
+          // 平台化按钮文案较长，放到副标题下方独占一行，避免把标题挤成多行。
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (minutes != null)
+                Text(
                   l10n.liveActivityProbeSubtitle(minutes),
                   style: theme.textTheme.bodySmall,
                 ),
-          trailing: _busy
-              ? const SizedBox(
+              const SizedBox(height: 8),
+              if (_busy)
+                const SizedBox(
                   width: 18,
                   height: 18,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : FilledButton.tonal(
+              else
+                FilledButton.tonal(
                   onPressed:
                       _supported == false ||
                           minutes == null ||
                           courseName.isEmpty
                       ? null
                       : _start,
-                  child: Text(l10n.liveActivityProbeAction),
+                  child: Text(_probeActionLabel(l10n)),
                 ),
+            ],
+          ),
         ),
-        // 启动后即可回到主屏查看灵动岛；如需立即收尾，用这里的结束入口。
+        // 启动后即可回到主屏查看胶囊 / 实时通知；如需立即收尾，用这里的结束入口。
         if (_supported == true)
           ListTile(
             leading: const Icon(Icons.stop_circle_outlined),

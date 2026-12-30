@@ -312,5 +312,102 @@ void main() {
       await service.end();
       expect(log, isEmpty);
     });
+
+    test('start/update 传递 nextStartAtMillis', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      final end = DateTime(2026, 10, 7, 12, 0);
+      final nextStart = DateTime(2026, 10, 7, 12, 10);
+
+      await service.start(
+        courseName: '操作系统',
+        location: 'A101',
+        endAt: end,
+        nextCourseName: '编译原理',
+        nextStartAt: nextStart,
+      );
+      expect(log.last.method, 'start');
+      var args = log.last.arguments as Map<dynamic, dynamic>;
+      expect(args['nextStartAtMillis'], nextStart.millisecondsSinceEpoch);
+
+      await service.update(courseName: '操作系统', nextStartAt: nextStart);
+      expect(log.last.method, 'update');
+      args = log.last.arguments as Map<dynamic, dynamic>;
+      expect(args['nextStartAtMillis'], nextStart.millisecondsSinceEpoch);
+    });
+
+    test('未传 nextStartAt 时不发送 nextStartAtMillis', () async {
+      final end = DateTime(2026, 10, 7, 12, 0);
+
+      await service.start(courseName: '操作系统', location: 'A101', endAt: end);
+      expect(
+        (log.last.arguments as Map<dynamic, dynamic>).containsKey(
+          'nextStartAtMillis',
+        ),
+        isFalse,
+      );
+
+      await service.update(courseName: '操作系统');
+      expect(
+        (log.last.arguments as Map<dynamic, dynamic>).containsKey(
+          'nextStartAtMillis',
+        ),
+        isFalse,
+      );
+    });
+
+    test('platformFlavor 在 Android 查询并处理平台异常', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(const MethodChannel(channelName), (
+            MethodCall call,
+          ) async {
+            log.add(call);
+            if (call.method == 'platformFlavor') return 'origin';
+            return null;
+          });
+
+      expect(await service.platformFlavor(), 'origin');
+      expect(log.single.method, 'platformFlavor');
+
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(const MethodChannel(channelName), (
+            MethodCall call,
+          ) async {
+            throw PlatformException(code: 'ERROR');
+          });
+      expect(await service.platformFlavor(), isNull);
+    });
+
+    test('platformFlavor 在非 Android 平台不访问通道', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      expect(await service.platformFlavor(), isNull);
+      expect(log, isEmpty);
+    });
+
+    test('非 Android 平台不发送 nextStartAtMillis', () async {
+      final end = DateTime(2026, 10, 7, 12, 0);
+      final nextStart = DateTime(2026, 10, 7, 12, 10);
+
+      await service.start(
+        courseName: '操作系统',
+        location: 'A101',
+        endAt: end,
+        nextStartAt: nextStart,
+      );
+      expect(
+        (log.last.arguments as Map<dynamic, dynamic>).containsKey(
+          'nextStartAtMillis',
+        ),
+        isFalse,
+      );
+
+      await service.update(courseName: '操作系统', nextStartAt: nextStart);
+      expect(
+        (log.last.arguments as Map<dynamic, dynamic>).containsKey(
+          'nextStartAtMillis',
+        ),
+        isFalse,
+      );
+    });
   });
 }

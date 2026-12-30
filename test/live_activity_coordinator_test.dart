@@ -1,5 +1,8 @@
 import 'package:bugaoshan/models/course.dart';
+import 'package:bugaoshan/providers/course_provider.dart';
 import 'package:bugaoshan/services/reminder/live_activity_coordinator.dart';
+import 'package:bugaoshan/services/reminder/live_activity_service.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -273,4 +276,423 @@ void main() {
       expect(snapshot.next?.name, '线性代数');
     });
   });
+
+  group('LiveActivityCoordinator 生命周期', () {
+    late _FakeLiveActivityService service;
+    LiveActivityCoordinator? coordinator;
+    late DateTime now;
+
+    ScheduleConfig scheduleWithSlots(List<TimeSlot> slots) => ScheduleConfig(
+      id: 's1',
+      semesterStartDate: DateTime(2026, 8, 31),
+      totalWeeks: 20,
+      timeSlots: slots,
+    );
+
+    void createCoordinator({
+      required List<Course> courses,
+      required ScheduleConfig config,
+      required DateTime initialNow,
+      bool throwOnUpdate = false,
+      bool throwOnStart = false,
+    }) {
+      final provider = _FakeCourseProvider(
+        courses: ValueNotifier<List<Course>>(courses),
+        scheduleConfig: ValueNotifier<ScheduleConfig?>(config),
+      );
+      service = _FakeLiveActivityService()
+        ..throwNoActiveOnUpdate = throwOnUpdate
+        ..throwNoActiveOnStart = throwOnStart;
+      now = initialNow;
+      coordinator = LiveActivityCoordinator(
+        courseProvider: provider,
+        service: service,
+        pollInterval: const Duration(days: 1),
+        now: () => now,
+      );
+    }
+
+    setUp(() {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    });
+
+    tearDown(() {
+      coordinator?.dispose();
+      coordinator = null;
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    test('当前课结束后下一节在课前窗口内：切入 pre 会话并复用 update', () async {
+      final config = scheduleWithSlots(const [
+        TimeSlot(
+          startTime: TimeOfDay(hour: 8, minute: 0),
+          endTime: TimeOfDay(hour: 8, minute: 30),
+        ),
+        TimeSlot(
+          startTime: TimeOfDay(hour: 8, minute: 35),
+          endTime: TimeOfDay(hour: 9, minute: 20),
+        ),
+      ]);
+      final courses = [
+        course(name: '课程A', startSection: 1, endSection: 1),
+        course(name: '课程B', startSection: 2, endSection: 2),
+      ];
+      createCoordinator(
+        courses: courses,
+        config: config,
+        initialNow: DateTime(2026, 9, 1, 8, 20),
+      );
+
+      await coordinator!.tick();
+      expect(service.calls.single.method, 'start');
+      expect(service.calls.single.courseName, '课程A');
+
+      now = DateTime(2026, 9, 1, 8, 32);
+      await coordinator!.tick();
+      expect(service.calls.length, 2);
+      final preClassCall = service.calls.last;
+      expect(preClassCall.method, 'update');
+      expect(preClassCall.courseName, '课程B');
+      expect(preClassCall.startAt, DateTime(2026, 9, 1, 8, 35));
+      expect(preClassCall.endAt, DateTime(2026, 9, 1, 9, 20));
+      expect(preClassCall.nextCourseName, isEmpty);
+      expect(preClassCall.nextStartAt, isNull);
+
+      now = DateTime(2026, 9, 1, 8, 36);
+      await coordinator!.tick();
+      expect(service.calls.length, 3);
+      expect(service.calls.last.method, 'update');
+      expect(service.calls.last.courseName, '课程B');
+      expect(service.calls.last.startAt, DateTime(2026, 9, 1, 8, 35));
+      expect(service.calls.where((call) => call.method == 'start').length, 1);
+    });
+
+    test('当前课结束后下一节超过 15 分钟：结束会话，进入窗口后重新启动', () async {
+      final config = scheduleWithSlots(const [
+        TimeSlot(
+          startTime: TimeOfDay(hour: 8, minute: 0),
+          endTime: TimeOfDay(hour: 8, minute: 30),
+        ),
+        TimeSlot(
+          startTime: TimeOfDay(hour: 9, minute: 0),
+          endTime: TimeOfDay(hour: 9, minute: 45),
+        ),
+      ]);
+      final courses = [
+        course(name: '课程A', startSection: 1, endSection: 1),
+        course(name: '课程B', startSection: 2, endSection: 2),
+      ];
+      createCoordinator(
+        courses: courses,
+        config: config,
+        initialNow: DateTime(2026, 9, 1, 8, 20),
+      );
+
+      await coordinator!.tick();
+      expect(service.calls.single.method, 'start');
+
+      // A 已结束，B 距现在 20 分钟，不在课前 15 分钟窗口内：结束会话。
+      now = DateTime(2026, 9, 1, 8, 40);
+      await coordinator!.tick();
+      expect(service.calls.length, 2);
+      expect(service.calls.last.method, 'end');
+
+      // 进入 B 的课前 15 分钟窗口：没有活跃会话，直接 start。
+      now = DateTime(2026, 9, 1, 8, 47);
+      await coordinator!.tick();
+      expect(service.calls.length, 3);
+      expect(service.calls.last.method, 'start');
+      expect(service.calls.last.courseName, '课程B');
+      expect(service.calls.last.startAt, DateTime(2026, 9, 1, 9, 0));
+      expect(service.calls.last.endAt, DateTime(2026, 9, 1, 9, 45));
+    });
+
+    test('update 遇到 NO_ACTIVE_ACTIVITY：同一 tick 重试一次 start 恢复课前会话', () async {
+      final config = scheduleWithSlots(const [
+        TimeSlot(
+          startTime: TimeOfDay(hour: 8, minute: 0),
+          endTime: TimeOfDay(hour: 8, minute: 30),
+        ),
+        TimeSlot(
+          startTime: TimeOfDay(hour: 8, minute: 35),
+          endTime: TimeOfDay(hour: 9, minute: 20),
+        ),
+      ]);
+      final courses = [
+        course(name: '课程A', startSection: 1, endSection: 1),
+        course(name: '课程B', startSection: 2, endSection: 2),
+      ];
+      createCoordinator(
+        courses: courses,
+        config: config,
+        initialNow: DateTime(2026, 9, 1, 8, 20),
+      );
+
+      await coordinator!.tick();
+      expect(service.calls.single.method, 'start');
+
+      service.throwNoActiveOnUpdate = true;
+      now = DateTime(2026, 9, 1, 8, 32);
+      await coordinator!.tick();
+
+      expect(service.calls.map((call) => call.method).toList(), [
+        'start',
+        'update',
+        'start',
+      ]);
+      expect(service.calls.last.courseName, '课程B');
+      expect(service.calls.last.startAt, DateTime(2026, 9, 1, 8, 35));
+      expect(service.calls.last.endAt, DateTime(2026, 9, 1, 9, 20));
+    });
+
+    test('NO_ACTIVE 重试 start 仍失败时不再递归重试', () async {
+      final config = scheduleWithSlots(const [
+        TimeSlot(
+          startTime: TimeOfDay(hour: 8, minute: 0),
+          endTime: TimeOfDay(hour: 8, minute: 30),
+        ),
+        TimeSlot(
+          startTime: TimeOfDay(hour: 8, minute: 35),
+          endTime: TimeOfDay(hour: 9, minute: 20),
+        ),
+      ]);
+      final courses = [
+        course(name: '课程A', startSection: 1, endSection: 1),
+        course(name: '课程B', startSection: 2, endSection: 2),
+      ];
+      createCoordinator(
+        courses: courses,
+        config: config,
+        initialNow: DateTime(2026, 9, 1, 8, 20),
+      );
+
+      await coordinator!.tick();
+      service
+        ..throwNoActiveOnUpdate = true
+        ..throwNoActiveOnStart = true;
+      now = DateTime(2026, 9, 1, 8, 32);
+      await coordinator!.tick();
+
+      expect(service.calls.map((call) => call.method).toList(), [
+        'start',
+        'update',
+        'start',
+      ]);
+    });
+
+    test('iOS 不进入 Android 的 15 分钟课前窗口', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      final config = scheduleWithSlots(const [
+        TimeSlot(
+          startTime: TimeOfDay(hour: 8, minute: 0),
+          endTime: TimeOfDay(hour: 8, minute: 30),
+        ),
+        TimeSlot(
+          startTime: TimeOfDay(hour: 8, minute: 35),
+          endTime: TimeOfDay(hour: 9, minute: 20),
+        ),
+      ]);
+      createCoordinator(
+        courses: [
+          course(name: '课程A', startSection: 1, endSection: 1),
+          course(name: '课程B', startSection: 2, endSection: 2),
+        ],
+        config: config,
+        initialNow: DateTime(2026, 9, 1, 8, 20),
+      );
+
+      await coordinator!.tick();
+      now = DateTime(2026, 9, 1, 8, 32);
+      await coordinator!.tick();
+
+      expect(service.calls.map((call) => call.method).toList(), [
+        'start',
+        'end',
+      ]);
+    });
+
+    test('iOS 的 NO_ACTIVE 不在同一 tick 重试 start', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      final config = scheduleWithSlots(const [
+        TimeSlot(
+          startTime: TimeOfDay(hour: 8, minute: 0),
+          endTime: TimeOfDay(hour: 8, minute: 30),
+        ),
+        TimeSlot(
+          startTime: TimeOfDay(hour: 8, minute: 30),
+          endTime: TimeOfDay(hour: 9, minute: 20),
+        ),
+      ]);
+      createCoordinator(
+        courses: [
+          course(name: '课程A', startSection: 1, endSection: 1),
+          course(name: '课程B', startSection: 2, endSection: 2),
+        ],
+        config: config,
+        initialNow: DateTime(2026, 9, 1, 8, 20),
+      );
+
+      await coordinator!.tick();
+      service.throwNoActiveOnUpdate = true;
+      now = DateTime(2026, 9, 1, 8, 31);
+      await coordinator!.tick();
+
+      expect(service.calls.map((call) => call.method).toList(), [
+        'start',
+        'update',
+      ]);
+    });
+
+    test('课前通知被划掉后，进入课中不重建，下一门课恢复', () async {
+      final config = scheduleWithSlots(const [
+        TimeSlot(
+          startTime: TimeOfDay(hour: 8, minute: 0),
+          endTime: TimeOfDay(hour: 8, minute: 30),
+        ),
+        TimeSlot(
+          startTime: TimeOfDay(hour: 8, minute: 40),
+          endTime: TimeOfDay(hour: 9, minute: 20),
+        ),
+      ]);
+      createCoordinator(
+        courses: [
+          course(name: '课程B', startSection: 1, endSection: 1),
+          course(name: '课程C', startSection: 2, endSection: 2),
+        ],
+        config: config,
+        initialNow: DateTime(2026, 9, 1, 7, 50),
+      );
+
+      await coordinator!.tick();
+      expect(service.calls.single.method, 'start');
+      expect(service.calls.single.courseName, '课程B');
+      expect(service.calls.single.startAt, DateTime(2026, 9, 1, 8, 0));
+
+      service.throwNoActiveOnUpdate = true;
+      now = DateTime(2026, 9, 1, 8, 1);
+      await coordinator!.tick();
+
+      expect(service.calls.map((call) => call.method).toList(), [
+        'start',
+        'update',
+      ]);
+
+      now = DateTime(2026, 9, 1, 8, 31);
+      await coordinator!.tick();
+
+      expect(service.calls.map((call) => call.method).toList(), [
+        'start',
+        'update',
+        'update',
+        'start',
+      ]);
+      expect(service.calls.last.courseName, '课程C');
+    });
+  });
+}
+
+class _FakeCourseProvider implements CourseProvider {
+  _FakeCourseProvider({required this.courses, required this.scheduleConfig});
+
+  @override
+  final ValueNotifier<List<Course>> courses;
+
+  @override
+  final ValueNotifier<ScheduleConfig?> scheduleConfig;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _RecordedLiveCall {
+  const _RecordedLiveCall(
+    this.method, {
+    this.courseName,
+    this.location,
+    this.startAt,
+    this.endAt,
+    this.nextCourseName,
+    this.nextLocation,
+    this.nextStartAt,
+  });
+
+  final String method;
+  final String? courseName;
+  final String? location;
+  final DateTime? startAt;
+  final DateTime? endAt;
+  final String? nextCourseName;
+  final String? nextLocation;
+  final DateTime? nextStartAt;
+}
+
+class _FakeLiveActivityService extends LiveActivityService {
+  final List<_RecordedLiveCall> calls = [];
+  bool throwNoActiveOnUpdate = false;
+  bool throwNoActiveOnStart = false;
+  int _startAttempts = 0;
+
+  @override
+  Future<bool> isSupported() async => true;
+
+  @override
+  Future<String?> start({
+    required String courseName,
+    required String location,
+    required DateTime endAt,
+    DateTime? startAt,
+    String? nextCourseName,
+    String? nextLocation,
+    DateTime? nextStartAt,
+  }) async {
+    calls.add(
+      _RecordedLiveCall(
+        'start',
+        courseName: courseName,
+        location: location,
+        startAt: startAt,
+        endAt: endAt,
+        nextCourseName: nextCourseName,
+        nextLocation: nextLocation,
+        nextStartAt: nextStartAt,
+      ),
+    );
+    if (throwNoActiveOnStart) {
+      throw const LiveActivityNoActiveSessionException();
+    }
+    _startAttempts++;
+    return 'fake-activity-$_startAttempts';
+  }
+
+  @override
+  Future<void> update({
+    String? courseName,
+    String? location,
+    DateTime? endAt,
+    DateTime? startAt,
+    String? nextCourseName,
+    String? nextLocation,
+    DateTime? nextStartAt,
+  }) async {
+    calls.add(
+      _RecordedLiveCall(
+        'update',
+        courseName: courseName,
+        location: location,
+        startAt: startAt,
+        endAt: endAt,
+        nextCourseName: nextCourseName,
+        nextLocation: nextLocation,
+        nextStartAt: nextStartAt,
+      ),
+    );
+    if (throwNoActiveOnUpdate) {
+      throw const LiveActivityNoActiveSessionException();
+    }
+  }
+
+  @override
+  Future<void> end() async {
+    calls.add(const _RecordedLiveCall('end'));
+  }
 }

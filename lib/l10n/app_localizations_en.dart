@@ -3663,6 +3663,32 @@ class AppLocalizationsEn extends AppLocalizations {
   String get liveActivityProbeTitle => 'Live Activity probe';
 
   @override
+  String get liveActivityProbeOriginTitle => 'Origin Island probe';
+
+  @override
+  String get liveActivityProbeOriginAction => 'Start Origin Island sample';
+
+  @override
+  String get liveActivityProbeMagicTitle => 'Magic Capsule probe';
+
+  @override
+  String get liveActivityProbeMagicAction => 'Start Magic Capsule sample';
+
+  @override
+  String get liveActivityProbeMagicStarted =>
+      'Started. Press the Home button — the Magic Capsule should appear at the top of the screen.';
+
+  @override
+  String get liveActivityProbeNativeTitle => 'Live notification probe';
+
+  @override
+  String get liveActivityProbeNativeAction => 'Start live notification sample';
+
+  @override
+  String get liveActivityProbeNativeStarted =>
+      'Started. Return to the home screen — the system\'s live notification should appear in the status bar.';
+
+  @override
   String liveActivityProbeSubtitle(Object minutes) {
     return 'Starts a Live Activity for a sample course that ends $minutes minutes from now. Live Activities can only be started while the app is in the foreground.';
   }
@@ -3688,6 +3714,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Started. Press the Home button — the Dynamic Island should appear.';
 
   @override
+  String get liveActivityProbeOriginStarted =>
+      'Started. Press the Home button — the Origin Island should appear.';
+
+  @override
   String get liveActivityProbeEnded => 'Sample Live Activity ended';
 
   @override
@@ -3699,6 +3729,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get liveActivityProbeUnsupported =>
       'This device or system does not support Live Activities (requires iOS 16.1+).';
+
+  @override
+  String get liveActivityProbeUnsupportedAndroid =>
+      'Live notifications are unavailable on this device or system (system support and notification permission are required).';
 
   @override
   String get liveActivityProbeNotAuthorized =>

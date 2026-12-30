@@ -6745,6 +6745,54 @@ abstract class AppLocalizations {
   /// **'Live Activity probe'**
   String get liveActivityProbeTitle;
 
+  /// No description provided for @liveActivityProbeOriginTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Origin Island probe'**
+  String get liveActivityProbeOriginTitle;
+
+  /// No description provided for @liveActivityProbeOriginAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Start Origin Island sample'**
+  String get liveActivityProbeOriginAction;
+
+  /// No description provided for @liveActivityProbeMagicTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Magic Capsule probe'**
+  String get liveActivityProbeMagicTitle;
+
+  /// No description provided for @liveActivityProbeMagicAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Start Magic Capsule sample'**
+  String get liveActivityProbeMagicAction;
+
+  /// No description provided for @liveActivityProbeMagicStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'Started. Press the Home button — the Magic Capsule should appear at the top of the screen.'**
+  String get liveActivityProbeMagicStarted;
+
+  /// No description provided for @liveActivityProbeNativeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Live notification probe'**
+  String get liveActivityProbeNativeTitle;
+
+  /// No description provided for @liveActivityProbeNativeAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Start live notification sample'**
+  String get liveActivityProbeNativeAction;
+
+  /// No description provided for @liveActivityProbeNativeStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'Started. Return to the home screen — the system\'s live notification should appear in the status bar.'**
+  String get liveActivityProbeNativeStarted;
+
   /// No description provided for @liveActivityProbeSubtitle.
   ///
   /// In en, this message translates to:
@@ -6787,6 +6835,12 @@ abstract class AppLocalizations {
   /// **'Started. Press the Home button — the Dynamic Island should appear.'**
   String get liveActivityProbeStarted;
 
+  /// No description provided for @liveActivityProbeOriginStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'Started. Press the Home button — the Origin Island should appear.'**
+  String get liveActivityProbeOriginStarted;
+
   /// No description provided for @liveActivityProbeEnded.
   ///
   /// In en, this message translates to:
@@ -6810,6 +6864,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This device or system does not support Live Activities (requires iOS 16.1+).'**
   String get liveActivityProbeUnsupported;
+
+  /// No description provided for @liveActivityProbeUnsupportedAndroid.
+  ///
+  /// In en, this message translates to:
+  /// **'Live notifications are unavailable on this device or system (system support and notification permission are required).'**
+  String get liveActivityProbeUnsupportedAndroid;
 
   /// No description provided for @liveActivityProbeNotAuthorized.
   ///

@@ -56,7 +56,7 @@ Flutter 的手势竞技场是**先声明 accepted 者胜**，命中路径更深�
 
 ## iPad 与弹窗页面
 
-iPad 上「打开一个功能页」走的不是 `Navigator.push`：`popupOrNavigate` 在横屏或 `width > 600 && height > 600` 的竖屏下调用 `popupContent` → `showDialog`，得到的是 `DialogRoute`（`PopupRoute`）。`DialogRoute` 不经过 `PageTransitionsTheme.buildTransitions`，也不存在「回上一页」语义，所以**iPad 的详情页不参与全局返回手势**——无论手指还是触控板。返回依靠点击弹窗外部或页面内的关闭/返回按钮，这也是 iOS 弹窗的标准交互。
+iPad 上「打开一个功能页」走的不是 `Navigator.push`：`popupOrNavigate` 在横屏或 `width > 600 && height > 600` 的竖屏下调用 `_adaptivePopupContent` → `showDialog`，得到的是 `DialogRoute`（`PopupRoute`）。`DialogRoute` 不经过 `PageTransitionsTheme.buildTransitions`，也不存在「回上一页」语义，所以**iPad 的详情页不参与全局返回手势**——无论手指还是触控板。返回依靠点击弹窗外部或页面内的关闭/返回按钮，这也是 iOS 弹窗的标准交互。
 
 窗口化到手机尺寸（`smallPortrait`）后页面会变成 `push`，此时手势层生效；但在 iPadOS 上，触控板两指平移由系统按滚动事件（`PointerScrollEvent`）派发，不会产生 `PointerPanZoom`，因此两指横滑不会触发返回。Mac 触控板通过「通用控制」操作 iPad 同理。手势本质上只覆盖整页 push 路由，iPad 的分栏/窗口化体验不在本次范围内。
 
