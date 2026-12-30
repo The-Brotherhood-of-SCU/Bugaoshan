@@ -6,8 +6,9 @@
 
 | 区域 | iOS 26+ | 旧 iOS / 其他平台 |
 |---|---|---|
-| 窄屏 Home 底部 Dock（宽度小于 600） | 系统 `UITabBarController`，由 UIKit 提供玻璃材质、选中透镜和交互反馈 | 原有 Material `NavigationBar` |
-| 宽屏 Home 侧栏 | 原有 `NavigationRail` | 原有 `NavigationRail` |
+| 普通 iPhone / Duo 内屏竖持的 Home 底部 Dock | 系统 `UITabBarController`，由 UIKit 提供玻璃材质、选中透镜和交互反馈 | 原有 Material `NavigationBar` |
+| iPhone Duo 折叠态 / 内屏横持的 Home 导航 | 系统 `UITabBarController` 自动进入右侧竖直 rail（左持/分屏时随系统到左侧），由 UIKit 提供材质、选中透镜与交互 | 不适用 |
+| 非 Duo 宽屏 Home 侧栏（如 iPad 横屏） | 原有 `NavigationRail` | 原有 `NavigationRail` |
 | 设置及业务页的开关 | 系统 `UISwitch`，值和业务回调由 Flutter 管理 | 原有 `Switch` / `SwitchListTile` |
 | 设置滑块（动画时长、课程透明度/字号/行高、背景透明度） | 系统 `UISlider`，玻璃拇指、刻度吸附及拖动回弹由系统提供 | 原有 Material `Slider` |
 | 登录/登出、重试、确认/重置及背景操作按钮、顶部工具栏、课程卡片、列表内容 | 保持 Flutter 绘制 | 保持 Flutter 绘制 |
@@ -20,7 +21,7 @@ Home 页继续持有选中索引和页面状态，`AdaptiveHomeDock` 只把 Dock
 
 iOS 侧的 [`LiquidGlassDock.swift`](../../ios/Runner/LiquidGlassDock.swift) 注册一个平台视图工厂，由 `LiquidGlassDockController: UITabBarController` 承载系统 `UITabBarItem`。每个 destination 的子控制器都是透明占位视图，不承载业务内容；页面内容仍由 Flutter 管理。容器沿实际 responder chain 寻找父控制器，维护添加、移除和销毁时的 containment，不使用全局窗口 overlay。
 
-原生层保留系统背景、材质和 selection lens，不设置自定义 `UITabBarAppearance`、模糊层、背景或 `selectionIndicatorImage`；入口的选中图标仍通过 `UITabBarItem.selectedImage` 设置。Dock 的平台视图横向铺满可用宽度，高度为 `88 + MediaQuery.viewPadding.bottom`，一直延伸到底边；UIKit 计算实际标签栏的边距与安全区，Flutter 不再用外层 `SafeArea` 或圆角裁剪收紧原生视图。
+原生层保留系统背景、材质和 selection lens，不设置自定义 `UITabBarAppearance`、模糊层、背景或 `selectionIndicatorImage`；入口的选中图标仍通过 `UITabBarItem.selectedImage` 设置。普通 iPhone 的 Dock 平台视图横向铺满可用宽度，高度为 `88 + MediaQuery.viewPadding.bottom`，一直延伸到底边；iPhone Duo 的竖直 rail 模式下则由根层 `DuoChrome` 仅在 rail 条（约 84pt 宽）内承载原生 `UITabBarController`，由系统决定底部/左侧/右侧标签栏的布局，不在内容区铺设平台视图，也不覆写原生 hit testing，避免吞掉内容区或标签栏的点击。Flutter 不再用外层 `SafeArea` 或圆角裁剪收紧原生视图。iPad 继续以 `compact` 水平尺寸类保持底部标签栏；iPhone 不覆盖水平尺寸类，保留系统竖直 rail 行为。
 
 最多五个入口直接显示。超过五个时，原生栏显示前三个入口、当前额外入口和“更多”；“更多”通过原生 action sheet 列出其余入口，避免系统内置 More 页面被限制在短平台视图中。入口排序仍由 Flutter 设置页管理。
 
@@ -67,6 +68,18 @@ iOS 侧的 [`LiquidGlassDock.swift`](../../ios/Runner/LiquidGlassDock.swift) 注
 | `cancelLabel` | 可选 `String` | 原生 action sheet 的取消文案 |
 
 每个已创建的平台视图有独立通道 `bugaoshan/liquid_glass_dock/<viewId>`。原生按钮点击通过 `select` 回传 destination id；Flutter 只接受当前列表中仍存在的 id。
+
+## iPhone Duo 竖直 rail 与右侧返回圆球
+
+iPhone Duo 外屏（折叠态）和内屏横持时，iOS 27 会把状态栏、导航控件与标签栏放到屏幕边缘的竖直 rail 中；内屏竖持时恢复普通横向栏。Flutter 通过 `bugaoshan/duo_layout` 读取 `UITraitCollection.verticalBarEdge`、`UIView.safeAreaInsets`、`UIView.reservedRegions(kind:)` 与 iOS 27.2+ 的 `UIView.LayoutRegion.bar(onEdge:)` 布局区域，并在窗口尺寸变化时刷新。`lib/widgets/navigation/duo_chrome.dart` 的 `DuoRailPadding` 在 rail 侧预留 84pt、同步缩减 `MediaQuery.size` 与对应侧安全区，保证不重复缩进也不让内容落到状态区/标签栏下方。
+
+- **Home 导航**：Duo rail 模式下不再使用左侧 Material `NavigationRail`，改由根层仅覆盖 rail 区域（约 84pt 宽）的 `UiKitView` 承载系统 `UITabBarController`，内容区不铺设平台视图，触摸直接由 Flutter 处理。内屏竖持（无竖直 rail 的宽屏 iPhone）回到系统底部标签栏。
+- **二级页返回**：`DuoRouteObserver` 跟踪根 Navigator 的全屏页面；`DuoChrome` 在 rail 模式且存在可返回的全屏页面时，隐藏 AppBar 自动返回/关闭图标与 `leadingWidth`，并在系统 bar 布局区域的 `48×48` 槽位显示圆形玻璃返回球（调用 `Navigator.maybePop`）。弹窗/对话框仍保留自己的关闭控件。`popupOrNavigate` 在横向展开态使用对话框的路径不变。
+- **手动 leading**：部分页面自己画了 close/历史工具栏，使用 `duoHidesPageLeading(context)` 仅在 Duo rail 全屏二级页隐藏左上控件；WebView 通知页把历史前进/后退移到 `actions`，页面返回统一走右侧圆球。
+- **桥接边界**：旧 Runner、旧系统或测试环境没有 `bugaoshan/duo_layout` 时回落为 `DuoLayoutInfo.none`，不影响普通布局。自适应按钮与底部 Dock 仍完全在 Flutter 状态机中，原生只返回稳定 id。
+- **自定义底栏**：`设置 → 自定义底栏` 的预览、显隐开关与排序继续使用 `AppConfig.visibleDockIds`。Duo 上在自定义页增删图标后，Home 的底部/竖直原生 Dock 通过同一 `ValueListenable` 更新，并在返回 Home 后呈现新顺序与显隐。
+
+验证覆盖：`test/duo_layout_test.dart` 覆盖折叠/展开 rail 指标、返回圆球槽位与回退计算、MediaQuery 去重、全屏页面返回、弹窗不隐藏、Dock 仅挂载在 Home 的 rail 区域；`test/adaptive_home_dock_test.dart` 覆盖 overlay 平台视图布局；`test/set_dock_page_student_type_test.dart` 覆盖自定义底栏的删除/添加与预览同步。已在 Xcode 27.3 / iOS 27.3 的 iPhone Duo 模拟器验证折叠态、展开态横屏/内屏竖持，以及通知列表、WebView 二级页和自定义底栏页面。
 
 ## 原生开关与滑块
 

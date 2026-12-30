@@ -3,6 +3,7 @@ import 'package:bugaoshan/l10n/app_localizations.dart';
 import 'package:bugaoshan/pages/campus/downloads/shared_notice_downloads.dart';
 import 'package:bugaoshan/providers/app_config_provider.dart';
 import 'package:bugaoshan/widgets/dialog/dialog.dart';
+import 'package:bugaoshan/widgets/navigation/duo_chrome.dart';
 import 'package:bugaoshan/utils/app_log.dart';
 import 'package:bugaoshan/widgets/route/router_utils.dart';
 import 'package:flutter/material.dart';
@@ -208,8 +209,22 @@ class _WebViewNoticePageState extends State<WebViewNoticePage>
 
   Widget _buildWebViewPage(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final hideLeading = duoShowsBackOrbFor(context);
+    final historyButtons = [
+      IconButton(
+        icon: const Icon(Icons.arrow_back),
+        tooltip: l10n.goBack,
+        onPressed: _canGoBack ? _goBack : null,
+      ),
+      IconButton(
+        icon: const Icon(Icons.arrow_forward),
+        tooltip: l10n.goForward,
+        onPressed: _canGoForward ? _goForward : null,
+      ),
+    ];
     return PopScope(
-      canPop: false,
+      // Duo 竖直栏下圆球直接离开页面；历史前进/后退由 actions 处理。
+      canPop: hideLeading,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
         final ctrl = _controller;
@@ -222,41 +237,36 @@ class _WebViewNoticePageState extends State<WebViewNoticePage>
       },
       child: Scaffold(
         appBar: AppBar(
-          leadingWidth: 152,
+          automaticallyImplyLeading: !hideLeading,
+          leadingWidth: hideLeading ? null : 152,
           centerTitle: true,
           title: Text(
             widget.title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
-          leading: Padding(
-            padding: const EdgeInsets.only(left: 4),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.close),
-                  tooltip: l10n.close,
-                  onPressed: () {
-                    if (logicRootContext.mounted) {
-                      Navigator.of(logicRootContext).pop();
-                    }
-                  },
+          leading: hideLeading
+              ? null
+              : Padding(
+                  padding: const EdgeInsets.only(left: 4),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.close),
+                        tooltip: l10n.close,
+                        onPressed: () {
+                          if (logicRootContext.mounted) {
+                            Navigator.of(logicRootContext).pop();
+                          }
+                        },
+                      ),
+                      ...historyButtons,
+                    ],
+                  ),
                 ),
-                IconButton(
-                  icon: const Icon(Icons.arrow_back),
-                  tooltip: l10n.goBack,
-                  onPressed: _canGoBack ? _goBack : null,
-                ),
-                IconButton(
-                  icon: const Icon(Icons.arrow_forward),
-                  tooltip: l10n.goForward,
-                  onPressed: _canGoForward ? _goForward : null,
-                ),
-              ],
-            ),
-          ),
           actions: [
+            if (hideLeading) ...historyButtons,
             if (widget.downloadOptions != null)
               IconButton(
                 icon: const Icon(Icons.folder_open),

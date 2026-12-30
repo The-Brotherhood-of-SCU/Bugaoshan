@@ -31,6 +31,7 @@
 		E1F2A3B4C5D60718293A4B05 /* LiveActivityChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1F2A3B4C5D60718293A4B04 /* LiveActivityChannel.swift */; };
 		F627A009C48B40519E038204 /* LiquidGlassDock.swift in Sources */ = {isa = PBXBuildFile; fileRef = F627A009C48B40519E038205 /* LiquidGlassDock.swift */; };
 		F627A009C48B40519E038206 /* LiquidGlassControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = F627A009C48B40519E038207 /* LiquidGlassControls.swift */; };
+		D0A0B0C0D0E0F001000001 /* DuoLayoutBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0A0B0C0D0E0F001000002 /* DuoLayoutBridge.swift */; };
 		A6F4B5C83E9D4B6FA8217C10 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7D8E9F01234567890ABCDEF /* SceneDelegate.swift */; };
 		E2F3A4B5C6D708193A4B6C02 /* CourseIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2F3A4B5C6D708193A4B6C01 /* CourseIntents.swift */; };
 		B4C25D8A7E6F4A31B09C8D72 /* academic_calendar.json in Resources */ = {isa = PBXBuildFile; fileRef = D9E8F7A6B5C4123098ABCDEF /* academic_calendar.json */; };
@@ -110,6 +111,7 @@
 		E1F2A3B4C5D60718293A4B04 /* LiveActivityChannel.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LiveActivityChannel.swift; sourceTree = "<group>"; };
 		F627A009C48B40519E038205 /* LiquidGlassDock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiquidGlassDock.swift; sourceTree = "<group>"; };
 		F627A009C48B40519E038207 /* LiquidGlassControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiquidGlassControls.swift; sourceTree = "<group>"; };
+		D0A0B0C0D0E0F001000002 /* DuoLayoutBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuoLayoutBridge.swift; sourceTree = "<group>"; };
 		C7D8E9F01234567890ABCDEF /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		E2F3A4B5C6D708193A4B6C01 /* CourseIntents.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CourseIntents.swift; sourceTree = "<group>"; };
 		D9E8F7A6B5C4123098ABCDEF /* academic_calendar.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = academic_calendar.json; path = ../assets/academic_calendar.json; sourceTree = SOURCE_ROOT; };
@@ -249,6 +251,7 @@
 				E1F2A3B4C5D60718293A4B04 /* LiveActivityChannel.swift */,
 				F627A009C48B40519E038205 /* LiquidGlassDock.swift */,
 				F627A009C48B40519E038207 /* LiquidGlassControls.swift */,
+				D0A0B0C0D0E0F001000002 /* DuoLayoutBridge.swift */,
 				C7D8E9F01234567890ABCDEF /* SceneDelegate.swift */,
 				E2F3A4B5C6D708193A4B6C01 /* CourseIntents.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
@@ -534,6 +537,7 @@
 				E1F2A3B4C5D60718293A4B05 /* LiveActivityChannel.swift in Sources */,
 				F627A009C48B40519E038204 /* LiquidGlassDock.swift in Sources */,
 				F627A009C48B40519E038206 /* LiquidGlassControls.swift in Sources */,
+				D0A0B0C0D0E0F001000001 /* DuoLayoutBridge.swift in Sources */,
 				A6F4B5C83E9D4B6FA8217C10 /* SceneDelegate.swift in Sources */,
 				E2F3A4B5C6D708193A4B6C02 /* CourseIntents.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,

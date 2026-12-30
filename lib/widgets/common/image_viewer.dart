@@ -9,6 +9,7 @@ import 'package:bugaoshan/l10n/app_localizations.dart';
 import 'package:bugaoshan/utils/app_log.dart';
 import 'package:bugaoshan/utils/share_utils.dart';
 import 'package:bugaoshan/widgets/common/image_error_log.dart';
+import 'package:bugaoshan/widgets/navigation/duo_chrome.dart';
 
 void showFullScreenImageViewer(
   BuildContext context, {
@@ -34,6 +35,8 @@ class ImageViewerPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final image = NetworkImage(imageUrl, headers: headers);
+    // Duo 竖直栏二级页由根层右侧圆球负责返回，避免左上角重复出现返回键。
+    final hideBack = duoShowsBackOrbFor(context);
 
     return Scaffold(
       backgroundColor: Colors.black,
@@ -80,14 +83,15 @@ class ImageViewerPage extends StatelessWidget {
               ),
             ),
           ),
-          Positioned(
-            top: MediaQuery.of(context).padding.top + 8,
-            left: 8,
-            child: IconButton(
-              icon: const Icon(Icons.arrow_back, color: Colors.white),
-              onPressed: () => Navigator.of(context).pop(),
+          if (!hideBack)
+            Positioned(
+              top: MediaQuery.of(context).padding.top + 8,
+              left: 8,
+              child: IconButton(
+                icon: const Icon(Icons.arrow_back, color: Colors.white),
+                onPressed: () => Navigator.of(context).pop(),
+              ),
             ),
-          ),
           Positioned(
             top: MediaQuery.of(context).padding.top + 8,
             right: 8,

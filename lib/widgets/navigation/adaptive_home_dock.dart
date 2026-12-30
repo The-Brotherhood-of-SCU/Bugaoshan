@@ -50,6 +50,7 @@ class AdaptiveHomeDock extends StatefulWidget {
     this.onNativeModeChanged,
     this.moreLabel,
     this.cancelLabel,
+    this.overlay = false,
   }) : assert(destinations.length >= 2),
        assert(selectedIndex >= 0 && selectedIndex < destinations.length);
 
@@ -62,6 +63,10 @@ class AdaptiveHomeDock extends StatefulWidget {
   final String? moreLabel;
   final String? cancelLabel;
 
+  /// 根层 overlay 模式：由 DuoChrome 将平台视图放入 rail 条，交给系统
+  /// UITabBarController 自行布置竖直标签栏，不覆盖内容区。
+  final bool overlay;
+
   @override
   State<AdaptiveHomeDock> createState() => _AdaptiveHomeDockState();
 }
@@ -72,18 +77,25 @@ class _AdaptiveHomeDockState extends State<AdaptiveHomeDock> {
   static const _channelTimeout = Duration(seconds: 2);
 
   bool _supported = false;
+  bool _checked = false;
   bool _updateScheduled = false;
   MethodChannel? _viewChannel;
+
+  /// iOS 只有横向底栏和全屏增强视图使用原生 UITabBarController；
+  /// 竖直 Material 回退（iPad 宽屏等）不能进入原生分支。
+  static bool _isNativeEligible(AdaptiveHomeDock widget) {
+    if (kIsWeb) return false;
+    if (defaultTargetPlatform == TargetPlatform.macOS) return true;
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      return widget.overlay || widget.axis == Axis.horizontal;
+    }
+    return false;
+  }
 
   @override
   void initState() {
     super.initState();
-    if (!kIsWeb &&
-        (defaultTargetPlatform == TargetPlatform.macOS ||
-            (defaultTargetPlatform == TargetPlatform.iOS &&
-                widget.axis == Axis.horizontal))) {
-      unawaited(_checkSupport());
-    }
+    if (_isNativeEligible(widget)) unawaited(_checkSupport());
   }
 
   Future<void> _checkSupport() async {
@@ -91,14 +103,20 @@ class _AdaptiveHomeDockState extends State<AdaptiveHomeDock> {
       final supported = await _capabilities
           .invokeMethod<bool>('isSupported')
           .timeout(_channelTimeout);
-      if (!mounted) return;
+      if (!mounted || !_isNativeEligible(widget)) return;
       final native = supported == true;
-      setState(() => _supported = native);
+      setState(() {
+        _checked = true;
+        _supported = native;
+      });
       widget.onNativeModeChanged?.call(native);
     } catch (e) {
       // 旧 Runner / 测试没有注册原生桥时仍可正常导航。
       AppLog.w('AdaptiveHomeDock', 'Native glass unavailable: $e');
-      if (mounted) widget.onNativeModeChanged?.call(false);
+      if (mounted && _isNativeEligible(widget)) {
+        setState(() => _checked = true);
+        widget.onNativeModeChanged?.call(false);
+      }
     }
   }
 
@@ -111,6 +129,15 @@ class _AdaptiveHomeDockState extends State<AdaptiveHomeDock> {
   @override
   void didUpdateWidget(covariant AdaptiveHomeDock oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final wasEligible = _isNativeEligible(oldWidget);
+    final isEligible = _isNativeEligible(widget);
+    if (wasEligible != isEligible) {
+      _viewChannel?.setMethodCallHandler(null);
+      _viewChannel = null;
+      _supported = false;
+      _checked = false;
+      if (isEligible) unawaited(_checkSupport());
+    }
     _scheduleUpdate();
   }
 
@@ -194,8 +221,9 @@ class _AdaptiveHomeDockState extends State<AdaptiveHomeDock> {
   @override
   Widget build(BuildContext context) {
     if (!_supported) {
+      if (widget.overlay && !_checked) return const SizedBox.shrink();
       if (widget.axis == Axis.vertical) {
-        return NavigationRail(
+        final rail = NavigationRail(
           selectedIndex: widget.selectedIndex,
           onDestinationSelected: widget.onDestinationSelected,
           labelType: NavigationRailLabelType.all,
@@ -214,6 +242,16 @@ class _AdaptiveHomeDockState extends State<AdaptiveHomeDock> {
               ),
           ],
         );
+        if (widget.overlay) {
+          return Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: Material(
+              color: Theme.of(context).colorScheme.surface,
+              child: rail,
+            ),
+          );
+        }
+        return rail;
       }
       return NavigationBar(
         selectedIndex: widget.selectedIndex,
@@ -247,6 +285,16 @@ class _AdaptiveHomeDockState extends State<AdaptiveHomeDock> {
       return widget.axis == Axis.vertical
           ? SizedBox(width: 128 * _textScale, child: view)
           : SizedBox(height: 88 * _textScale, child: view);
+    }
+
+    if (widget.overlay) {
+      return UiKitView(
+        viewType: _viewType,
+        layoutDirection: Directionality.of(context),
+        creationParams: _parameters(),
+        creationParamsCodec: const StandardMessageCodec(),
+        onPlatformViewCreated: _onPlatformViewCreated,
+      );
     }
 
     // 平台视图覆盖到底边，让 UIKit 自己处理浮动 TabBar 的边距与安全区。

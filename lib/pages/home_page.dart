@@ -17,11 +17,15 @@ import 'package:bugaoshan/services/widget_update_service.dart';
 import 'package:bugaoshan/utils/constants.dart';
 import 'package:bugaoshan/widgets/common/auth_scoped_indexed_stack.dart';
 import 'package:bugaoshan/widgets/navigation/adaptive_home_dock.dart';
+import 'package:bugaoshan/widgets/navigation/duo_chrome.dart';
 import 'package:bugaoshan/widgets/navigation/home_dock_symbols.dart';
 import 'package:bugaoshan/widgets/navigation/home_dock_insets.dart';
+import 'package:bugaoshan/widgets/navigation/home_dock_scope.dart';
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key});
+  const HomePage({super.key, this.duoDockOverlay});
+
+  final ValueNotifier<HomeDockOverlayState?>? duoDockOverlay;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -32,6 +36,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   int _currentIndex = 0;
   bool _nativeDock = false;
+  String? _duoDockSignature;
 
   @override
   void initState() {
@@ -99,6 +104,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final appConfig = getIt<AppConfigProvider>();
     final authProvider = getIt<ScuAuthProvider>();
     final l10n = AppLocalizations.of(context)!;
+    final duo = DuoLayoutScope.of(context);
+    final duoRailed = duo.hasVerticalRail;
 
     return ValueListenableBuilder<List<String>>(
       valueListenable: appConfig.visibleDockIds,
@@ -123,30 +130,53 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               builder: (context, hasUpdate, _) {
                 return LayoutBuilder(
                   builder: (context, constraints) {
+                    final keyboardVisible =
+                        MediaQuery.viewInsetsOf(context).bottom > 0;
                     final isWide = constraints.maxWidth >= 600;
-                    final showRail = isWide && visibleIds.length >= 2;
+                    final showRail =
+                        isWide &&
+                        !duoRailed &&
+                        !duo.isWidePhone &&
+                        visibleIds.length >= 2;
                     final showBar =
-                        !isWide &&
+                        !duoRailed &&
+                        (!isWide || duo.isWidePhone) &&
                         visibleIds.length >= 2 &&
-                        (!_nativeDock ||
-                            MediaQuery.viewInsetsOf(context).bottom == 0);
+                        (!_nativeDock || !keyboardVisible);
                     final extendBehindDock = showBar && _nativeDock;
+                    final showDuoOverlay =
+                        duoRailed && visibleIds.length >= 2 && !keyboardVisible;
+                    _scheduleDuoDockOverlay(
+                      enabled: showDuoOverlay,
+                      appConfig: appConfig,
+                      hasUpdate: hasUpdate,
+                      visibleIds: visibleIds,
+                      l10n: l10n,
+                    );
                     final pageContent = ListenableBuilder(
                       listenable: Listenable.merge([
                         appConfig.cardSizeAnimationDuration,
                         appConfig.enableDockSwitchAnimation,
                       ]),
                       builder: (context, _) {
-                        return AuthScopedIndexedStack(
-                          authListenable: authProvider,
-                          isAuthenticated: () => authProvider.isLoggedIn,
-                          visibleIds: visibleIds,
-                          selectedIndex: _currentIndex,
-                          duration: appConfig.cardSizeAnimationDuration.value,
-                          enableAnimation:
-                              appConfig.enableDockSwitchAnimation.value,
-                          axis: showRail ? Axis.vertical : Axis.horizontal,
-                          pageBuilder: _buildDockPage,
+                        return HomeDockPageScope(
+                          selectedId: visibleIds.isEmpty
+                              ? null
+                              : visibleIds[_currentIndex.clamp(
+                                  0,
+                                  visibleIds.length - 1,
+                                )],
+                          child: AuthScopedIndexedStack(
+                            authListenable: authProvider,
+                            isAuthenticated: () => authProvider.isLoggedIn,
+                            visibleIds: visibleIds,
+                            selectedIndex: _currentIndex,
+                            duration: appConfig.cardSizeAnimationDuration.value,
+                            enableAnimation:
+                                appConfig.enableDockSwitchAnimation.value,
+                            axis: showRail ? Axis.vertical : Axis.horizontal,
+                            pageBuilder: _buildDockPage,
+                          ),
                         );
                       },
                     );
@@ -239,6 +269,49 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         );
       },
     );
+  }
+
+  void _scheduleDuoDockOverlay({
+    required bool enabled,
+    required AppConfigProvider appConfig,
+    required bool hasUpdate,
+    required List<String> visibleIds,
+    required AppLocalizations l10n,
+  }) {
+    final notifier = widget.duoDockOverlay;
+    if (notifier == null) return;
+    final signature = [
+      enabled,
+      visibleIds.join(','),
+      _currentIndex,
+      hasUpdate,
+      appConfig.enableDockSwitchAnimation.value,
+      l10n.localeName,
+    ].join('|');
+    if (_duoDockSignature == signature) return;
+    _duoDockSignature = signature;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      HomeDockOverlayState? next;
+      if (enabled) {
+        next = HomeDockOverlayState(
+          destinations: List<HomeDockDestination>.unmodifiable(
+            visibleIds.map((id) => _buildDockDestination(id, hasUpdate, l10n)),
+          ),
+          selectedIndex: _currentIndex,
+          onDestinationSelected: _onDockDestinationSelected,
+          reduceMotion: !appConfig.enableDockSwitchAnimation.value,
+          moreLabel: l10n.moreFeaturesTitle,
+          cancelLabel: l10n.cancel,
+        );
+      }
+      notifier.value = next;
+    });
+  }
+
+  void _onDockDestinationSelected(int index) {
+    if (index == _currentIndex) return;
+    setState(() => _currentIndex = index);
   }
 
   Widget _buildDockPage(String id) {

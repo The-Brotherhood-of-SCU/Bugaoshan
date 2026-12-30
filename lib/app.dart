@@ -20,8 +20,10 @@ import 'package:bugaoshan/utils/app_logger.dart';
 import 'package:bugaoshan/utils/app_log.dart';
 import 'package:bugaoshan/utils/platform_utils.dart';
 import 'package:bugaoshan/services/widget_update_service.dart';
+import 'package:bugaoshan/platform/duo_layout.dart';
 import 'package:bugaoshan/widgets/common/session_expired_listener.dart';
 import 'package:bugaoshan/widgets/eula_content.dart';
+import 'package:bugaoshan/widgets/navigation/duo_chrome.dart';
 import 'package:bugaoshan/widgets/route/mouse_back_handler.dart';
 import 'package:bugaoshan/widgets/route/router_utils.dart';
 import 'package:system_theme/system_theme.dart';
@@ -40,14 +42,20 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   final AppConfigProvider _appConfig = getIt<AppConfigProvider>();
   late final BackgroundCacheService _bgCache = getIt<BackgroundCacheService>();
   late final void Function() _logPersistenceListener;
+  final DuoRouteObserver _routeObserver = DuoRouteObserver();
+  final ValueNotifier<HomeDockOverlayState?> _dockOverlay =
+      ValueNotifier<HomeDockOverlayState?>(null);
+  Timer? _duoLayoutRefreshTimer;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    unawaited(DuoLayout.instance.refresh());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _bgCache.precache();
+      unawaited(DuoLayout.instance.refresh());
     });
     _bindLogPersistence();
   }
@@ -79,8 +87,11 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _duoLayoutRefreshTimer?.cancel();
     _appConfig.logPersistenceEnabled.removeListener(_logPersistenceListener);
     _bgCache.dispose();
+    _dockOverlay.dispose();
+    _routeObserver.dispose();
     super.dispose();
   }
 
@@ -89,6 +100,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     super.didChangeAppLifecycleState(state);
     // 应用恢复前台时重新触发排期：处理系统设置中的权限变更以及覆盖时间窗口滚动的更新场景。
     if (state != AppLifecycleState.resumed) return;
+    _duoLayoutRefreshTimer?.cancel();
+    unawaited(DuoLayout.instance.refresh());
     // 校验异步单例就绪状态（isReadySync）：避免在冷启动或注册未完成的异步间隙中直接调用
     // `getIt<ReminderService>()` 引发 StateError。
     if (getIt.isReadySync<ReminderService>()) {
@@ -111,6 +124,22 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   }
 
   @override
+  void didChangeMetrics() {
+    super.didChangeMetrics();
+    _duoLayoutRefreshTimer?.cancel();
+    _duoLayoutRefreshTimer = Timer(const Duration(milliseconds: 100), () {
+      if (mounted) unawaited(DuoLayout.instance.refresh());
+    });
+  }
+
+  void _clearDockOverlay() {
+    if (_dockOverlay.value == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _dockOverlay.value = null;
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: Listenable.merge([
@@ -122,9 +151,11 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         // 页面转场时长跟随设置变化，需要重建 MaterialApp 使新主题生效
         // （「页面切换动画」开关只控制 Dock 栏切换，不进全局主题）
         _appConfig.cardSizeAnimationDuration,
+        DuoLayout.instance,
       ]),
       builder: (context, _) => MaterialApp(
         navigatorKey: navigatorKey,
+        navigatorObservers: [_routeObserver],
         locale: _appConfig.locale.value,
         onGenerateTitle: (ctx) => AppLocalizations.of(ctx)!.bugaoshan,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -139,8 +170,22 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
           return MediaQuery(
             data: MediaQuery.of(context)
                 .copyWith(textScaler: TextScaler.linear(clamped)),
-            child: MouseBackHandler(
-              child: SessionExpiredListener(child: child ?? const SizedBox()),
+            child: ValueListenableBuilder<DuoRouteState>(
+              valueListenable: _routeObserver.state,
+              builder: (context, routeState, _) =>
+                  ValueListenableBuilder<HomeDockOverlayState?>(
+                    valueListenable: _dockOverlay,
+                    builder: (context, dockState, _) => DuoChrome(
+                      info: DuoLayout.instance.value,
+                      routeState: routeState,
+                      dockState: dockState,
+                      child: MouseBackHandler(
+                        child: SessionExpiredListener(
+                          child: child ?? const SizedBox(),
+                        ),
+                      ),
+                    ),
+                  ),
             ),
           );
         },
@@ -148,12 +193,18 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
           valueListenable: _appConfig.acceptedEulaVersion,
           builder: (_, eulaVersion, _) {
             if (eulaVersion < currentEulaVersion) {
+              _clearDockOverlay();
               return const EulaGatePage();
             }
             return ValueListenableBuilder<bool>(
               valueListenable: _appConfig.firstLaunchWizardCompleted,
-              builder: (_, completed, _) =>
-                  completed ? const HomePage() : const WizardPage(),
+              builder: (_, completed, _) {
+                if (!completed) {
+                  _clearDockOverlay();
+                  return const WizardPage();
+                }
+                return HomePage(duoDockOverlay: _dockOverlay);
+              },
             );
           },
         ),
