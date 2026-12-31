@@ -208,6 +208,15 @@ HarmonyOS 使用独立清单、锁和 CPF 工作目录；DevEco 打开 `ohos/`�
 
 **The-Brotherhood-of-SCU** — 一个非官方的四川大学开源组织
 
-## 许可证
+## 许可证与贡献授权
 
-本项目基于 [AGPL-3.0](LICENSE) 协议开源。
+本项目源代码基于 [AGPL-3.0](LICENSE) 协议开源。
+
+### 贡献者许可声明（CLA）
+
+由于 AGPL-3.0 与部分应用商店的分发条款存在兼容性限制，同时也为了保障项目未来在开源协议调整上的灵活性，提交贡献前请了解以下约定：
+
+- **保留著作权**：您仍保留对自己所提交代码的著作权，也可自由在其他地方使用自己的代码。
+- **使用与分发授权**：向本仓库提交 Pull Request 或其他贡献，即表示您确认该内容为本人原创或已获得合法提交授权；在默认遵循 **Inbound = Outbound** 原则（按本项目对外发布的同一开源许可证接收与分发贡献）的基础上，您同意免费、长期（不可撤销地）授权 **The-Brotherhood-of-SCU** 及项目维护者额外按以下方式使用与分发您的贡献：
+  1. 在未来需要变更协议时，按其他经 [OSI 认证](https://opensource.org/licenses) 或 [FSF 认可](https://www.gnu.org/licenses/license-list.html) 的自由开源软件（FOSS）许可证（如 MIT、Apache-2.0 等）重新许可与分发；
+  2. 以兼容 Apple App Store、TestFlight 等应用商店条款的方式进行重新许可与分发。
